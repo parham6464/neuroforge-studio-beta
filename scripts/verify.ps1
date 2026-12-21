@@ -68,15 +68,15 @@ if (-not $SkipUi) {
 }
 
 if (-not $SkipInstaller) {
-    $installer = Join-Path $root 'release\NeuroForge-Studio-Setup-0.2.3.exe'
+    $installer = Join-Path $root 'release\NeuroForge-Studio-Setup-0.2.4.exe'
     if (-not (Test-Path $installer)) {
         $summary.steps['installer'] = [ordered]@{ exit_code = 1; error = "Installer not found: $installer" }
         $failed += 'installer'
     } else {
         $hash = (Get-FileHash -Algorithm SHA256 $installer).Hash.ToLower()
         $size = (Get-Item $installer).Length
-        @("$hash  NeuroForge-Studio-Setup-0.2.3.exe") | Set-Content -Encoding ascii (Join-Path $root 'release\SHA256SUMS.txt')
-        $summary.steps['installer_artifact'] = [ordered]@{ exit_code = 0; file = 'release/NeuroForge-Studio-Setup-0.2.3.exe'; size_bytes = $size; sha256 = $hash }
+        @("$hash  NeuroForge-Studio-Setup-0.2.4.exe") | Set-Content -Encoding ascii (Join-Path $root 'release\SHA256SUMS.txt')
+        $summary.steps['installer_artifact'] = [ordered]@{ exit_code = 0; file = 'release/NeuroForge-Studio-Setup-0.2.4.exe'; size_bytes = $size; sha256 = $hash }
         $installDir = Join-Path $buildDir 'installed-test'
         if (Test-Path $installDir) { Remove-Item -Recurse -Force $installDir }
         $started = Get-Date

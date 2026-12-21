@@ -1,11 +1,11 @@
 {
-  "file": "release/NeuroForge-Studio-Setup-0.2.3.exe",
-  "size_bytes": 159931324,
-  "sha256": "a505f568f0db240bf0692eb20aca81e35b2c6dbfc47c6d9483764eb1457f0946",
+  "file": "release/NeuroForge-Studio-Setup-0.2.4.exe",
+  "size_bytes": 159966249,
+  "sha256": "994ec4a9e7c7d58e447b778c8a633a876756b62a6694c48ea94abf8ee447e735",
   "runtime": {
     "file": "runtime-dist/neuroforge-studio-runtime.exe",
-    "size_bytes": 58244253,
-    "sha256": "fa8f834a576ce5de022e41d60954c5e18cbf21570187a04c629b8fb4411e268e"
+    "size_bytes": 58276299,
+    "sha256": "95ef8bec0a2d5124c86918927261910383c39bcd14f45206219c044fa700e5cd"
   },
   "silent_install": {
     "target": "D:\\NeuroForge-Studio\\build\\installed-test",
@@ -17,13 +17,13 @@
       "heading": "NeuroForge Studio",
       "runtime": {
         "mode": "bundled-runtime",
-        "port": 53533,
-        "url": "http://127.0.0.1:53533",
-        "data_dir": "D:\\NeuroForge-Studio\\build\\runtime-tmp\\neuroforge-studio-smoke-22152\\data",
-        "log_file": "D:\\NeuroForge-Studio\\build\\runtime-tmp\\neuroforge-studio-smoke-22152\\logs\\backend.log",
+        "port": 59689,
+        "url": "http://127.0.0.1:59689",
+        "data_dir": "D:\\NeuroForge-Studio\\build\\runtime-tmp\\neuroforge-studio-smoke-33984\\data",
+        "log_file": "D:\\NeuroForge-Studio\\build\\runtime-tmp\\neuroforge-studio-smoke-33984\\logs\\backend.log",
         "static_dir": "D:\\NeuroForge-Studio\\build\\installed-test\\resources\\renderer",
         "neuroforge_version": "0.4.1",
-        "studio_version": "0.2.3"
+        "studio_version": "0.2.4"
       },
       "electron": "38.8.6",
       "platform": "win32"
@@ -31,13 +31,54 @@
   },
   "live_install": {
     "target": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio",
-    "registry_display_version": "0.2.3",
+    "registry_display_version": "0.2.4",
     "registry_display_icon": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio\\NeuroForge Studio.exe,0",
     "installed_runtime_sha256_matches": true,
     "live_health": {
       "status": "ok",
-      "version": "0.2.3",
+      "version": "0.2.4",
       "neuroforge_version": "0.4.1"
+    },
+    "doctor": {
+      "ok": true,
+      "checks": {
+        "neuroforge_engine": {
+          "ok": true,
+          "required": true,
+          "detail": "NeuroForge 0.4.1 bundled"
+        },
+        "data_dir": {
+          "ok": true,
+          "required": true,
+          "detail": "Data folder writable: C:\\Users\\10\\AppData\\Roaming\\neuroforge-studio\\data"
+        },
+        "runtime_temp": {
+          "ok": true,
+          "required": true,
+          "detail": "Runtime temp writable: F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio\\runtime-tmp"
+        },
+        "opencode_cli": {
+          "ok": true,
+          "required": false,
+          "detail": "OpenCode opencode v2.6.6 · C:\\Users\\10\\.opencode\\bin\\opencode.exe"
+        },
+        "voice": {
+          "ok": true,
+          "required": false,
+          "detail": "STT vosk-local · TTS edge-tts"
+        },
+        "providers": {
+          "ok": true,
+          "required": false,
+          "detail": "Available: NeuroForge Engine, OpenCode CLI"
+        },
+        "active_runs": {
+          "ok": true,
+          "required": true,
+          "detail": "0 active run(s)"
+        }
+      },
+      "checked_at": "2026-12-21T23:40:20+00:00"
     },
     "visible_agents": [
       {
@@ -64,7 +105,7 @@
         "agents": [
           "agt_karen"
         ],
-        "visible_messages": 36,
+        "visible_messages": 38,
         "hidden_internal_visible": false,
         "agent_senders": [
           "Karen"
@@ -108,9 +149,9 @@
         "broker": "wss://broker.emqx.io:8084/mqtt",
         "pairing_id": "pair_2ec8af00b2a16ce31d2a",
         "topic": "nfstudio/2782f116c47ea90e87218f185a84",
-        "last_connected_at": "2026-12-21T21:38:14+00:00",
+        "last_connected_at": "2026-12-21T23:39:57+00:00",
         "error": "",
-        "events_forwarded": 1
+        "events_forwarded": 0
       },
       "pwa_url": "https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site"
     },
@@ -118,15 +159,15 @@
     "runtime_tmp_entries": [
       ".bun-2299616277-86f95538aa5b531d.dll",
       "opencode",
-      "_MEI000019a42"
+      "_MEI000042542"
     ],
     "c_temp_mei_count": 0
   },
   "code_signed": false,
   "installer_contains": [
     "app.asar (Electron main/preload with isolated smoke profile and runtime-temp redirection)",
-    "runtime/neuroforge-studio-runtime.exe (0.2.3)",
-    "renderer/ (production React build + /mobile PWA 0.2.3)",
+    "runtime/neuroforge-studio-runtime.exe (0.2.4)",
+    "renderer/ (production React build + /mobile PWA 0.2.4)",
     "licenses/"
   ]
 }

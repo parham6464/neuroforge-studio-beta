@@ -220,7 +220,10 @@ def main() -> int:
             page.locator(".nf-progress-ring").first.wait_for(timeout=25000)
             page.wait_for_function("() => { const el = document.querySelector('.nf-progress-ring'); return el && el.innerText.includes('100%'); }", timeout=20000)
             tasks_text = page.locator(".nf-taskpanel").inner_text()
-            checks["task_list_progress_ui"] = "100%" in page.locator(".nf-progress-ring").first.inner_text() and "NeuroForge advisory analysis" in tasks_text
+            plan_card_text = page.locator(".nf-chatstream .nf-run-plan").last.inner_text() if page.locator(".nf-chatstream .nf-run-plan").count() else ""
+            checks["task_list_progress_ui"] = "100%" in page.locator(".nf-progress-ring").first.inner_text() and ("مرور درخواست" in tasks_text or "مرحله" in tasks_text)
+            checks["chat_task_plan_card_visible"] = bool(plan_card_text) and ("مرحله" in plan_card_text or "این کار" in plan_card_text) and "100%" in plan_card_text
+            checks["tailored_persian_plan_titles"] = "مرور درخواست" in plan_card_text and ("نمایش فایل" in plan_card_text or "فایل‌های پروژه" in plan_card_text) and "Understand request" not in tasks_text
             shot(page, "v2-04-workspace-chat.png")
             checks["chat_voice_controls_visible"] = page.locator(".ws-composer-wrap .nf-mic-btn").count() == 1 and page.locator(".ws-composer-wrap .nf-lang-toggle").count() == 1 and page.locator(".ws-composer-wrap button[aria-label*='spoken replies']").count() == 1
 
@@ -252,7 +255,7 @@ def main() -> int:
             karen_rooms = api(port, f"/api/projects/{project['id']}/rooms")
             karen_room = next((room for room in karen_rooms if room["name"] == "Direct: Karen"), None)
             karen_runs = api(port, f"/api/runs?room_id={karen_room['id']}&limit=3") if karen_room else []
-            checks["persian_advisory_runs_in_frozen_runtime"] = bool(karen_runs) and any(task["title"].startswith("NeuroForge advisory") and task["status"] == "done" for task in karen_runs[0]["tasks"])
+            checks["persian_advisory_runs_in_frozen_runtime"] = bool(karen_runs) and any(("مرور درخواست" in task["title"] or "نمایش فایل" in task["title"]) and task["status"] == "done" for task in karen_runs[0]["tasks"]) and all(task["status"] == "done" for task in karen_runs[0]["tasks"])
             checks["karen_live_transcript_and_mic"] = page.locator(".karen-mic").count() == 1 and "Live transcript" in page.locator(".karen-side").inner_text()
             # Fullscreen toggle on Karen HUD + right-click model menu
             karen_fs = page.locator('.karen-page button[aria-label="Enter fullscreen"]')
@@ -334,6 +337,7 @@ def main() -> int:
             page.locator(".nf-agent-menu [role='menuitem']").first.click()
             edit_modal = page.locator(".modal-panel")
             edit_modal.wait_for(timeout=10000)
+            page.wait_for_function("() => { const m = document.querySelector('.modal-panel'); const title = m && m.querySelector('.modal-title') ? m.querySelector('.modal-title').innerText : ''; return Boolean(m) && title.includes('UI Tester') && m.querySelectorAll('.nf-model-select').length === 1; }", timeout=15000)
             checks["agent_model_dialog_opens"] = "UI Tester" in edit_modal.locator(".modal-title").inner_text() and edit_modal.locator(".nf-model-select").count() == 1
             checks["agent_consultant_in_edit_dialog"] = edit_modal.locator(".nf-consultant-box").count() == 1 and "مشاور پنهانی" in edit_modal.locator(".nf-consultant-box").inner_text()
             page.wait_for_timeout(700)
@@ -452,6 +456,13 @@ def main() -> int:
             page.wait_for_function("() => { const btn = Array.from(document.querySelectorAll('.nf-voice-page button')).find((el) => (el.innerText || '').includes('Speak sample')); return btn && !btn.disabled; }", timeout=15000)
             checks["voice_studio_ui"] = page.get_by_role("button", name="Speak sample").is_enabled() and page.locator(".nf-voice-mic").count() == 1 and "Vosk model ready" in page.locator(".nf-voice-page").inner_text()
             shot(page, "v2-11-voice-studio.png")
+
+            # ---- DeskDive-style System Check in Privacy Center
+            page.locator('.nf-rail button[aria-label^="Privacy Center"]').click()
+            page.locator(".nf-doctor-card").wait_for(timeout=20000)
+            page.wait_for_function("() => document.querySelectorAll('.nf-doctor-item').length >= 5", timeout=20000)
+            doctor_text = page.locator(".nf-doctor-card").inner_text()
+            checks["system_doctor_panel_ui"] = "بررسی سلامت سیستم" in doctor_text and "موتور NeuroForge" in doctor_text and "OpenCode CLI" in doctor_text and "سالم" in doctor_text
 
             page.locator('.nf-rail button[aria-label^="Workspace"]').click()
             page.locator(".ws-tree").wait_for(timeout=25000)

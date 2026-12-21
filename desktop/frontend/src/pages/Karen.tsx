@@ -79,7 +79,7 @@ export function KarenPage() {
 
   const loadRuns = useCallback(async (roomId: string) => {
     try {
-      setRuns(await get<Run[]>(`/api/runs?room_id=${encodeURIComponent(roomId)}&limit=8`));
+      setRuns(await get<Run[]>(`/api/runs?room_id=${encodeURIComponent(roomId)}&limit=12`));
     } catch {
       /* ignore */
     }
@@ -132,9 +132,20 @@ export function KarenPage() {
     }
   });
 
-  const activeRun = useMemo(() => runs.find((run) => run.room_id === room?.id) || runs[0] || null, [runs, room?.id]);
+  const roomRuns = useMemo(() => runs.filter((run) => run.room_id === room?.id), [runs, room?.id]);
+  const activeRun = useMemo(() => roomRuns.find((run) => run.status === 'running' || run.status === 'waiting_input') || roomRuns[0] || null, [roomRuns]);
   const busy = Boolean(activeRun && activeRun.status === 'running' && Date.now() - new Date(activeRun.updated_at || activeRun.created_at).getTime() < 15 * 60 * 1000);
   const hudState = voice.recording ? 'listening' : voice.transcribing ? 'processing' : busy ? 'thinking' : voice.speaking ? 'speaking' : 'idle';
+  const stopActiveRun = async () => {
+    if (!activeRun || activeRun.status !== 'running') return;
+    try {
+      await post(`/api/runs/${activeRun.id}/cancel`, {});
+      notify('کار در حال اجرا متوقف شد', 'ok');
+      scheduleRefresh();
+    } catch (err) {
+      notify(formatError(err), 'error');
+    }
+  };
   const stateLabel: Record<string, string> = {
     listening: 'در حال شنیدن…',
     processing: 'در حال تبدیل گفتار…',
@@ -347,7 +358,14 @@ export function KarenPage() {
 
           <div className="karen-stage-foot">
             <span><Crown size={12} /> Access: all rooms · all project files · all agents · creates agents, projects and providers · with faith, love and rigor</span>
-            <span>{activeRun ? `Run ${activeRun.progress}% · ${activeRun.status}` : 'No active run'}</span>
+            <span className="karen-run-actions">
+              {activeRun ? `Run ${activeRun.progress}% · ${activeRun.status}` : 'No active run'}
+              {activeRun?.status === 'running' && (
+                <button type="button" className="nf-run-stop-btn dark" onClick={() => void stopActiveRun()} aria-label="توقف کار کارن" title="توقف فوری کار در حال اجرا">
+                  <Square size={10} fill="currentColor" /> توقف
+                </button>
+              )}
+            </span>
           </div>
         </section>
 
@@ -363,7 +381,7 @@ export function KarenPage() {
             <ChatStream
               messages={messages}
               agents={agents}
-              runs={runs.filter((run) => run.room_id === room?.id)}
+              runs={roomRuns}
               roomId={room?.id}
               speakingId={speakingId}
               onSpeak={(message) => void handleSpeak(message)}
@@ -371,7 +389,7 @@ export function KarenPage() {
               onAgentContextMenu={(agentId, x, y) => setAgentMenu({ agentId, x, y })}
               dark
               busy={busy}
-              busyLabel={hudState === 'thinking' ? 'کارن دارد فکر می‌کند…' : 'Karen is working…'}
+              busyLabel={hudState === 'thinking' ? 'کارن در حال انجام کار است…' : 'Karen is working…'}
               compact
             />
           </div>

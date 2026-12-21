@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Bot, Crown, RefreshCw, Sparkles, Square, Volume2 } from 'lucide-react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, Bot, Crown, Loader2, RefreshCw, Sparkles, Square, Volume2 } from 'lucide-react';
 import { get } from '../lib/api';
 import { formatWhen, initials } from '../lib/format';
 import type { Agent, Interaction, Message, Run } from '../lib/types';
@@ -7,6 +7,7 @@ import { useStudioEvent } from '../state/StudioContext';
 import { AttachmentList } from './Attachments';
 import { InteractionCard } from './InteractionCard';
 import { MarkdownView } from './MarkdownView';
+import { RunPlanCard } from './RunPlanCard';
 import { TaskPanel } from './TaskPanel';
 
 const AVATAR_TONES = ['blue', 'violet', 'teal', 'amber', 'rose', 'cyan', 'slate'];
@@ -24,6 +25,8 @@ function agentLabel(agents: Agent[], id?: string | null): string {
 
 export function ThinkingIndicator({ label, run, dark = false }: { label: string; run?: Run | null; dark?: boolean }) {
   const [expanded, setExpanded] = useState(false);
+  const tasks = run?.tasks || [];
+  const activeTask = tasks.find((task) => task.status === 'in_progress') || tasks.find((task) => task.status === 'todo') || null;
   return (
     <div className={`nf-thinking ${dark ? 'dark' : ''}`}>
       <button type="button" className="nf-thinking-pill" onClick={() => setExpanded((value) => !value)} aria-expanded={expanded} aria-label="Show what the agent is doing">
@@ -33,6 +36,13 @@ export function ThinkingIndicator({ label, run, dark = false }: { label: string;
         <span className="nf-thinking-lines" aria-hidden="true"><i /><i /><i /></span>
       </button>
       <div className="nf-thinking-bar" aria-hidden="true"><span /></div>
+      {activeTask && (
+        <div className="nf-thinking-now" aria-live="polite">
+          <Loader2 size={13} className="spin" aria-hidden="true" />
+          <span className="nf-thinking-now-title">{activeTask.title}</span>
+          {activeTask.detail && <span className="nf-thinking-now-detail">{activeTask.detail}</span>}
+        </div>
+      )}
       {expanded && (
         <div className="nf-thinking-panel">
           {run ? <TaskPanel run={run} dense dark={dark} title="What is happening now" /> : <div className="nf-tasks-empty dark">Waiting for the first status update…</div>}
@@ -73,6 +83,17 @@ export function ChatStream({
   const [interactions, setInteractions] = useState<Record<string, Interaction>>({});
   const messageSignature = useMemo(() => messages.map((item) => item.id).join('|'), [messages]);
   const activeRun = useMemo(() => runs.find((run) => run.status === 'running' || run.status === 'waiting_input') || runs[0] || null, [runs]);
+  const runsByTrigger = useMemo(() => {
+    const map = new Map<string, Run>();
+    for (const run of runs) {
+      if (!run.trigger_message_id) continue;
+      const existing = map.get(run.trigger_message_id);
+      if (!existing || String(run.created_at || '') > String(existing.created_at || '')) {
+        map.set(run.trigger_message_id, run);
+      }
+    }
+    return map;
+  }, [runs]);
 
   useEffect(() => {
     if (!roomId) {
@@ -165,9 +186,10 @@ export function ChatStream({
         for (const item of embeddedInteractions) renderedInteractions.add(item.id);
         const speakerActive = speakingId === message.id;
         const isCode = /^```/.test(message.content || '');
+        const triggerRun = runsByTrigger.get(message.id);
         return (
+          <Fragment key={message.id}>
           <div
-            key={message.id}
             className={`nf-msg-row ${isUser ? 'user' : 'agent'} ${isKaren ? 'karen' : ''} ${isPeer ? 'peer' : ''} ${ok ? '' : 'failed'}`}
             data-message-id={message.id}
             data-message-kind={message.kind}
@@ -179,7 +201,7 @@ export function ChatStream({
                 {isKaren ? <Crown size={15} /> : initials(message.sender_name)}
               </div>
             )}
-            <div className={`nf-msg ${isUser ? 'user' : 'agent'}`}>
+            <div className={`nf-msg ${isUser ? 'user' : 'agent'} ${!isUser && !ok ? 'is-error-reply' : ''}`}>
               {!isUser && (
                 <div className="nf-msg-head">
                   <strong>{message.sender_name}</strong>
@@ -187,20 +209,26 @@ export function ChatStream({
                   {agent && !isKaren && <span className="nf-msg-role">{agent.role}</span>}
                   {recipient && <span className="nf-msg-route">→ {recipient}</span>}
                   {isPeer && <span className={`nf-msg-kind ${message.kind}`}>{message.kind === 'handoff' ? 'handoff' : 'agent chat'}</span>}
-                  {message.kind === 'report' && <span className="nf-msg-kind report">report</span>}
-                  {!ok && <span className="nf-msg-kind failed">failed</span>}
+                  {message.kind === 'report' && <span className="nf-msg-kind report">گزارش</span>}
+                  {!ok && <span className="nf-msg-kind failed">ناموفق</span>}
                   <time className="nf-msg-time">{formatWhen(message.created_at)}</time>
                 </div>
               )}
-              <div className={`nf-msg-body ${isCode ? 'code' : ''}`}>
-                {isCode ? <pre className="nf-msg-pre mono">{message.content}</pre> : <MarkdownView text={message.content} />}
+              {!isUser && !ok && (
+                <div className="nf-reply-alert" role="status">
+                  <AlertTriangle size={13} aria-hidden="true" />
+                  <span>این مرحله کامل نشد</span>
+                </div>
+              )}
+              <div className={`nf-msg-body ${isCode ? 'code' : ''} ${!isUser && ok ? 'nf-reply-readable' : ''}`}>
+                {isCode ? <pre className="nf-msg-pre mono" dir="ltr">{message.content}</pre> : <MarkdownView text={message.content} />}
               </div>
               <AttachmentList attachments={message.attachments} tone={dark ? 'dark' : 'light'} />
               {!isUser && evidence?.neuroforge_advisory?.ok && (
                 <div className="nf-msg-meta">
                   <span className="nf-pill-soft">NeuroForge ✓ {evidence.neuroforge_advisory.mode || 'advisory'}</span>
-                  {evidence.attempts > 1 && <span className="nf-pill-soft">retried {evidence.attempts}×</span>}
-                  {evidence.context_metrics?.tokens_estimate && <span className="nf-pill-soft">~{evidence.context_metrics.tokens_estimate} ctx tok</span>}
+                  {evidence.attempts > 1 && <span className="nf-pill-soft">تلاش دوباره: {evidence.attempts} بار</span>}
+                  {evidence.context_metrics?.tokens_estimate && <span className="nf-pill-soft">≈ {evidence.context_metrics.tokens_estimate} توکن زمینه</span>}
                 </div>
               )}
               {!isUser && onSpeak && String(message.content || '').trim() && (
@@ -218,6 +246,8 @@ export function ChatStream({
             </div>
             {isUser && <div className="nf-avatar user" aria-hidden="true">You</div>}
           </div>
+          {isUser && triggerRun && <RunPlanCard run={triggerRun} dark={dark} />}
+          </Fragment>
         );
       })}
       {Object.values(interactions).filter((item) => item.status === 'waiting' && !renderedInteractions.has(item.id)).map((item) => (

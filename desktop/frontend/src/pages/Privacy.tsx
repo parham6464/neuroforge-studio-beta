@@ -15,6 +15,19 @@ import type { Approval, PrivacyOverview, Room } from '../lib/types';
 import { useStudio } from '../state/StudioContext';
 import { Badge, Button, EmptyState, ErrorNotice, PageHeader, Spinner, StatusBadge } from '../components/ui';
 
+type DoctorCheck = { ok: boolean; required?: boolean; detail: string };
+type DoctorReport = { ok: boolean; checks: Record<string, DoctorCheck>; checked_at: string };
+
+const DOCTOR_LABELS: Record<string, string> = {
+  neuroforge_engine: 'موتور NeuroForge',
+  data_dir: 'پوشهٔ داده‌های Studio',
+  runtime_temp: 'فضای موقت رانتایم',
+  opencode_cli: 'OpenCode CLI',
+  voice: 'موتور صدا (VST/TTS)',
+  providers: 'پرووایدرهای آماده',
+  active_runs: 'کارهای در حال اجرا',
+};
+
 export function PrivacyPage() {
   const { selectedProjectId, selectedProject, notify, refreshDashboard } = useStudio();
   const [privacy, setPrivacy] = useState<PrivacyOverview | null>(null);
@@ -25,6 +38,8 @@ export function PrivacyPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [deciding, setDeciding] = useState('');
+  const [doctor, setDoctor] = useState<DoctorReport | null>(null);
+  const [doctorLoading, setDoctorLoading] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -38,9 +53,21 @@ export function PrivacyPage() {
     }
   }, []);
 
+  const loadDoctor = useCallback(async () => {
+    setDoctorLoading(true);
+    try {
+      setDoctor(await get<DoctorReport>('/api/doctor'));
+    } catch (err) {
+      notify(formatError(err), 'error');
+    } finally {
+      setDoctorLoading(false);
+    }
+  }, [notify]);
+
   useEffect(() => {
     void load();
-  }, [load]);
+    void loadDoctor();
+  }, [load, loadDoctor]);
 
   useEffect(() => {
     let cancelled = false;
@@ -274,6 +301,29 @@ export function PrivacyPage() {
                 <p className="card-sub" style={{ marginTop: 8 }}>{preview.note}</p>
               </>
             )}
+          </div>
+
+          <div className="card nf-doctor-card">
+            <div className="section-head">
+              <h2 className="card-title"><ShieldCheck size={15} style={{ display: 'inline', marginRight: 5 }} /> بررسی سلامت سیستم</h2>
+              <div className="row-wrap">
+                <Badge tone={doctor ? (doctor.ok ? 'ok' : 'warn') : 'neutral'}>{doctor ? (doctor.ok ? 'آماده' : 'نیاز به بررسی') : 'در حال بررسی'}</Badge>
+                <Button size="sm" onClick={() => void loadDoctor()} loading={doctorLoading}><RefreshCw size={12} /> بررسی دوباره</Button>
+              </div>
+            </div>
+            <p className="card-sub" style={{ marginBottom: 8 }}>بررسی سریع موتور NeuroForge، پوشهٔ داده، فضای موقت، OpenCode، صدا و پرووایدرها.</p>
+            <div className="nf-doctor-grid">
+              {doctor && Object.entries(doctor.checks).map(([key, item]) => (
+                <div className={`nf-doctor-item ${item.ok ? 'ok' : 'warn'}`} key={key}>
+                  <span className="nf-doctor-dot" aria-hidden="true" />
+                  <div className="grow">
+                    <strong>{DOCTOR_LABELS[key] || key}</strong>
+                    <small dir="auto">{item.detail}</small>
+                  </div>
+                  <Badge tone={item.ok ? 'ok' : (item.required === false ? 'neutral' : 'warn')}>{item.ok ? 'سالم' : (item.required === false ? 'اختیاری' : 'نیاز به بررسی')}</Badge>
+                </div>
+              ))}
+            </div>
           </div>
 
           <div className="card">

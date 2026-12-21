@@ -70,16 +70,19 @@ def compact_plan(data: dict[str, Any] | None, *, max_chars: int = 700) -> str:
 
 
 def summarize_messages(messages: list[dict[str, Any]], *, max_chars: int = 1100, keep_recent: int = 12) -> str:
-    """Deterministic extractive summary of older room messages (zero model tokens)."""
+    """Deterministic extractive summary of older room messages (zero model tokens).
+
+    Keeps user requests/decisions plus the most recent earlier turns, so a long
+    conversation does not 'forget' the original task when older messages fall
+    outside the recent window.
+    """
     older = messages[:-keep_recent] if len(messages) > keep_recent else []
     if not older:
         return ""
-    chunks: list[tuple[int, str]] = []
     # Decisions, handoffs and peer exchanges carry the most reusable context.
     priority = {"decision", "handoff", "peer_message", "review_request", "evidence"}
-    ordered = sorted(enumerate(older), key=lambda pair: (0 if pair[1].get("kind") in priority else 1, pair[0]))
-    used = 0
-    for index, message in ordered:
+    candidates: list[tuple[int, int, str]] = []
+    for index, message in enumerate(older):
         sender = message.get("sender_name") or "Unknown"
         recipient = message.get("recipient_id") or "all"
         kind = message.get("kind") or "message"
@@ -87,27 +90,43 @@ def summarize_messages(messages: list[dict[str, Any]], *, max_chars: int = 1100,
         if not snippet:
             continue
         line = f"- {sender} [{kind}→{recipient}]: {snippet}"
+        score = 1
+        if kind in priority:
+            score = 3
+        elif message.get("sender_type") == "user":
+            score = 2
+        candidates.append((score, index, line))
+    chosen: list[tuple[int, str]] = []
+    used = 0
+    # Highest-value lines first (user requests / decisions / recency), then order chronologically.
+    for _score, index, line in sorted(candidates, key=lambda item: (-item[0], -item[1])):
         if used + len(line) > max_chars:
-            break
-        chunks.append((index, line))
+            continue
+        chosen.append((index, line))
         used += len(line) + 1
-    chunks.sort(key=lambda pair: pair[0])
+    if not chosen:
+        return ""
+    chosen.sort(key=lambda pair: pair[0])
     header = f"Summary of {len(older)} earlier message(s) in this room:"
-    return header + "\n" + "\n".join(line for _, line in chunks)
+    return header + "\n" + "\n".join(line for _, line in chosen)
 
 
 def select_history(
     messages: list[dict[str, Any]],
     *,
-    budget_tokens: int = 1400,
+    budget_tokens: int = 2600,
     keep_recent: int = 12,
     exclude_ids: set[str] | None = None,
-    max_item_chars: int = 760,
+    max_item_chars: int = 900,
 ) -> dict[str, Any]:
     """Select newest messages within a token budget; return summary + lines + metrics."""
     excluded = exclude_ids or set()
     eligible = [message for message in messages if message.get("id") not in excluded]
-    summary = summarize_messages(eligible, keep_recent=keep_recent)
+    summary = summarize_messages(
+        eligible,
+        max_chars=min(2200, max(700, int(budget_tokens * 0.8))),
+        keep_recent=keep_recent,
+    )
     recent = eligible[-keep_recent:]
     lines: list[str] = []
     used_tokens = estimate_tokens(summary) if summary else 0

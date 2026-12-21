@@ -528,6 +528,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def get_run(run_id: str) -> dict[str, Any]:
         return store.get_run(run_id)
 
+    @app.post("/api/runs/{run_id}/cancel")
+    def cancel_run(run_id: str) -> dict[str, Any]:
+        return store.cancel_run(run_id)
+
+    @app.post("/api/control/stop")
+    def control_stop() -> dict[str, Any]:
+        return store.cancel_all_runs()
+
+    @app.get("/api/doctor")
+    def doctor() -> dict[str, Any]:
+        return store.doctor_report()
+
     @app.get("/api/interactions")
     def list_interactions(room_id: str | None = None, status: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
         return store.list_interactions(room_id=room_id, status=status, limit=limit)

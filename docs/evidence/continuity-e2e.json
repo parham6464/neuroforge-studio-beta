@@ -1,0 +1,135 @@
+{
+  "ok": true,
+  "checks": {
+    "frozen_health_0_2_4": true,
+    "doctor_ok": true,
+    "doctor_no_secrets": true,
+    "karen_bound_to_mock_for_test": true,
+    "found_previous_timed_out_run": true,
+    "resume_replied_ok": true,
+    "friendly_no_raw_error": true,
+    "original_rea_request_sent_in_continue_prompt": true,
+    "continuation_guidance_and_error_context_sent": true,
+    "resume_run_completed_with_tailored_plan": true,
+    "old_run_marked_resumed": true,
+    "run_resumed_event_recorded": true,
+    "doctor_active_runs_clear_after": true
+  },
+  "errors": [],
+  "health": {
+    "status": "ok",
+    "service": "neuroforge-studio",
+    "version": "0.2.4",
+    "neuroforge_version": "0.4.1",
+    "token_required": true,
+    "time": "2026-12-21T23:41:11+00:00"
+  },
+  "doctor": {
+    "ok": true,
+    "checks": {
+      "neuroforge_engine": {
+        "ok": true,
+        "required": true,
+        "detail": "NeuroForge 0.4.1 bundled"
+      },
+      "data_dir": {
+        "ok": true,
+        "required": true,
+        "detail": "Data folder writable: D:\\NeuroForge-Studio\\build\\continuity-e2e\\data"
+      },
+      "runtime_temp": {
+        "ok": true,
+        "required": true,
+        "detail": "Runtime temp writable: D:\\NeuroForge-Studio\\build\\runtime-tmp"
+      },
+      "opencode_cli": {
+        "ok": true,
+        "required": false,
+        "detail": "OpenCode opencode v2.6.6 · C:\\Users\\10\\.opencode\\bin\\opencode.exe"
+      },
+      "voice": {
+        "ok": true,
+        "required": false,
+        "detail": "STT vosk-local · TTS edge-tts"
+      },
+      "providers": {
+        "ok": true,
+        "required": false,
+        "detail": "Available: NeuroForge Engine, OpenCode CLI"
+      },
+      "active_runs": {
+        "ok": true,
+        "required": true,
+        "detail": "0 active run(s)"
+      }
+    },
+    "checked_at": "2026-12-21T23:41:13+00:00"
+  },
+  "target_run": {
+    "id": "run_a5a0bb8f9bb0",
+    "title": "https://github.com/morluto/rea با استفاده از این رپو مهندسی معکوسش کن",
+    "status": "failed",
+    "last_retry": {
+      "attempt": 1,
+      "delay_seconds": 1.0,
+      "error": "Command timed out after 300s",
+      "agent_id": "agt_karen"
+    }
+  },
+  "reply": {
+    "id": "msg_8b5cb8856b04",
+    "content": "ادامه دادم: کار مهندسی معکوس را از همان مرحله‌ای که متوقف شده بود پیگیری کردم و قدم بعدی را هم مشخص کردم.",
+    "artifact_ok": true
+  },
+  "new_run": {
+    "id": "run_3e77f554cd54",
+    "status": "completed",
+    "tasks": [
+      {
+        "title": "پیدا کردن کار نیمه‌تمام قبلی",
+        "status": "done"
+      },
+      {
+        "title": "ادامه دادن از آخرین مرحله",
+        "status": "done"
+      },
+      {
+        "title": "جمع‌بندی و گزارش نتیجه",
+        "status": "done"
+      }
+    ]
+  },
+  "old_run_meta_after": {
+    "retries": 1,
+    "context": {
+      "tokens_estimate": 1757,
+      "history_tokens_estimate": 1292,
+      "baseline_history_tokens": 7956,
+      "compaction_ratio": 0.838,
+      "messages_included": 8,
+      "messages_skipped": 4,
+      "memory_included": false,
+      "references_used": 0,
+      "reference_sources": [],
+      "attachments_included": 0,
+      "visual_files": 0,
+      "video_frames": 0,
+      "prefix_cache_friendly": true
+    },
+    "last_retry": {
+      "attempt": 1,
+      "delay_seconds": 1.0,
+      "error": "Command timed out after 300s",
+      "agent_id": "agt_karen"
+    },
+    "last_agent": "agt_karen",
+    "resumed_by_run_id": "run_3e77f554cd54",
+    "resumed_at": "2026-12-21T23:41:18+00:00"
+  },
+  "resumed_event": {
+    "type": "run.resumed",
+    "title": "Continuing previous work: https://github.com/morluto/rea با استفاده از این رپو مهندسی معکوسش کن",
+    "payload_json": "{\"run_id\": \"run_3e77f554cd54\", \"resumed_run_id\": \"run_a5a0bb8f9bb0\"}"
+  },
+  "finished_at": "2026-12-21T23:41:32Z"
+}

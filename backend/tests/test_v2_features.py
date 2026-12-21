@@ -289,13 +289,15 @@ def test_model_retry_exhaustion_stops_cleanly(client, mock_server: MockServer, s
         restore()
     reply = replies[0]
     assert reply["artifact"]["ok"] is False
-    assert "failed after 3 attempt(s)" in reply["content"]
+    assert "failed after 3 attempt(s)" in reply["artifact"]["evidence"]["raw_error"]
+    assert "continue" in reply["content"].lower()
+    assert "failed after" not in reply["content"]
     assert reply["artifact"]["evidence"]["attempts"] == 3
     assert sum(1 for event_type, _payload in events if event_type == "agent.retry") == 2
     run = store.list_runs(room_id=room["id"])[0]
     assert run["status"] == "failed"
-    failed_task = next(task for task in run["tasks"] if task["title"].startswith("Reply:"))
-    assert failed_task["status"] == "failed" and "attempts=3" in failed_task["detail"]
+    failed_task = next(task for task in run["tasks"] if task["status"] == "failed")
+    assert "attempts=3" in failed_task["detail"]
     # The default policy is 30 retries inside a 10 minute window.
     default_policy = retry_mod.RetryPolicy()
     assert default_policy.max_retries == 30 and default_policy.deadline_seconds == 600

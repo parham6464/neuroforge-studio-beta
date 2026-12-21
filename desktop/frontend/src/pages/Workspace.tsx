@@ -14,6 +14,7 @@ import {
   PanelRight,
   Plus,
   Send,
+  Square,
   Users,
   X,
 } from 'lucide-react';
@@ -297,7 +298,7 @@ export function WorkspacePage() {
 
   const loadRuns = useCallback(async (roomId: string) => {
     try {
-      const list = await get<Run[]>(`/api/runs?room_id=${encodeURIComponent(roomId)}&limit=10`);
+      const list = await get<Run[]>(`/api/runs?room_id=${encodeURIComponent(roomId)}&limit=20`);
       setRuns(list);
     } catch {
       /* ignore */
@@ -408,15 +409,30 @@ export function WorkspacePage() {
   });
 
   // Default right panel to Tasks while a run is active and the user hasn't chosen a tab.
-  const activeRun = useMemo(() => runs.find((run) => run.room_id === activeRoomId) || runs[0] || null, [runs, activeRoomId]);
+  const roomRuns = useMemo(() => runs.filter((run) => run.room_id === activeRoomId), [runs, activeRoomId]);
+  const activeRun = useMemo(() => roomRuns.find((run) => run.status === 'running' || run.status === 'waiting_input') || roomRuns[0] || null, [roomRuns]);
   const busy = Boolean(activeRun && activeRun.status === 'running' && Date.now() - new Date(activeRun.updated_at || activeRun.created_at).getTime() < 15 * 60 * 1000);
+  const [stoppingRunId, setStoppingRunId] = useState('');
+  const stopActiveRun = async () => {
+    if (!activeRun || activeRun.status !== 'running' || stoppingRunId) return;
+    setStoppingRunId(activeRun.id);
+    try {
+      await post(`/api/runs/${activeRun.id}/cancel`, {});
+      notify('کار در حال اجرا متوقف شد', 'ok');
+      scheduleRefresh();
+    } catch (err) {
+      notify(formatError(err), 'error');
+    } finally {
+      setStoppingRunId('');
+    }
+  };
   const targetAgent = useMemo(() => {
     if (!activeRoom) return null;
     const lastUser = [...messages].reverse().find((message) => message.sender_type === 'user');
     const recipient = lastUser?.recipient_id && lastUser.recipient_id !== 'all' ? lastUser.recipient_id : activeRoom.agents[0]?.id;
     return agents.find((agent) => agent.id === recipient) || activeRoom.agents[0] || null;
   }, [activeRoom, messages, agents]);
-  const busyLabel = targetAgent ? (targetAgent.super_agent ? 'کارن در حال فکر کردن است…' : `${targetAgent.name} is thinking…`) : 'The team is thinking…';
+  const busyLabel = targetAgent ? (targetAgent.super_agent ? 'کارن در حال انجام کار است…' : `${targetAgent.name} is working…`) : 'تیم در حال کار است…';
 
   const toggleAutoSpeak = (value: boolean) => {
     setAutoSpeak(value);
@@ -755,8 +771,13 @@ export function WorkspacePage() {
                 </div>
               </div>
               <div className="ws-chat-head-actions">
-                {activeRun && <span className={`nf-run-chip status-${activeRun.status}`}>{activeRun.status === 'running' ? 'Working' : activeRun.status.replace('_', ' ')} · {activeRun.progress}%</span>}
-                <button type="button" className="nf-mini-link" onClick={() => setInspectorTab('tasks')}>Tasks</button>
+                {activeRun?.status === 'running' && (
+                  <button type="button" className="nf-run-stop-btn" onClick={() => void stopActiveRun()} disabled={stoppingRunId === activeRun.id} aria-label="توقف کار در حال اجرا" title="توقف فوری کار در حال اجرا">
+                    <Square size={10} fill="currentColor" /> توقف
+                  </button>
+                )}
+                {activeRun && <span className={`nf-run-chip status-${activeRun.status}`}>{activeRun.status === 'running' ? 'در حال انجام' : activeRun.status === 'completed' ? 'تمام شد' : activeRun.status === 'failed' ? 'ناموفق' : activeRun.status === 'cancelled' ? 'متوقف شد' : activeRun.status === 'waiting_input' ? 'منتظر جواب' : activeRun.status.replace('_', ' ')} · {activeRun.progress}%</span>}
+                <button type="button" className="nf-mini-link" onClick={() => setInspectorTab('tasks')}>کارها</button>
               </div>
             </div>
             <div className="ws-chat-body">
@@ -766,7 +787,7 @@ export function WorkspacePage() {
                 <ChatStream
                   messages={messages}
                   agents={agents}
-                  runs={runs.filter((run) => run.room_id === activeRoomId)}
+                  runs={roomRuns}
                   roomId={activeRoomId}
                   speakingId={speakingId}
                   onSpeak={(message) => void handleSpeak(message)}

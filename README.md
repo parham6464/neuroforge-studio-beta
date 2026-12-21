@@ -1,4 +1,4 @@
-# NeuroForge Studio 0.2.3
+# NeuroForge Studio 0.2.4
 
 **A complete Windows AI coworker workspace around the unchanged NeuroForge engine (0.4.1): Karen as super agent, multi-agent rooms, real voice, reference and infinity learning, connectors, and an encrypted mobile companion.**
 
@@ -22,6 +22,16 @@ Screenshots (real captures from the verification runs):
 [Embedded Electron Browser](docs/screenshots/v2-16-electron-browser.png) ·
 [Mobile Companion](docs/screenshots/v2-09-mobile.png) ·
 [Mobile PWA paired](docs/screenshots/mobile-pwa-connected.png)
+
+## What is fixed and improved in 0.2.4
+
+- **«ادامه بده کارتو» واقعاً کار قبلی را پیدا می‌کند**: bare continue/resume commands no longer look only at Infinity Learning. Studio now finds the latest failed/interrupted/paused run in the room (including runs stopped by a timeout), remembers the original request, tells the model to continue from that step instead of starting over, marks the old run as resumed, and adds a `run.resumed` timeline event. Paused Infinity Learning still resumes as before; waiting user cards and completed work get natural, contextual replies instead of a dead-end message.
+- **OpenCode long tasks survive and show progress**: OpenCode runs stream JSON events live. The old fixed 300s wall-clock kill is now an inactivity timeout (300s without any event) with a larger overall cap (20 minutes or the provider's `max_runtime_seconds`), so actively working tasks are not cut off mid-flight. Tool events update human task titles/details and live activity rows; `todowrite` snapshots replace the plan tasks when the model supplies its own list.
+- **Tailored task lists in every chat turn**: generic English boilerplate tasks are replaced with request-specific plans (resume, analysis/report, reverse engineering, build/fix, files, question) in the user's language. A compact plan card under each user message shows checkmarks, active progress and failures, and the thinking indicator shows the current step and detail live instead of only saying “thinking”.
+- **Conversation memory and continuity**: the context budget was raised and older user requests/decisions now survive compaction into the summary; long-term memory plus a compact conversation-memory block and style reminder are included even when an existing CLI session is reused, so Karen no longer appears to forget earlier chats after a new session, provider switch or timeout.
+- **Human, readable answers**: replies get a Studio style guide (warm human teammate, result first, short clear sections, no raw logs/JSON/system errors), whitespace polishing, localized friendly failure messages (timeouts/connection issues) with raw errors kept only in evidence, and an upgraded RTL-aware Markdown renderer with styled lead paragraphs, headings, task lists, tables and code blocks.
+- **Instant Stop and System Check (inspired by DeskDive)**: an active run can now be stopped immediately from the Workspace chat header or Karen HUD (`POST /api/runs/{run_id}/cancel`); streaming CLI processes are killed, retries stop, the run/task shows a clear stopped state, and “continue” can pick it up again later. `GET /api/doctor` and a live System Health card in Privacy Center check the NeuroForge engine, data folder, runtime temp, OpenCode CLI, voice engines, ready providers and active runs without exposing secrets.
+- Inspired by patterns from OpenCode, DeepSeek Harness (session todo lists, progress updates, activity observation), OpenBot (conversation plan continuation), REA (evidence-first, limits-aware reporting) and DeskDive (instant stop and doctor diagnostics); implementation is original to Studio.
 
 ## What is fixed and improved in 0.2.3
 
@@ -73,7 +83,7 @@ Screenshots (real captures from the verification runs):
 
 ## Install and run
 
-1. Run `release\NeuroForge-Studio-Setup-0.2.3.exe` (Windows 10/11 x64).
+1. Run `release\NeuroForge-Studio-Setup-0.2.4.exe` (Windows 10/11 x64).
 2. Choose an install folder (default per-user install, no admin required).
 3. Launch **NeuroForge Studio** from the Start menu or desktop shortcut. Existing Studio data and projects from 0.1.0 are migrated in place (Karen is added, old explicit command configs are upgraded).
 4. Open a project folder, or click **Karen** in the left rail and type (Persian or English), for example:

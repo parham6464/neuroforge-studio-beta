@@ -13,7 +13,7 @@ function inline(text: string, keyBase: string): ReactNode[] {
     if (token.startsWith('**') && token.endsWith('**')) {
       nodes.push(<strong key={key}>{token.slice(2, -2)}</strong>);
     } else if (token.startsWith('`') && token.endsWith('`')) {
-      nodes.push(<code key={key}>{token.slice(1, -1)}</code>);
+      nodes.push(<code key={key} dir="ltr">{token.slice(1, -1)}</code>);
     } else if (token.startsWith('[')) {
       const linkMatch = /^\[([^\]]+)\]\((https?:\/\/[^)]+)\)$/.exec(token);
       if (linkMatch) {
@@ -45,6 +45,17 @@ function splitRow(line: string): string[] {
     .map((cell) => cell.trim());
 }
 
+type ListEntry = { text: string; task?: boolean; checked?: boolean };
+
+function parseListLine(line: string): ListEntry | null {
+  const trimmed = line.replace(/^\s*/, '');
+  const task = /^[-*]\s+\[([ xX])\]\s+(.*)$/.exec(trimmed);
+  if (task) return { text: task[2], task: true, checked: task[1].toLowerCase() === 'x' };
+  const plain = /^[-*]\s+(.*)$/.exec(trimmed);
+  if (plain) return { text: plain[1] };
+  return null;
+}
+
 export function MarkdownView({ text, className = '' }: { text: string; className?: string }) {
   const lines = (text || '').replace(/\r\n/g, '\n').split('\n');
   const blocks: ReactNode[] = [];
@@ -57,6 +68,11 @@ export function MarkdownView({ text, className = '' }: { text: string; className
       i += 1;
       continue;
     }
+    if (/^\s*(?:---+|\*\*\*+|___+)\s*$/.test(line)) {
+      blocks.push(<hr key={`b${key++}`} />);
+      i += 1;
+      continue;
+    }
     if (line.trim().startsWith('```')) {
       const codeLines: string[] = [];
       i += 1;
@@ -66,13 +82,13 @@ export function MarkdownView({ text, className = '' }: { text: string; className
       }
       i += 1;
       blocks.push(
-        <pre key={`b${key++}`}>
+        <pre key={`b${key++}`} dir="ltr">
           <code>{codeLines.join('\n')}</code>
         </pre>,
       );
       continue;
     }
-    if (line.includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1]) && lines[i].trim().startsWith('|')) {
+    if (line.includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1]) && line.trim().startsWith('|')) {
       const header = splitRow(line);
       i += 2;
       const rows: string[][] = [];
@@ -81,24 +97,26 @@ export function MarkdownView({ text, className = '' }: { text: string; className
         i += 1;
       }
       blocks.push(
-        <table key={`b${key++}`}>
-          <thead>
-            <tr>
-              {header.map((cell, idx) => (
-                <th key={idx}>{inline(cell, `th${key}-${idx}`)}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row, rIdx) => (
-              <tr key={rIdx}>
-                {row.map((cell, cIdx) => (
-                  <td key={cIdx}>{inline(cell, `td${key}-${rIdx}-${cIdx}`)}</td>
+        <div className="md-table-wrap" key={`b${key++}`}>
+          <table>
+            <thead>
+              <tr>
+                {header.map((cell, idx) => (
+                  <th key={idx}>{inline(cell, `th${key}-${idx}`)}</th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>,
+            </thead>
+            <tbody>
+              {rows.map((row, rIdx) => (
+                <tr key={rIdx}>
+                  {row.map((cell, cIdx) => (
+                    <td key={cIdx}>{inline(cell, `td${key}-${rIdx}-${cIdx}`)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>,
       );
       continue;
     }
@@ -111,20 +129,29 @@ export function MarkdownView({ text, className = '' }: { text: string; className
       continue;
     }
     if (line.trim().startsWith('> ')) {
-      blocks.push(<blockquote key={`b${key++}`}>{inline(line.trim().slice(2), `q${key}`)}</blockquote>);
-      i += 1;
+      const quoteLines: string[] = [];
+      while (i < lines.length && lines[i].trim().startsWith('> ')) {
+        quoteLines.push(lines[i].trim().slice(2));
+        i += 1;
+      }
+      blocks.push(<blockquote key={`b${key++}`}>{inline(quoteLines.join(' '), `q${key}`)}</blockquote>);
       continue;
     }
     if (/^\s*[-*]\s+/.test(line)) {
-      const items: string[] = [];
+      const items: ListEntry[] = [];
       while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) {
-        items.push(lines[i].replace(/^\s*[-*]\s+/, ''));
+        const entry = parseListLine(lines[i]);
+        if (entry) items.push(entry);
         i += 1;
       }
+      const allTasks = items.every((item) => item.task);
       blocks.push(
-        <ul key={`b${key++}`}>
+        <ul key={`b${key++}`} className={allTasks ? 'md-task-list' : undefined}>
           {items.map((item, idx) => (
-            <li key={idx}>{inline(item, `ul${key}-${idx}`)}</li>
+            <li key={idx} className={item.task ? `md-task ${item.checked ? 'checked' : 'open'}` : undefined}>
+              {item.task && <span className="md-check" aria-hidden="true">{item.checked ? '✓' : '○'}</span>}
+              <span>{inline(item.text, `ul${key}-${idx}`)}</span>
+            </li>
           ))}
         </ul>,
       );
@@ -154,6 +181,7 @@ export function MarkdownView({ text, className = '' }: { text: string; className
       !/^(#{1,4})\s+/.test(lines[i]) &&
       !/^\s*[-*]\s+/.test(lines[i]) &&
       !/^\s*\d+[.)]\s+/.test(lines[i]) &&
+      !/^\s*(?:---+|\*\*\*+|___+)\s*$/.test(lines[i]) &&
       !(lines[i].trim().startsWith('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1]))
     ) {
       paragraph.push(lines[i]);
@@ -162,5 +190,5 @@ export function MarkdownView({ text, className = '' }: { text: string; className
     blocks.push(<p key={`b${key++}`}>{inline(paragraph.join(' '), `p${key}`)}</p>);
   }
 
-  return <div className={`md ${className}`}>{blocks.length ? blocks : <p className="text-muted">No content.</p>}</div>;
+  return <div className={`md ${className}`} dir="auto">{blocks.length ? blocks : <p className="text-muted">No content.</p>}</div>;
 }

@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import json
 import os
+import queue
 import shutil
 import subprocess
+import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -50,6 +53,19 @@ def detect_executable(name: str) -> dict[str, Any]:
     return {"available": True, "executable": path, "version": version, "detail": detail}
 
 
+def _kill_process_tree(proc: subprocess.Popen) -> None:
+    if os.name == "nt":
+        try:
+            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, timeout=5)
+        except Exception:
+            pass
+    if proc.poll() is None:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
+
 def run_configured_command(
     command: list[str],
     prompt: str,
@@ -58,6 +74,9 @@ def run_configured_command(
     timeout: int = 120,
     max_output: int = 4_000_000,
     env_overrides: dict[str, str] | None = None,
+    idle_timeout: float | None = None,
+    on_event: Callable[[dict[str, Any]], None] | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> dict[str, Any]:
     """Run an explicitly user-configured agent command.
 
@@ -79,6 +98,105 @@ def run_configured_command(
     args = [str(part) for part in command]
     if "{prompt}" in args:
         args = [prompt if part == "{prompt}" else part for part in args]
+    if on_event is not None or cancel_event is not None:
+        # Streaming mode for long CLI runs: emit parsed JSON events live and
+        # allow an overall cap plus an inactivity timeout so active work is not
+        # killed at a fixed wall-clock limit. Also supports prompt cancellation.
+        try:
+            proc = subprocess.Popen(args, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+        except OSError as exc:
+            return {"ok": False, "output": "", "error": f"Could not start command: {type(exc).__name__}: {exc}"}
+        lines: queue.Queue[bytes | None] = queue.Queue()
+
+        def _reader() -> None:
+            try:
+                if proc.stdout is not None:
+                    for raw_line in iter(proc.stdout.readline, b""):
+                        lines.put(raw_line)
+            except Exception:
+                pass
+            finally:
+                lines.put(None)
+
+        threading.Thread(target=_reader, daemon=True).start()
+        chunks: list[str] = []
+        size = 0
+        last_activity = time.perf_counter()
+        timed_out = ""
+        cancelled = False
+        while True:
+            if cancel_event is not None and cancel_event.is_set():
+                cancelled = True
+                break
+            now = time.perf_counter()
+            if now - started > timeout:
+                timed_out = f"Command timed out after {timeout}s"
+                break
+            if idle_timeout is not None and now - last_activity > idle_timeout:
+                display = int(idle_timeout) if float(idle_timeout).is_integer() else round(float(idle_timeout), 1)
+                timed_out = f"Command timed out after {display}s without output"
+                break
+            try:
+                raw_line = lines.get(timeout=0.08)
+            except queue.Empty:
+                if proc.poll() is not None and lines.empty():
+                    break
+                continue
+            if raw_line is None:
+                break
+            last_activity = time.perf_counter()
+            text_line = raw_line.decode("utf-8", errors="replace")
+            if size < max_output:
+                chunk = text_line[: max_output - size]
+                chunks.append(chunk)
+                size += len(chunk)
+            stripped = text_line.strip()
+            if on_event is not None and stripped.startswith("{"):
+                try:
+                    event = json.loads(stripped)
+                except json.JSONDecodeError:
+                    event = None
+                if isinstance(event, dict):
+                    try:
+                        on_event(event)
+                    except Exception:
+                        pass
+        if timed_out or cancelled:
+            _kill_process_tree(proc)
+            try:
+                proc.wait(timeout=2)
+            except Exception:
+                pass
+            try:
+                if proc.stdout is not None:
+                    proc.stdout.close()
+            except Exception:
+                pass
+            return {
+                "ok": False,
+                "output": "".join(chunks)[:max_output],
+                "error": "Cancelled by user" if cancelled else timed_out,
+                "cancelled": cancelled,
+                "duration_ms": int((time.perf_counter() - started) * 1000),
+            }
+        try:
+            exit_code = proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            _kill_process_tree(proc)
+            return {
+                "ok": False,
+                "output": "".join(chunks)[:max_output],
+                "error": f"Command timed out after {timeout}s",
+                "duration_ms": int((time.perf_counter() - started) * 1000),
+            }
+        output = "".join(chunks).strip()
+        return {
+            "ok": exit_code == 0,
+            "output": output[:max_output],
+            "exit_code": exit_code,
+            "duration_ms": int((time.perf_counter() - started) * 1000),
+            "error": "" if exit_code == 0 else f"Command exited with code {exit_code}",
+        }
     try:
         completed = subprocess.run(args, cwd=cwd, env=env, capture_output=True, timeout=timeout)
         output = (completed.stdout or completed.stderr).decode("utf-8", errors="replace").strip()

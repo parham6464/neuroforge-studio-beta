@@ -1,0 +1,22 @@
+{
+  "ok": true,
+  "elapsed_seconds": 10.9,
+  "reply_ok": true,
+  "reply_text": "STREAM_PROGRESS_OK",
+  "event_count": 6,
+  "event_types": [
+    "step_finish",
+    "step_start",
+    "text",
+    "tool_use"
+  ],
+  "tool_events": [
+    {
+      "type": "tool_use",
+      "tool": "read",
+      "state_status": "completed"
+    }
+  ],
+  "evidence_status": "executed",
+  "model": "opencode-go/deepseek-v4.1-flash"
+}

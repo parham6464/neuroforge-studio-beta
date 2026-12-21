@@ -1,7 +1,7 @@
 {
   "health": {
     "status": "ok",
-    "version": "0.2.3",
+    "version": "0.2.4",
     "neuroforge_version": "0.4.1"
   },
   "runtime": {
@@ -37,7 +37,7 @@
       "agents": [
         "agt_karen"
       ],
-      "visible_messages": 36,
+      "visible_messages": 38,
       "hidden_internal_visible": false,
       "agent_senders": [
         "Karen"
@@ -109,15 +109,56 @@
       "broker": "wss://broker.emqx.io:8084/mqtt",
       "pairing_id": "pair_2ec8af00b2a16ce31d2a",
       "topic": "nfstudio/2782f116c47ea90e87218f185a84",
-      "last_connected_at": "2026-12-21T21:38:14+00:00",
+      "last_connected_at": "2026-12-21T23:39:57+00:00",
       "error": "",
-      "events_forwarded": 1
+      "events_forwarded": 0
     },
     "pwa_url": "https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site"
   },
   "registry": {
-    "display_version": "0.2.3",
+    "display_version": "0.2.4",
     "display_icon": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio\\NeuroForge Studio.exe,0"
+  },
+  "doctor": {
+    "ok": true,
+    "checks": {
+      "neuroforge_engine": {
+        "ok": true,
+        "required": true,
+        "detail": "NeuroForge 0.4.1 bundled"
+      },
+      "data_dir": {
+        "ok": true,
+        "required": true,
+        "detail": "Data folder writable: C:\\Users\\10\\AppData\\Roaming\\neuroforge-studio\\data"
+      },
+      "runtime_temp": {
+        "ok": true,
+        "required": true,
+        "detail": "Runtime temp writable: F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio\\runtime-tmp"
+      },
+      "opencode_cli": {
+        "ok": true,
+        "required": false,
+        "detail": "OpenCode opencode v2.6.6 · C:\\Users\\10\\.opencode\\bin\\opencode.exe"
+      },
+      "voice": {
+        "ok": true,
+        "required": false,
+        "detail": "STT vosk-local · TTS edge-tts"
+      },
+      "providers": {
+        "ok": true,
+        "required": false,
+        "detail": "Available: NeuroForge Engine, OpenCode CLI"
+      },
+      "active_runs": {
+        "ok": true,
+        "required": true,
+        "detail": "0 active run(s)"
+      }
+    },
+    "checked_at": "2026-12-21T23:40:20+00:00"
   },
   "karen_consultant": {
     "enabled": true,
@@ -132,7 +173,7 @@
   "karen_brain_model": "opencode-go/deepseek-v4.1-flash",
   "installed_runtime": {
     "executable": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio\\resources\\runtime\\neuroforge-studio-runtime.exe",
-    "sha256": "fa8f834a576ce5de022e41d60954c5e18cbf21570187a04c629b8fb4411e268e",
+    "sha256": "95ef8bec0a2d5124c86918927261910383c39bcd14f45206219c044fa700e5cd",
     "matches_final_build": true,
     "frozen": true
   },
@@ -140,8 +181,8 @@
   "runtime_tmp_entries": [
     ".bun-2299616277-86f95538aa5b531d.dll",
     "opencode",
-    "_MEI000019a42"
+    "_MEI000042542"
   ],
   "c_temp_mei_count": 0,
-  "checked_at": "2026-12-21T21:39:58Z"
+  "checked_at": "2026-12-21T23:40:21Z"
 }

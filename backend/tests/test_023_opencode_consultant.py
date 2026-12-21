@@ -135,8 +135,8 @@ def test_karen_accepts_opencode_consultant_muse_ember_and_keeps_guidance_hidden(
         lambda _provider: {"available": True, "executable": "opencode", "version": "test", "detail": "", "subagent_visibility": "unavailable"},
     )
 
-    def fake_run(command, prompt, *, cwd=None, timeout=120, max_output=4_000_000, env_overrides=None):
-        calls.append({"command": list(command), "prompt": prompt, "cwd": cwd, "timeout": timeout, "env_overrides": dict(env_overrides or {})})
+    def fake_run(command, prompt, *, cwd=None, timeout=120, max_output=4_000_000, env_overrides=None, idle_timeout=None, on_event=None, cancel_event=None):
+        calls.append({"command": list(command), "prompt": prompt, "cwd": cwd, "timeout": timeout, "env_overrides": dict(env_overrides or {}), "idle_timeout": idle_timeout})
         if "opencode-go/muse-ember-1.1" in command:
             return {
                 "ok": True,

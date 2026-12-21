@@ -147,6 +147,22 @@ only `desktop/electron`).
   with manual model IDs, and the browser toolbar replace hidden requirements
   and dead controls.
 
+- **A visible hand on the brake**: inspired by DeskDive, the chat header and
+  Karen HUD expose a clear Stop button for the active run, and Privacy Center
+  includes a plain-language system health check so the user can see at a glance
+  what is ready and what needs attention.
+
+## 0.2.4 design note
+
+- **Visible, honest progress**: each user turn gets a short plan written in
+  the user's language and suited to that request, shown as a compact checklist
+  under the message. While work runs, the thinking pill shows the current step
+  and detail instead of an endless generic “thinking”; failures are stated
+  plainly and “continue” picks up the failed/waiting work from where it stopped.
+- **Warm, readable answers**: the reply surface reads like a helpful teammate
+  wrote it: lead summary, short sections, clean spacing, RTL-aware markdown
+  and task lists, and no raw tool logs or English system errors in the bubble.
+
 ## 0.2.3 design note
 
 - **OpenCode as a safe silent consultant**: the consultant picker now includes

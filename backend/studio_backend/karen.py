@@ -220,8 +220,8 @@ def parse_intent(
         add("infinity.status", {"project_id": project_id}, "Infinity Learning status and ideas")
         return {"intent": "infinity.status", "actions": actions}
     if any(word in lowered for word in resume_words) and not actions:
-        add("infinity.resume", {"project_id": (project or {}).get("id") or "", "explicit": False}, "Resume paused work")
-        return {"intent": "infinity.resume", "actions": actions}
+        add("work.resume", {"project_id": (project or {}).get("id") or ""}, "Continue previous work")
+        return {"intent": "work.resume", "actions": actions}
 
     # ----------------------------------------------------- terminal with approval
     if not actions and (_contains(lowered, "اجرا کن", "run command", "run this command", "ترمینال", "powershell", "cmd") and _contains(lowered, "اجرا", "run", "بزن", "terminal", "ترمینال", "powershell")):

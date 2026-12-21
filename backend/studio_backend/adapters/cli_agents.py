@@ -14,6 +14,7 @@ import re
 import shlex
 import subprocess
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -348,6 +349,8 @@ def respond(
     project_path: str | None,
     session_id: str = "",
     attachments: list[str] | None = None,
+    progress: Callable[[dict[str, Any]], None] | None = None,
+    cancel_event: Any = None,
 ) -> AdapterReply:
     agent_config = agent.get("config") or {}
     provider_config = provider.get("config") or {}
@@ -370,7 +373,20 @@ def respond(
         )
     timeout = int(provider_config.get("timeout_seconds") or 300)
     # CLI engines work best from the project folder; fall back to a safe temp cwd.
-    result = run_configured_command(command, prompt, cwd=project_path, timeout=timeout)
+    if progress is not None and str(provider.get("kind") or "") == "opencode" and not explicit:
+        idle_timeout = max(5, timeout)
+        overall_timeout = max(idle_timeout, int(provider_config.get("max_runtime_seconds") or max(idle_timeout * 4, 1200)))
+        result = run_configured_command(
+            command,
+            prompt,
+            cwd=project_path,
+            timeout=overall_timeout,
+            idle_timeout=idle_timeout,
+            on_event=progress,
+            cancel_event=cancel_event,
+        )
+    else:
+        result = run_configured_command(command, prompt, cwd=project_path, timeout=timeout, cancel_event=cancel_event)
     output = result.get("output") or ""
     text, new_session, parse_error = _parse_output(output)
     subagents: list[dict[str, Any]] = []
@@ -408,6 +424,7 @@ def respond(
         "session_id": new_session or session_id,
         "retryable": retryable,
         "auto_command": not bool(explicit),
+        "cancelled": bool(result.get("cancelled")),
         "vision_files_attached": len([path for path in (attachments or [])[:4] if path and Path(path).is_file()]) if not explicit else 0,
     }
     return AdapterReply(

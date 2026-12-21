@@ -1,36 +1,45 @@
 {
   "changed_files": [
-    "backend/studio_backend/adapters/cli_agents.py",
-    "backend/studio_backend/adapters/base.py",
     "backend/studio_backend/store.py",
-    "desktop/frontend/src/components/AgentModelMenu.tsx",
-    "backend/tests/test_022_regressions.py",
-    "backend/tests/test_023_opencode_consultant.py",
-    "scripts/ui_verify.py"
+    "backend/studio_backend/karen.py",
+    "backend/studio_backend/adapters/base.py",
+    "backend/studio_backend/adapters/cli_agents.py",
+    "backend/studio_backend/context_optimizer.py",
+    "desktop/frontend/src/components/ChatStream.tsx",
+    "desktop/frontend/src/components/TaskPanel.tsx",
+    "desktop/frontend/src/components/MarkdownView.tsx",
+    "desktop/frontend/src/pages/Workspace.tsx",
+    "desktop/frontend/src/v2.css"
   ],
   "changed_symbols": [],
   "seed_files": [
     "backend/studio_backend/adapters/base.py",
     "backend/studio_backend/adapters/cli_agents.py",
+    "backend/studio_backend/context_optimizer.py",
+    "backend/studio_backend/karen.py",
     "backend/studio_backend/store.py",
-    "backend/tests/test_022_regressions.py",
-    "backend/tests/test_023_opencode_consultant.py",
-    "desktop/frontend/src/components/AgentModelMenu.tsx",
-    "scripts/ui_verify.py"
+    "desktop/frontend/src/components/ChatStream.tsx",
+    "desktop/frontend/src/components/MarkdownView.tsx",
+    "desktop/frontend/src/components/TaskPanel.tsx",
+    "desktop/frontend/src/pages/Workspace.tsx",
+    "desktop/frontend/src/v2.css"
   ],
   "direct_dependents": [
     "backend/studio_backend/adapters/neuroforge_core.py",
     "backend/studio_backend/app.py",
     "backend/tests/conftest.py",
+    "backend/tests/test_022_regressions.py",
     "backend/tests/test_v2_features.py",
-    "desktop/frontend/src/pages/Agents.tsx",
+    "desktop/frontend/src/App.tsx",
+    "desktop/frontend/src/main.tsx",
+    "desktop/frontend/src/pages/Benchmarks.tsx",
     "desktop/frontend/src/pages/Karen.tsx",
-    "desktop/frontend/src/pages/Workspace.tsx"
+    "desktop/frontend/src/pages/Operations.tsx",
+    "desktop/frontend/src/pages/SharedChat.tsx",
+    "desktop/frontend/src/pages/Workflows.tsx"
   ],
   "transitive_dependents": [
     "backend/studio_backend/__main__.py",
-    "desktop/frontend/src/App.tsx",
-    "desktop/frontend/src/main.tsx",
     "packaging/runtime_entry.py"
   ],
   "dependencies": [
@@ -39,28 +48,52 @@
     "backend/studio_backend/config.py",
     "backend/studio_backend/db.py",
     "backend/studio_backend/events.py",
-    "backend/studio_backend/karen.py",
     "backend/studio_backend/neuroforge_bridge.py",
     "backend/studio_backend/plugins.py",
+    "desktop/frontend/src/components/AgentModelMenu.tsx",
+    "desktop/frontend/src/components/Attachments.tsx",
+    "desktop/frontend/src/components/Composer.tsx",
+    "desktop/frontend/src/components/InfinityModal.tsx",
+    "desktop/frontend/src/components/InteractionCard.tsx",
+    "desktop/frontend/src/components/Logo.tsx",
+    "desktop/frontend/src/components/UsageWidget.tsx",
     "desktop/frontend/src/components/ui.tsx",
+    "desktop/frontend/src/hooks/useVoice.ts",
     "desktop/frontend/src/lib/api.ts",
+    "desktop/frontend/src/lib/format.ts",
     "desktop/frontend/src/lib/types.ts",
     "desktop/frontend/src/state/StudioContext.tsx"
   ],
   "affected_routes": [
     {
-      "file": "desktop/frontend/src/pages/Agents.tsx",
-      "method": "GET",
-      "path": "/Agents",
-      "handler": "Agents.tsx",
-      "framework": "nextjs",
-      "line": 1
-    },
-    {
       "file": "desktop/frontend/src/pages/Karen.tsx",
       "method": "GET",
       "path": "/Karen",
       "handler": "Karen.tsx",
+      "framework": "nextjs",
+      "line": 1
+    },
+    {
+      "file": "desktop/frontend/src/pages/Operations.tsx",
+      "method": "GET",
+      "path": "/Operations",
+      "handler": "Operations.tsx",
+      "framework": "nextjs",
+      "line": 1
+    },
+    {
+      "file": "desktop/frontend/src/pages/SharedChat.tsx",
+      "method": "GET",
+      "path": "/SharedChat",
+      "handler": "SharedChat.tsx",
+      "framework": "nextjs",
+      "line": 1
+    },
+    {
+      "file": "desktop/frontend/src/pages/Workflows.tsx",
+      "method": "GET",
+      "path": "/Workflows",
+      "handler": "Workflows.tsx",
       "framework": "nextjs",
       "line": 1
     },
@@ -77,15 +110,14 @@
   "affected_tests": [
     "backend/tests/conftest.py",
     "backend/tests/test_022_regressions.py",
-    "backend/tests/test_023_opencode_consultant.py",
     "backend/tests/test_v2_features.py"
   ],
   "migration_required": false,
   "risk": "high",
   "risk_reasons": [
-    "3 HTTP route(s)/API boundary(ies) are affected",
-    "7 file(s) import the changed code directly",
-    "11 files depend on it transitively"
+    "5 HTTP route(s)/API boundary(ies) are affected",
+    "12 file(s) import the changed code directly",
+    "14 files depend on it transitively"
   ],
   "unknowns": []
 }

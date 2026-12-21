@@ -16,6 +16,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import uuid
@@ -24,7 +25,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from . import __version__, vault
+from . import __version__, progress_plan, reply_style, vault
 from . import context_optimizer as ctxopt
 from . import integrations as integration_hub
 from . import karen as karen_planner
@@ -151,6 +152,7 @@ class StudioStore:
         self._advisory_lock = threading.Lock()
         self._infinity_lock = threading.RLock()
         self._infinity_context: dict[str, dict[str, Any]] = {}
+        self._run_cancel_events: dict[str, threading.Event] = {}
         self._voice: Any = None
         self._remote: Any = None
         self._seed()
@@ -891,6 +893,7 @@ class StudioStore:
             provider = self._provider_from_row(row) if row else None
         engine = agent["engine"]
         context = self._build_room_context(agent, room, project, message, advisory=advisory, prompt_override=prompt_override, peer_context=peer_context)
+        cancel_event = self._run_cancel_events.get(run_id) if run_id else None
         consultant_meta: dict[str, Any] | None = None
         try:
             if engine in {"openai-compatible", "ollama-local"} or engine in CLI_KINDS:
@@ -945,6 +948,8 @@ class StudioStore:
                     context["metrics"]["vision_fallback_note"] = bool(not vision_enabled and visuals.get("notes"))
 
                     def invoke_http(_attempt: int) -> dict[str, Any]:
+                        if cancel_event is not None and cancel_event.is_set():
+                            return {"ok": False, "error": "Cancelled by user", "retryable": False, "latency_ms": 0}
                         attempts["count"] += 1
                         return openai_compatible.chat_completion(
                             provider,
@@ -998,8 +1003,11 @@ class StudioStore:
                     else:
                         error = completion.get("error", "unknown error")
                         retry_note = f" Retried {attempts['count'] - 1} time(s), including transient failures." if attempts["count"] > 1 else " Failure was not transient, so bounded retry stopped immediately."
+                        cancelled = bool((cancel_event is not None and cancel_event.is_set()) or "cancelled by user" in str(error).lower())
+                        raw_error = "Cancelled by user" if cancelled else f"Model connection failed after {attempts['count']} attempt(s): {error}.{retry_note}"
+                        language = reply_style.detect_language(message.get("content") or "")
                         reply = AdapterReply(
-                            text=f"Model connection failed after {attempts['count']} attempt(s): {error}.{retry_note}",
+                            text=reply_style.cancelled_text(language) if cancelled else reply_style.friendly_failure_text(raw_error, language, agent_name=str(agent.get("name") or ("کارن" if language == "fa" else "Karen"))),
                             ok=False,
                             action="chat",
                             evidence={
@@ -1009,6 +1017,9 @@ class StudioStore:
                                 "latency_ms": completion.get("latency_ms"),
                                 "attempts": attempts["count"],
                                 "retryable": bool(completion.get("retryable")),
+                                "raw_error": raw_error[:900],
+                                "friendly_error": True,
+                                "cancelled": cancelled,
                                 "neuroforge_assisted": True,
                                 "neuroforge_advisory": {key: (advisory or {}).get(key) for key in ("ok", "mode", "gate", "cached", "duration_ms")},
                                 "context_metrics": advisory_meta,
@@ -1027,6 +1038,12 @@ class StudioStore:
 
                     cli_visual_attachments = [path for path in ((context.get("visuals") or {}).get("image_paths") or []) if Path(path).is_file()][:4] if provider.get("kind") == "opencode" else []
 
+                    chat_language = reply_style.detect_language(message.get("content") or "")
+                    cli_progress_state: dict[str, Any] = {"language": chat_language}
+
+                    def on_cli_progress(event: dict[str, Any]) -> None:
+                        self._handle_cli_progress(run_id or "", run_task_id, event, cli_progress_state)
+
                     def invoke_cli(_attempt: int) -> AdapterReply:
                         attempts["count"] += 1
                         return cli_agents.respond(
@@ -1036,6 +1053,8 @@ class StudioStore:
                             project_path=project["path"] if project else None,
                             session_id=current_session,
                             attachments=cli_visual_attachments,
+                            progress=on_cli_progress if (run_id and run_task_id) else None,
+                            cancel_event=cancel_event,
                         )
 
                     def on_retry_cli(retry_number: int, delay: float, failed_reply: AdapterReply) -> None:
@@ -1055,6 +1074,17 @@ class StudioStore:
                     new_session = str(reply.evidence.get("session_id") or "")
                     if new_session and provider.get("kind") == "opencode" and reply.ok:
                         self._save_cli_session(provider["id"], agent["id"], room["id"], new_session)
+                    if not reply.ok:
+                        cancelled = bool((cancel_event is not None and cancel_event.is_set()) or (reply.evidence or {}).get("cancelled"))
+                        raw_error = "Cancelled by user" if cancelled else str(reply.evidence.get("raw_error") or reply.text or "CLI request failed")
+                        reply.evidence["raw_error"] = raw_error[:900]
+                        reply.evidence["friendly_error"] = True
+                        reply.evidence["cancelled"] = cancelled
+                        reply.text = reply_style.cancelled_text(chat_language) if cancelled else reply_style.friendly_failure_text(
+                            raw_error,
+                            chat_language,
+                            agent_name=str(agent.get("name") or ("کارن" if chat_language == "fa" else "Karen")),
+                        )
                     self._record_usage(
                         provider["id"],
                         model or "cli",
@@ -1109,7 +1139,7 @@ class StudioStore:
             sender_name=agent["name"],
             recipient_id=recipient_id,
             kind=message_kind,
-            content=reply.text,
+            content=reply_style.polish_reply_text(reply.text),
             artifact=artifact,
             requires_response=False,
         )
@@ -1259,39 +1289,101 @@ class StudioStore:
         except Exception:
             pass
         title = re.sub(r"\s+", " ", message.get("content") or "").strip()[:90] or "Chat turn"
+        language = reply_style.detect_language(message.get("content") or "")
+        fa = language == "fa"
         run = self._create_run(kind="karen" if len(targets) == 1 and targets[0].get("id") == KAREN_ID else "chat", title=title, project_id=project["id"], room_id=room["id"], trigger_message_id=message_id)
         run_id = run["id"]
-        context_task = self._add_run_task(run_id, "Understand request & prepare compact context", status="in_progress", progress=25)
-        advisory_task = self._add_run_task(run_id, "NeuroForge advisory analysis (mandatory)")
+        cancel_event = threading.Event()
+        self._run_cancel_events[run_id] = cancel_event
+        internal_mode = bool(targets) and all(str(agent.get("engine") or "") == "neuroforge" for agent in targets)
+        plan_specs = progress_plan.plan_for_request(
+            message.get("content") or "",
+            attachments=message.get("attachments") or [],
+            agent_names=[agent.get("name") or "" for agent in targets],
+            language=language,
+        )
+        plan_tasks: list[dict[str, Any]] = []
+        for index, spec in enumerate(plan_specs):
+            plan_tasks.append(
+                self._add_run_task(
+                    run_id,
+                    spec.get("title") or ("کار" if fa else "Task"),
+                    detail=spec.get("detail") or "",
+                    status="in_progress" if index == 0 else "todo",
+                    progress=15 if index == 0 else 0,
+                )
+            )
+        context_task = plan_tasks[0]
         roster_names = [agent["name"] for agent in room["agents"]]
         advisory: dict[str, Any] | None = None
+        if internal_mode:
+            advisory_task = self._add_run_task(run_id, "NeuroForge advisory analysis (mandatory)")
+        else:
+            advisory_task = context_task
         if project.get("path") and Path(project["path"]).is_dir():
             advisory = self._run_advisory_for_turn(run_id, advisory_task["id"], project, message)
         else:
-            self._update_run_task(advisory_task["id"], status="failed", progress=100, detail="Project folder is missing on disk; NeuroForge advisory could not run.")
-        self._update_run_task(context_task["id"], status="done", progress=100, detail="Stable-prefix context, room summary and memory compiled once for the whole turn.")
+            self._update_run_task(advisory_task["id"], status="failed", progress=100, detail="پوشهٔ پروژه روی دیسک پیدا نشد؛ بررسی اولیهٔ NeuroForge انجام نشد.")
+        if internal_mode:
+            self._update_run_task(context_task["id"], status="done", progress=100, detail="Stable-prefix context, room summary and memory compiled once for the whole turn.")
+        else:
+            prep_detail = "مرور درخواست و بررسی اولیه انجام شد" if fa else "Request reviewed and initial checks are ready"
+            if advisory and advisory.get("ok") is False:
+                prep_detail += "؛ بررسی اولیهٔ نوروفورج کامل نشد" if fa else "; the initial NeuroForge check was incomplete"
+            self._update_run_task(context_task["id"], status="done", progress=100, detail=prep_detail)
         replies: list[dict[str, Any]] = []
         initial_replies: list[dict[str, Any]] = []
         pending_peers: list[dict[str, Any]] = []
         waiting_interactions: list[dict[str, Any]] = []
+        plan_index = 1
 
         for agent in targets:
-            task = self._add_run_task(run_id, f"Reply: {agent['name']}", owner_agent_id=agent["id"], status="in_progress", progress=10)
-            self._update_run_task(task["id"], detail="Running NeuroForge + model request" if agent["engine"] != "neuroforge" else "Running real NeuroForge command")
+            if cancel_event.is_set():
+                break
+            task: dict[str, Any] | None = None
+            while plan_index < len(plan_tasks):
+                candidate = plan_tasks[plan_index]
+                plan_index += 1
+                if candidate["id"] == context_task["id"]:
+                    continue
+                task = self._update_run_task(
+                    candidate["id"],
+                    status="in_progress",
+                    progress=15,
+                    owner_agent_id=agent["id"],
+                    detail=candidate.get("detail") or ("در حال انجام…" if fa else "Working on it…"),
+                )
+                break
+            if task is None:
+                default_title = ("پاسخ: " if fa else "Reply: ") + str(agent["name"])
+                task = self._add_run_task(run_id, default_title, owner_agent_id=agent["id"], status="in_progress", progress=10)
             reply = self._invoke_agent(agent, room, project, message, run_id=run_id, run_task_id=task["id"], advisory=advisory)
+            if cancel_event.is_set():
+                reply = AdapterReply(
+                    text=reply_style.cancelled_text(language),
+                    ok=False,
+                    action=reply.action,
+                    evidence={**(reply.evidence or {}), "cancelled": True, "raw_error": str(reply.text or "")[:500], "friendly_error": True},
+                )
             reply, created, peers = self._apply_reply_directives(room, project, agent, reply, run_id=run_id, roster_names=roster_names, recipient_id=message.get("sender_id") or "all")
             waiting_interactions.extend(created)
             waiting_interactions.extend(item for item in (reply.evidence.get("interactions") or []) if item.get("id") not in {existing.get("id") for existing in waiting_interactions})
             posted = self._post_agent_reply(room, agent, reply, recipient_id=message.get("sender_id") or "all")
             replies.append(posted)
             initial_replies.append(posted)
-            detail_bits = [f"engine={agent['engine']}"]
-            if reply.evidence.get("attempts"):
-                detail_bits.append(f"attempts={reply.evidence['attempts']}")
-            if reply.evidence.get("neuroforge_advisory"):
-                adv = reply.evidence["neuroforge_advisory"]
-                detail_bits.append(f"NeuroForge advisory ok={adv.get('ok')} mode={adv.get('mode')}")
-            self._update_run_task(task["id"], status="done" if reply.ok else "failed", progress=100, result=reply.text[:500], detail=", ".join(detail_bits))
+            cancelled_reply = bool((reply.evidence or {}).get("cancelled"))
+            if reply.ok:
+                done_detail = "انجام شد" if fa else "Done"
+                task_status = "done"
+            elif cancelled_reply:
+                done_detail = "متوقف شد" if fa else "Stopped"
+                task_status = "cancelled"
+            else:
+                attempts = reply.evidence.get("attempts") if isinstance(reply.evidence, dict) else None
+                done_detail = "انجام نشد" if fa else ("Failed" + (f" · attempts={attempts}" if attempts else ""))
+                task_status = "failed"
+            if self._run_task_exists(task["id"]):
+                self._update_run_task(task["id"], status=task_status, progress=100 if reply.ok else 95, result=reply.text[:500], detail=done_detail)
             for target_name, content in peers:
                 pending_peers.append({"sender": agent, "target_name": target_name, "content": content, "depth": 0, "source": posted})
 
@@ -1302,7 +1394,7 @@ class StudioStore:
 
         # Model-driven agent-to-agent directives: real peer turns with bounded depth and budget.
         peer_budget = 8
-        while pending_peers and peer_budget > 0:
+        while pending_peers and peer_budget > 0 and not cancel_event.is_set():
             item = pending_peers.pop(0)
             sender = item["sender"]
             target = next((agent for agent in room["agents"] if agent["name"].lower() == item["target_name"].lower()), None)
@@ -1311,7 +1403,8 @@ class StudioStore:
             if int(item.get("depth") or 0) >= 2:
                 continue
             peer_budget -= 1
-            peer_task = self._add_run_task(run_id, f"Peer turn: {sender['name']} → {target['name']}", owner_agent_id=target["id"], status="in_progress", progress=15, detail="Agent-to-agent message dispatched")
+            peer_title = ("پیام به " + str(target["name"])) if fa else f"Peer turn: {sender['name']} → {target['name']}"
+            peer_task = self._add_run_task(run_id, peer_title, owner_agent_id=target["id"], status="in_progress", progress=15, detail=("پیام بین ایجنت‌ها ارسال شد" if fa else "Agent-to-agent message dispatched"))
             peer_message = self._emit_peer_message(room, run_id, {"sender_id": sender["id"], "recipient_id": target["id"], "content": item["content"][:1200], "source_message_id": item["source"]["id"], "kind": "peer_message"}, automated=False)
             replies.append(peer_message)
             peer_prompt = f"[Message from teammate {sender['name']} ({sender['role']})]\n{item['content'][:1200]}\n[Respond directly to {sender['name']}. Use [[to:Name]] only if another handoff is truly needed.]"
@@ -1321,20 +1414,34 @@ class StudioStore:
             waiting_interactions.extend(item for item in (peer_reply.evidence.get("interactions") or []) if item.get("id") not in {existing.get("id") for existing in waiting_interactions})
             posted_reply = self._post_agent_reply(room, target, peer_reply, recipient_id=sender["id"], kind="peer_message")
             replies.append(posted_reply)
-            self._update_run_task(peer_task["id"], status="done" if peer_reply.ok else "failed", progress=100, result=peer_reply.text[:500], detail=f"Peer reply from {target['name']} to {sender['name']}")
+            self._update_run_task(peer_task["id"], status="done" if peer_reply.ok else "failed", progress=100, result=peer_reply.text[:500], detail=(("پاسخ داده شد" if peer_reply.ok else "انجام نشد") if fa else f"Peer reply from {target['name']} to {sender['name']}"))
             for target_name, content in peers:
                 pending_peers.append({"sender": target, "target_name": target_name, "content": content, "depth": int(item.get("depth") or 0) + 1, "source": posted_reply})
 
         failed_initial = [item for item in initial_replies if not (item.get("artifact") or {}).get("ok")]
-        if waiting_interactions:
+        if cancel_event.is_set():
+            self._finish_run(run_id, status="cancelled", summary="Stopped by user.")
+        elif waiting_interactions:
             # Leave the run open in waiting_input so the UI can show the paused task until the user answers.
             waiting_task = self._add_run_task(run_id, "Waiting for your input / permission", status="in_progress", progress=50, detail=f"{len(waiting_interactions)} interaction(s) waiting")
             self._finish_run(run_id, status="waiting_input", summary=f"Waiting for you: {waiting_task['title']}", meta={"interactions": [i["id"] for i in waiting_interactions]})
         elif len(failed_initial) == len(initial_replies):
             self._finish_run(run_id, status="failed", summary="All replies failed. See task details for the recorded error.")
         else:
+            self._complete_remaining_plan_tasks(run_id, language)
             self._finish_run(run_id, status="completed", summary=f"{len(initial_replies)} initial repl(ies), {len([r for r in replies if r.get('kind') in {'peer_message', 'handoff'}] )} peer message(s).")
         return replies
+
+    def _complete_remaining_plan_tasks(self, run_id: str, language: str) -> None:
+        rows = self.db.query("SELECT id, status FROM run_tasks WHERE run_id = ? ORDER BY order_index", (run_id,))
+        for row in rows:
+            if row.get("status") == "todo":
+                self._update_run_task(
+                    row["id"],
+                    status="done",
+                    progress=100,
+                    detail="در پاسخ نهایی پوشش داده شد" if language == "fa" else "Covered in the final reply",
+                )
 
     def request_review(self, room_id: str, message_id: str, reviewer_agent_id: str, note: str = "") -> dict[str, Any]:
         room = self.get_room(room_id)
@@ -2802,6 +2909,10 @@ class StudioStore:
         integrations = self.list_integrations()
         plan = karen_planner.parse_intent(content, projects=projects, agents=agents, rooms=rooms, providers=providers, integrations=integrations)
         actions = plan.get("actions") or []
+        if plan.get("intent") == "work.resume" or (actions and actions[0].get("action") == "work.resume"):
+            resume_reply = self._continue_previous_work(agent, room, project, message, run_id=run_id, run_task_id=run_task_id, advisory=advisory)
+            if resume_reply is not None:
+                return resume_reply
         if not actions:
             reply = self._karen_model_reply(agent, room, project, message, run_id=run_id, run_task_id=run_task_id, advisory=advisory)
             reply.evidence.setdefault("values", {"faith_love_layer": bool(self.get_setting("faith_love_layer", True))})
@@ -2812,15 +2923,51 @@ class StudioStore:
         interactions: list[dict[str, Any]] = []
         browser_url = ""
         overall_ok = True
+        action_language = reply_style.detect_language(content)
+        first_action = True
         for action in actions:
-            title = action.get("title") or action.get("action") or "Karen action"
-            task = self._add_run_task(run_id, f"Karen: {title}", owner_agent_id=KAREN_ID, status="in_progress", progress=20) if run_id else None
+            raw_title = str(action.get("title") or action.get("action") or "Karen action")
+            action_name = str(action.get("action") or "")
+            title = progress_plan.friendly_action_title(action_name, raw_title, action_language)
+            if first_action and run_task_id:
+                task = self._update_run_task(
+                    run_task_id,
+                    title=title,
+                    detail=("در حال انجام…" if action_language == "fa" else "Working on it…"),
+                    status="in_progress",
+                    progress=20,
+                    owner_agent_id=KAREN_ID,
+                )
+            else:
+                task = (
+                    self._add_run_task(
+                        run_id,
+                        title,
+                        owner_agent_id=KAREN_ID,
+                        status="in_progress",
+                        progress=20,
+                        detail=("در حال انجام…" if action_language == "fa" else "Working on it…"),
+                    )
+                    if run_id
+                    else None
+                )
+            first_action = False
             try:
                 result = self._execute_karen_action(action, room=room, project=project, run_id=run_id, task_id=task["id"] if task else None, advisory=advisory, original_message=content)
             except Exception as exc:
-                result = {"ok": False, "text": f"انجام «{title}» ممکن نشد: {type(exc).__name__}: {exc}"}
+                if isinstance(exc, ValueError) and str(exc).strip():
+                    action_text = str(exc)
+                else:
+                    action_text = reply_style.friendly_failure_text(f"{type(exc).__name__}: {exc}", action_language, agent_name=str(agent.get("name") or "کارن"))
+                result = {"ok": False, "text": action_text, "evidence": {"raw_error": f"{type(exc).__name__}: {exc}"}}
             if task:
-                self._update_run_task(task["id"], status="done" if result.get("ok") else "failed", progress=100, result=str(result.get("text") or "")[:500], detail="Executed by Karen" if result.get("ok") else "Action failed")
+                self._update_run_task(
+                    task["id"],
+                    status="done" if result.get("ok") else "failed",
+                    progress=100,
+                    result=str(result.get("text") or "")[:500],
+                    detail=(("انجام شد" if result.get("ok") else "انجام نشد") if action_language == "fa" else ("Done" if result.get("ok") else "Failed")),
+                )
             overall_ok = overall_ok and bool(result.get("ok", True))
             sections.append(str(result.get("text") or "").strip())
             action_results.append({"action": action.get("action"), "args": action.get("args") or {}, "ok": bool(result.get("ok", True)), "waiting": bool(result.get("waiting"))})
@@ -2860,6 +3007,388 @@ class StudioStore:
         reply.evidence["karen"] = True
         reply.evidence["brain"] = {"provider_id": provider["id"], "provider_name": provider["name"], "model": model, "kind": provider["kind"]}
         return reply
+
+    def cancel_run(self, run_id: str) -> dict[str, Any]:
+        run = self.get_run(run_id)
+        if run.get("status") not in {"running", "waiting_input"}:
+            raise ValueError("Only a running or waiting run can be stopped.")
+        event = self._run_cancel_events.get(run_id)
+        if event is not None:
+            event.set()
+        else:
+            # Waiting/stale runs have no active invocation; finish them directly.
+            self._finish_run(run_id, status="cancelled", summary="Stopped by user.")
+        try:
+            self.add_timeline(
+                project_id=run.get("project_id"),
+                room_id=run.get("room_id"),
+                type="run.cancelled",
+                title=f"Run stopped: {str(run.get('title') or '')[:80]}",
+                detail="Stopped by user",
+                payload={"run_id": run_id},
+            )
+        except Exception:
+            pass
+        self.emit("run.cancel_requested", {"run_id": run_id, "room_id": run.get("room_id")})
+        try:
+            current = self.get_run(run_id)
+        except Exception:
+            current = run
+        return {"ok": True, "run_id": run_id, "status": current.get("status"), "cancel_requested": True}
+
+    def cancel_all_runs(self) -> dict[str, Any]:
+        cancelled: list[str] = []
+        for run_id in list(self._run_cancel_events.keys()):
+            try:
+                self.cancel_run(run_id)
+                cancelled.append(run_id)
+            except Exception:
+                continue
+        for row in self.db.query("SELECT id FROM runs WHERE status = 'waiting_input'"):
+            try:
+                self.cancel_run(row["id"])
+                cancelled.append(row["id"])
+            except Exception:
+                continue
+        return {"ok": True, "cancelled": sorted(set(cancelled))}
+
+    def doctor_report(self) -> dict[str, Any]:
+        checks: dict[str, dict[str, Any]] = {}
+        engine_version = ""
+        try:
+            engine_version = str(self.bridge.version() or "")
+        except Exception:
+            engine_version = ""
+        checks["neuroforge_engine"] = {
+            "ok": bool(engine_version),
+            "required": True,
+            "detail": f"NeuroForge {engine_version} bundled" if engine_version else "NeuroForge engine unavailable",
+        }
+        data_dir = Path(self.settings.data_dir)
+        data_ok = False
+        try:
+            data_dir.mkdir(parents=True, exist_ok=True)
+            probe = data_dir / ".studio-doctor-probe"
+            probe.write_text("ok", encoding="utf-8")
+            probe.unlink()
+            data_ok = True
+        except Exception:
+            data_ok = False
+        checks["data_dir"] = {"ok": data_ok, "required": True, "detail": f"Data folder writable: {data_dir}" if data_ok else f"Data folder is not writable: {data_dir}"}
+        temp_root = Path(tempfile.gettempdir())
+        temp_ok = False
+        try:
+            temp_root.mkdir(parents=True, exist_ok=True)
+            probe = temp_root / ".studio-doctor-probe"
+            probe.write_text("ok", encoding="utf-8")
+            probe.unlink()
+            temp_ok = True
+        except Exception:
+            temp_ok = False
+        checks["runtime_temp"] = {"ok": temp_ok, "required": True, "detail": f"Runtime temp writable: {temp_root}" if temp_ok else f"Runtime temp is not writable: {temp_root}"}
+        opencode_provider = next((item for item in self.list_providers() if item.get("kind") == "opencode"), None)
+        opencode_detail = "OpenCode CLI not configured"
+        opencode_ok = False
+        if opencode_provider:
+            detection = cli_agents.detect(opencode_provider)
+            opencode_ok = bool(detection.get("available"))
+            opencode_detail = f"OpenCode {detection.get('version') or 'installed'} · {detection.get('executable') or 'not found'}"
+        checks["opencode_cli"] = {"ok": opencode_ok, "required": False, "detail": opencode_detail}
+        try:
+            voice_status = self._voice.status() if self._voice is not None else {}
+            stt = voice_status.get("stt") or {}
+            tts = voice_status.get("tts") or {}
+            checks["voice"] = {
+                "ok": bool(stt.get("engine_installed") and tts.get("engine")),
+                "required": False,
+                "detail": f"STT {stt.get('engine') or 'unknown'} · TTS {tts.get('engine') or 'unknown'}",
+            }
+        except Exception:
+            checks["voice"] = {"ok": False, "required": False, "detail": "Voice status unavailable"}
+        ready_providers = [item.get("name") for item in self.list_providers() if item.get("status") == "available"]
+        checks["providers"] = {"ok": bool(ready_providers), "required": False, "detail": f"Available: {', '.join(str(name) for name in ready_providers[:4])}" if ready_providers else "No provider is ready yet"}
+        checks["active_runs"] = {"ok": True, "required": True, "detail": f"{len(self._run_cancel_events)} active run(s)"}
+        overall = all(bool(item.get("ok")) for item in checks.values() if item.get("required", True))
+        return {"ok": overall, "checks": checks, "checked_at": now()}
+
+    def _find_resumable_run(self, room: dict[str, Any], current_message: dict[str, Any], project: dict[str, Any] | None = None) -> dict[str, Any] | None:
+        rows = self.db.query("SELECT * FROM runs WHERE room_id = ? ORDER BY rowid DESC LIMIT 30", (room["id"],))
+        for row in rows:
+            if current_message.get("id") and row.get("trigger_message_id") == current_message.get("id"):
+                continue
+            meta = _loads(row.get("meta_json") or "{}", {})
+            if meta.get("resumed_by_run_id"):
+                continue
+            if row.get("status") not in {"failed", "waiting_input", "interrupted", "cancelled"}:
+                continue
+            if not row.get("trigger_message_id"):
+                continue
+            trigger_row = self.db.query_one("SELECT id, content FROM messages WHERE id = ?", (row["trigger_message_id"],))
+            if not trigger_row:
+                continue
+            if str(trigger_row.get("content") or "").lstrip().startswith("User approved and Studio executed"):
+                continue
+            return self.get_run(row["id"])
+        return None
+
+    def _resume_run_work(
+        self,
+        agent: dict[str, Any],
+        room: dict[str, Any],
+        project: dict[str, Any] | None,
+        message: dict[str, Any],
+        target_run: dict[str, Any],
+        *,
+        run_id: str | None = None,
+        run_task_id: str | None = None,
+        advisory: dict[str, Any] | None = None,
+    ) -> AdapterReply:
+        trigger = self._get_message(target_run["trigger_message_id"])
+        language = reply_style.detect_language(str(trigger.get("content") or message.get("content") or ""))
+        fa = language == "fa"
+        meta = _loads(target_run.get("meta_json") or "{}", {})
+        last_retry = meta.get("last_retry") if isinstance(meta.get("last_retry"), dict) else {}
+        last_error = str(last_retry.get("error") or "")
+        failed_titles = [str(task.get("title") or "") for task in (target_run.get("tasks") or []) if task.get("status") == "failed"]
+        if fa:
+            prompt = (
+                "[ادامهٔ کار قبلی]\n"
+                "کاربر می‌گوید «ادامه بده». این ادامهٔ یک درخواست قبلی است؛ از صفر شروع نکن.\n"
+                f"درخواست اصلی کاربر: {trigger.get('content') or ''}\n"
+                f"عنوان کار قبلی: {target_run.get('title') or ''}\n"
+                "وضعیت اجرای قبلی: ناموفق یا متوقف‌شده"
+                + (f" (علت فنی: {last_error[:200]})" if last_error else "")
+                + "\n"
+                + (f"بخش ناموفق: {'، '.join(failed_titles[:3])}\n" if failed_titles else "")
+                + "از همان مرحله‌ای که ماند ادامه بده. اگر کار طولانی است، آن را به قدم‌های کوچک‌تر تقسیم کن، بین قدم‌ها نتیجهٔ کوتاه بده و از ابزارها استفاده کن. "
+                "اول در یک خط بگو چه کاری را از کجا ادامه می‌دهی، بعد همان کار را انجام بده. اگر برای ادامه چیزی از کاربر لازم است، کوتاه و روشن بپرس."
+            )
+        else:
+            prompt = (
+                "[Continue the previous work]\n"
+                "The user says “continue”. This continues an earlier request; do not start over.\n"
+                f"Original user request: {trigger.get('content') or ''}\n"
+                f"Earlier work title: {target_run.get('title') or ''}\n"
+                "Earlier run status: failed or interrupted"
+                + (f" (technical cause: {last_error[:200]})" if last_error else "")
+                + "\n"
+                + (f"Failed step(s): {', '.join(failed_titles[:3])}\n" if failed_titles else "")
+                + "Continue from the step where it stopped. If the task is long, split it into smaller steps, share a short result between steps, and use your tools. "
+                "First say in one line what you are continuing, then carry it out. If you need something from the user, ask briefly and clearly."
+            )
+        if run_id:
+            self._merge_run_meta(target_run["id"], {"resumed_by_run_id": run_id, "resumed_at": now()})
+            try:
+                self.add_timeline(
+                    project_id=room.get("project_id"),
+                    room_id=room["id"],
+                    agent_id=KAREN_ID,
+                    type="run.resumed",
+                    title=f"Continuing previous work: {str(target_run.get('title') or '')[:80]}",
+                    detail=f"Previous run {target_run['id']} was {target_run.get('status')}; continuing in {run_id}",
+                    payload={"run_id": run_id, "resumed_run_id": target_run["id"]},
+                )
+            except Exception:
+                pass
+        if run_task_id and self._run_task_exists(run_task_id):
+            self._update_run_task(
+                run_task_id,
+                status="in_progress",
+                progress=25,
+                detail=("ادامهٔ «" + str(target_run.get("title") or "")[:120] + "»") if fa else ("Continuing: " + str(target_run.get("title") or "")[:120]),
+            )
+        reply = self._karen_model_reply(agent, room, project, trigger, run_id=run_id, run_task_id=run_task_id, advisory=advisory, prompt_override=prompt)
+        reply.evidence["intent"] = "work.resume"
+        reply.evidence["resume"] = {
+            "kind": "run",
+            "target_run_id": target_run["id"],
+            "target_title": target_run.get("title") or "",
+            "target_status": target_run.get("status") or "",
+            "previous_error": (last_error or str(target_run.get("summary") or ""))[:300],
+        }
+        return reply
+
+    def _continue_previous_work(
+        self,
+        agent: dict[str, Any],
+        room: dict[str, Any],
+        project: dict[str, Any] | None,
+        message: dict[str, Any],
+        *,
+        run_id: str | None = None,
+        run_task_id: str | None = None,
+        advisory: dict[str, Any] | None = None,
+    ) -> AdapterReply:
+        language = reply_style.detect_language(message.get("content") or "")
+        fa = language == "fa"
+        project_obj = project
+        if project_obj is None and room.get("project_id"):
+            try:
+                project_obj = self.get_project(room["project_id"])
+            except Exception:
+                project_obj = None
+        infinity = None
+        if project_obj:
+            try:
+                infinity = self.get_infinity(project_obj["id"])
+            except Exception:
+                infinity = None
+        if infinity and infinity.get("status") in {"paused", "pausing"}:
+            resumed = self.resume_infinity(project_obj["id"])
+            project_name = str(project_obj.get("name") or "")
+            text = (
+                f"حتماً؛ یادگیری بی‌نهایت پروژهٔ «{project_name}» را از همون‌جا که متوقف شده بود ادامه می‌دهم "
+                f"(چرخهٔ {resumed.get('iteration')}، {len(resumed.get('ideas') or [])} ایده)."
+                if fa
+                else f"Sure — I’m continuing Infinity Learning for {project_name} from cycle {resumed.get('iteration')} with {len(resumed.get('ideas') or [])} idea(s)."
+            )
+            if run_id:
+                self._complete_remaining_plan_tasks(run_id, language)
+            return AdapterReply(text=text, ok=True, action="super-agent", evidence={"karen": True, "intent": "work.resume", "resume": {"kind": "infinity", "target_id": infinity.get("id"), "target_title": "Infinity Learning", "status": resumed.get("status")}, "actions": [{"action": "infinity.resume", "ok": True}]})
+        target = self._find_resumable_run(room, message, project_obj)
+        if target is not None:
+            if target.get("status") == "waiting_input":
+                waiting = self.list_interactions(room_id=room["id"], status="waiting", limit=5)
+                prompt_text = str((waiting[0].get("prompt") if waiting else "") or "").strip()
+                title = str(target.get("title") or "")
+                text = (
+                    f"یک کار از قبل منتظر جواب یا اجازهٔ توست: «{prompt_text[:220] or title}». همون کارت بالای گفتگو را جواب بده تا ادامه بدهم."
+                    if fa
+                    else f"One earlier step is still waiting for your answer or permission: “{prompt_text[:220] or title}”. Answer that card above and I’ll continue right away."
+                )
+                if run_id:
+                    self._complete_remaining_plan_tasks(run_id, language)
+                return AdapterReply(text=text, ok=True, action="super-agent", evidence={"karen": True, "intent": "work.resume", "resume": {"kind": "waiting", "target_run_id": target["id"], "target_title": target.get("title") or ""}})
+            return self._resume_run_work(agent, room, project_obj, message, target, run_id=run_id, run_task_id=run_task_id, advisory=advisory)
+        latest_completed = None
+        for row in self.db.query("SELECT * FROM runs WHERE room_id = ? ORDER BY rowid DESC LIMIT 20", (room["id"],)):
+            if run_id and row.get("id") == run_id:
+                continue
+            if row.get("status") != "completed" or not row.get("trigger_message_id"):
+                continue
+            trigger_row = self.db.query_one("SELECT content FROM messages WHERE id = ?", (row["trigger_message_id"],)) or {}
+            trigger_text = str(trigger_row.get("content") or "").strip()
+            if progress_plan.RESUME_RE.search(trigger_text) or re.match(r"^(سلام|درود|سلام علیکم|hi|hello|hey|خوبی|چطوری|چه خبر)[!.\s؟?]*$", trigger_text, re.IGNORECASE):
+                continue
+            latest_completed = self.get_run(row["id"])
+            break
+        if latest_completed:
+            trigger = self._get_message(latest_completed["trigger_message_id"])
+            if fa:
+                prompt = (
+                    "[ادامهٔ کار]\n"
+                    "کاربر می‌گوید «ادامه بده». آخرین کار ثبت‌شده در این گفتگو این بود:\n"
+                    f"- عنوان: {latest_completed.get('title') or ''}\n"
+                    f"- درخواست اصلی: {trigger.get('content') or ''}\n"
+                    f"- خلاصهٔ نتیجه: {latest_completed.get('summary') or ''}\n"
+                    "اگر در همان کار قدم بعدی طبیعی یا بخش ناتمامی هست، همان را ادامه بده و نتیجه را کوتاه و روشن بگو. "
+                    "اگر همه‌چیز تمام شده یا ادامه دادنش نیاز به تصمیم کاربر دارد، در یک یا دو جملهٔ انسانی بپرس منظورش کدام بخش است. از صفر شروع نکن."
+                )
+            else:
+                prompt = (
+                    "[Continue the work]\n"
+                    "The user says “continue”. The latest recorded work in this conversation was:\n"
+                    f"- Title: {latest_completed.get('title') or ''}\n"
+                    f"- Original request: {trigger.get('content') or ''}\n"
+                    f"- Result summary: {latest_completed.get('summary') or ''}\n"
+                    "If there is a natural next step or an unfinished part of that same work, continue it and keep the result clear and brief. "
+                    "If it is already complete or needs the user's decision, ask in one or two natural sentences which part they want to continue. Do not start over."
+                )
+            if run_task_id and self._run_task_exists(run_task_id):
+                self._update_run_task(
+                    run_task_id,
+                    detail=("ادامهٔ کار قبلی: " + str(latest_completed.get("title") or "")[:120]) if fa else ("Continuing the previous work: " + str(latest_completed.get("title") or "")[:120]),
+                    status="in_progress",
+                )
+            reply = self._karen_model_reply(agent, room, project_obj, trigger, run_id=run_id, run_task_id=run_task_id, advisory=advisory, prompt_override=prompt)
+            reply.evidence["intent"] = "work.resume"
+            reply.evidence["resume"] = {"kind": "completed_context", "target_run_id": latest_completed["id"], "target_title": latest_completed.get("title") or "", "target_status": latest_completed.get("status") or "completed"}
+            return reply
+        text = (
+            "الان کار نیمه‌تمام یا ناموفقی در این گفتگو نمی‌بینم که بتوانم ادامه‌اش بدهم. کارهای قبلی کامل شده‌اند؛ "
+            "اگر منظورت بخش خاصی از همان‌هاست، کوتاه بگو کدام قسمت را جلوتر ببرم."
+            if fa
+            else "I don’t see an unfinished or failed piece of work in this conversation to continue. The earlier work is complete; tell me which part you want to take further."
+        )
+        if run_id:
+            self._complete_remaining_plan_tasks(run_id, language)
+        return AdapterReply(text=text, ok=True, action="super-agent", evidence={"karen": True, "intent": "work.resume", "resume": {"kind": "none"}, "actions": [{"action": "work.resume", "ok": True}]})
+
+    def _run_task_exists(self, task_id: str | None) -> bool:
+        if not task_id:
+            return False
+        return bool(self.db.query_one("SELECT id FROM run_tasks WHERE id = ?", (task_id,)))
+
+    def _sync_run_tasks_from_todos(self, run_id: str, todos: list[dict[str, Any]]) -> None:
+        existing = self.db.query("SELECT id FROM run_tasks WHERE run_id = ? ORDER BY order_index, rowid", (run_id,))
+        for index, todo in enumerate(todos):
+            fields = {
+                "title": todo.get("title") or "کار",
+                "detail": todo.get("detail") or "",
+                "status": todo.get("status") or "todo",
+                "progress": int(todo.get("progress") or 0),
+                "result": "",
+            }
+            if index < len(existing):
+                self._update_run_task(existing[index]["id"], **fields)
+            else:
+                self._add_run_task(run_id, fields["title"], detail=fields["detail"], status=fields["status"], progress=fields["progress"])
+        for extra in existing[len(todos):]:
+            self.db.execute("DELETE FROM run_tasks WHERE id = ?", (extra["id"],))
+        self._recompute_run(run_id)
+        self._emit_run(run_id)
+
+    def _handle_cli_progress(self, run_id: str, task_id: str | None, event: dict[str, Any], state: dict[str, Any]) -> None:
+        """Translate live OpenCode events into visible, human task progress."""
+        if not run_id or not isinstance(event, dict) or not self.db.query_one("SELECT id FROM runs WHERE id = ?", (run_id,)):
+            return
+        language = str(state.get("language") or "fa")
+        fa = language == "fa"
+        event_type = str(event.get("type") or "")
+        part = event.get("part") if isinstance(event.get("part"), dict) else {}
+        if event_type == "step_start":
+            if self._run_task_exists(task_id):
+                self._update_run_task(task_id, status="in_progress", detail="در حال فکر کردن و انتخاب قدم بعدی…" if fa else "Thinking about the next step…")
+            return
+        if event_type == "text":
+            if self._run_task_exists(task_id):
+                self._update_run_task(task_id, status="in_progress", detail="در حال نوشتن پاسخ نهایی…" if fa else "Writing the final answer…")
+            return
+        if event_type != "tool_use":
+            return
+        tool = str(part.get("tool") or event.get("tool") or "tool")
+        tool_state = part.get("state") if isinstance(part.get("state"), dict) else {}
+        input_data = tool_state.get("input") if isinstance(tool_state.get("input"), dict) else {}
+        status = str(tool_state.get("status") or "")
+        if tool.lower() in {"todowrite", "todo_write", "update_plan", "updateplan"} and isinstance(input_data.get("todos"), list):
+            todos = progress_plan.normalize_todo_list(input_data.get("todos"))
+            if todos:
+                self._sync_run_tasks_from_todos(run_id, todos)
+                state["todos_synced"] = True
+            return
+        info = progress_plan.describe_tool_event(tool, input_data, status, language)
+        activities = state.setdefault("activities", {})
+        call_key = str(part.get("callID") or event.get("timestamp") or f"{tool}:{info.get('title')}")
+        activity_id = activities.get(call_key)
+        task_status = info.get("status") or "done"
+        progress = 100 if task_status == "done" else (30 if task_status == "in_progress" else 95)
+        result_text = str(tool_state.get("error") or "")[:300] if task_status == "failed" else ""
+        if activity_id and self._run_task_exists(activity_id):
+            self._update_run_task(activity_id, title=info["title"], detail=info.get("detail") or "", status=task_status, progress=progress, result=result_text)
+        else:
+            created = self._add_run_task(run_id, info["title"], detail=info.get("detail") or "", status=task_status, progress=progress)
+            activity_id = created.get("id")
+            if activity_id and result_text:
+                self._update_run_task(activity_id, result=result_text)
+            if activity_id:
+                activities[call_key] = activity_id
+        if self._run_task_exists(task_id):
+            done_count = len(activities)
+            if fa:
+                detail = f"{'انجام شد' if task_status == 'done' else 'در حال انجام' if task_status == 'in_progress' else 'ناموفق'}: {info['title']}"
+            else:
+                detail = f"{'Done' if task_status == 'done' else 'Working on' if task_status == 'in_progress' else 'Failed'}: {info['title']}"
+            self._update_run_task(task_id, status="in_progress", progress=min(90, 25 + done_count * 10), detail=detail[:500])
 
     # -------------------------------------------------- Karen filesystem tools
     def _karen_workspace_root(self) -> Path:
@@ -4770,6 +5299,7 @@ class StudioStore:
         self.db.execute("UPDATE runs SET meta_json = ?, updated_at = ? WHERE id = ?", (_dumps(meta), now(), run_id))
 
     def _finish_run(self, run_id: str, *, status: str, summary: str = "", meta: dict[str, Any] | None = None) -> dict[str, Any]:
+        self._run_cancel_events.pop(run_id, None)
         self._merge_run_meta(run_id, meta or {})
         self._recompute_run(run_id)
         ts = now()
@@ -4783,7 +5313,7 @@ class StudioStore:
     def _on_agent_retry(self, run_id: str | None, task_id: str | None, agent: dict[str, Any], retry_number: int, delay: float, error: str) -> None:
         clean_error = re.sub(r"\s+", " ", str(error or "model connection failed"))[:220]
         detail = f"Connection lost. Retry {retry_number}/{self.retry_policy.max_retries} in {delay:.1f}s — {clean_error}"
-        if task_id:
+        if task_id and self._run_task_exists(task_id):
             existing = self.db.query_one("SELECT progress FROM run_tasks WHERE id = ?", (task_id,))
             progress = max(int((existing or {}).get("progress") or 0), min(92, int(retry_number * 100 / max(1, self.retry_policy.max_retries + 1))))
             self._update_run_task(task_id, status="in_progress", progress=progress, detail=detail)
@@ -4861,7 +5391,7 @@ class StudioStore:
         return "\n".join(blocks)[:4500]
 
     def _build_room_context(self, agent: dict[str, Any], room: dict[str, Any], project: dict[str, Any] | None, message: dict[str, Any], *, advisory: dict[str, Any] | None = None, prompt_override: str | None = None, peer_context: dict[str, Any] | None = None) -> dict[str, Any]:
-        budget = int(os.environ.get("STUDIO_CONTEXT_TOKEN_BUDGET", "1400"))
+        budget = int(os.environ.get("STUDIO_CONTEXT_TOKEN_BUDGET", "2800"))
         history = self.list_messages(room["id"], limit=80)
         exclude = {message["id"]} if message.get("id") else set()
         selection = ctxopt.select_history(history, budget_tokens=budget, exclude_ids=exclude)
@@ -4899,7 +5429,8 @@ class StudioStore:
             f"Teammates in this room: {roster_text}. "
             "You are a collaborating teammate: when another agent's work is relevant, you may talk to them by adding a separate line "
             "'[[to:Exact Teammate Name]] message'. If you genuinely need the user's answer or a login, add a separate line "
-            "'[[ask: question]]' or '[[login: https://url | reason]]'; Studio pauses the run, shows a card to the user and resumes after they respond."
+            "'[[ask: question]]' or '[[login: https://url | reason]]'; Studio pauses the run, shows a card to the user and resumes after they respond. "
+            f"{reply_style.SYSTEM_STYLE_INSTRUCTION}"
         )
         header = f"[Room: {room['name']} | Project: {project['name'] if project else 'none'} | Path: {project['path'] if project else ''}]\n[Teammates: {roster_text}]"
         memory_block = f"\n[Long-term memory]\n{memory_text}" if memory_text else "\n[Long-term memory] none"
@@ -4908,6 +5439,15 @@ class StudioStore:
             history_lines.append(selection["summary"])
         history_lines.extend(selection["lines"])
         history_block = "[Recent conversation — compact]\n" + ("\n".join(history_lines) if history_lines else "(no earlier messages)") + "\n[End recent conversation]"
+        continuity_lines: list[str] = []
+        if selection["summary"]:
+            continuity_lines.append(selection["summary"])
+        continuity_lines.extend(selection["lines"][-8:])
+        continuity_block = (
+            "[Conversation memory — stay consistent with earlier turns]\n"
+            + ("\n".join(continuity_lines) if continuity_lines else "(no earlier messages)")
+            + "\n[End conversation memory]"
+        )
         advisory_block = ctxopt.build_neuroforge_prompt_block("plan", str((advisory or {}).get("compact") or ""))
         if prompt_override is not None:
             incoming = prompt_override
@@ -4924,7 +5464,18 @@ class StudioStore:
             parts.append(advisory_block)
         parts.append(incoming + attachment_block)
         model_user_prompt = "\n\n".join(part for part in parts if part)
-        session_parts = [part for part in (reference_block, advisory_block, incoming + attachment_block) if part]
+        session_parts = [
+            part
+            for part in (
+                memory_block.strip(),
+                continuity_block,
+                reply_style.SESSION_STYLE_REMINDER,
+                reference_block,
+                advisory_block,
+                incoming + attachment_block,
+            )
+            if part
+        ]
         cli_session_prompt = "\n\n".join(session_parts) or incoming
         prompt_tokens = ctxopt.estimate_tokens(system_prompt + "\n" + model_user_prompt)
         metrics = {

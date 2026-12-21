@@ -1,9 +1,10 @@
-import { CheckCircle2, Circle, Loader2, RefreshCw, XCircle } from 'lucide-react';
+import { Ban, CheckCircle2, Circle, Loader2, RefreshCw, XCircle } from 'lucide-react';
 import type { Run } from '../lib/types';
 
 function TaskIcon({ status }: { status: string }) {
   if (status === 'done') return <CheckCircle2 size={15} className="nf-task-icon done" aria-hidden="true" />;
   if (status === 'failed') return <XCircle size={15} className="nf-task-icon failed" aria-hidden="true" />;
+  if (status === 'cancelled') return <Ban size={15} className="nf-task-icon cancelled" aria-hidden="true" />;
   if (status === 'in_progress') return <Loader2 size={15} className="nf-task-icon active spin" aria-hidden="true" />;
   return <Circle size={15} className="nf-task-icon todo" aria-hidden="true" />;
 }
@@ -17,7 +18,7 @@ export function TaskPanel({ run, dense = false, dark = false, title = 'Task prog
     );
   }
   const retry = run.meta?.last_retry;
-  const statusTone = run.status === 'failed' ? 'failed' : run.status === 'waiting_input' ? 'waiting' : run.status === 'completed' ? 'done' : 'active';
+  const statusTone = run.status === 'failed' || run.status === 'cancelled' ? 'failed' : run.status === 'waiting_input' ? 'waiting' : run.status === 'completed' ? 'done' : 'active';
   return (
     <div className={`nf-taskpanel ${dense ? 'dense' : ''} ${dark ? 'dark' : ''}`} aria-label={title}>
       <div className="nf-taskpanel-head">
@@ -31,6 +32,7 @@ export function TaskPanel({ run, dense = false, dark = false, title = 'Task prog
       </div>
       {run.status === 'waiting_input' && <div className="nf-run-note waiting">Waiting for your answer or permission above.</div>}
       {run.status === 'failed' && <div className="nf-run-note failed">{run.summary || 'This run stopped after an error.'}</div>}
+      {run.status === 'cancelled' && <div className="nf-run-note failed">این کار به‌درخواست تو متوقف شد؛ با «ادامه بده» می‌توانی از همین مرحله ادامه بدهی.</div>}
       {retry && run.status === 'running' && (
         <div className="nf-run-note retry"><RefreshCw size={12} className="spin-slow" /> Retrying {retry.attempt}/{retry.max_retries || 30}: {String(retry.error || '').slice(0, 110)}</div>
       )}

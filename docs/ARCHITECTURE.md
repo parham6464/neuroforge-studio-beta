@@ -250,6 +250,44 @@ licenses/              third-party license texts bundled with the app
   the Vault UI and reused by `_memory_context` across projects while private
   entries stay project-scoped.
 
+## 0.2.4 changes
+
+- **Continuity**: `progress_plan.plan_for_request` creates tailored, localized
+  task plans instead of generic reply tasks. `_find_resumable_run` /
+  `_continue_previous_work` / `_resume_run_work` recover failed, waiting or
+  interrupted runs (and paused Infinity Learning) on “continue”, pass the
+  original request and failure context as a continuation prompt, mark the old
+  run with `resumed_by_run_id`, and record `run.resumed`. `karen.parse_intent`
+  maps bare continuation words to `work.resume`.
+- **Live CLI streaming**: `base.run_configured_command` accepts `on_event` and
+  `idle_timeout`, streams NDJSON lines from OpenCode through a reader thread,
+  emits parsed events to callbacks, and kills the process tree only after the
+  overall cap or inactivity. `cli_agents.respond` passes `progress` as
+  `on_event` with an inactivity timeout equal to the provider timeout and an
+  overall cap (`max_runtime_seconds` or max(4×timeout, 1200)). Store
+  `_handle_cli_progress` translates tool events into human activity rows and
+  `_sync_run_tasks_from_todos` mirrors `todowrite` snapshots.
+- **Memory**: `context_optimizer.summarize_messages` selects user requests,
+  decisions and recent older turns within the character budget;
+  `_build_room_context` uses 2800 tokens by default and includes long-term
+  memory, a conversation-memory block and a style reminder in
+  `cli_session_prompt` even when an existing CLI session is reused.
+- **Safety stop & doctor**: `store._run_cancel_events` maps active runs to a
+  `threading.Event` passed through `cli_agents.respond` into
+  `base.run_configured_command`; the streaming loop kills the process tree on
+  cancellation and returns `cancelled: true`. `store.cancel_run` /
+  `cancel_all_runs` expose `POST /api/runs/{run_id}/cancel` and
+  `POST /api/control/stop`; cancelled runs finish with status `cancelled` and
+  tasks mark `cancelled`. `GET /api/doctor` returns a secret-free health report
+  rendered by the Privacy Center System Health card.
+- **Human output**: new `reply_style` module supplies the system style
+  instruction, language detection, whitespace polishing and localized
+  timeout/connection failure text. Raw errors are kept in
+  `evidence.raw_error`; `_post_agent_reply` stores polished content. The
+  frontend ChatStream renders a `RunPlanCard` under user messages, shows live
+  step/detail lines under the thinking pill, localizes status badges and uses
+  the upgraded RTL-friendly MarkdownView/TaskPanel styles.
+
 ## 0.2.3 changes
 
 - **OpenCode consultant isolation and usage**: `cli_agents.consultant_review`
