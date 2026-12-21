@@ -50,12 +50,16 @@ def detect_executable(name: str) -> dict[str, Any]:
     return {"available": True, "executable": path, "version": version, "detail": detail}
 
 
-def run_configured_command(command: list[str], prompt: str, *, cwd: str | None = None, timeout: int = 120) -> dict[str, Any]:
+def run_configured_command(command: list[str], prompt: str, *, cwd: str | None = None, timeout: int = 120, max_output: int = 4_000_000) -> dict[str, Any]:
     """Run an explicitly user-configured agent command.
 
     The message is passed via STUDIO_AGENT_PROMPT env and appended as the last
     argument only when the command ends with {prompt}. This avoids shell
     interpolation and keeps behaviour predictable.
+
+    Output is capped generously (default 4M characters) instead of a small
+    chat-sized limit because JSON event streams carry tool metadata before the
+    final assistant text; truncating early used to cut off the answer.
     """
     if not command:
         return {"ok": False, "output": "", "error": "No executable command is configured for this agent."}
@@ -70,7 +74,7 @@ def run_configured_command(command: list[str], prompt: str, *, cwd: str | None =
         output = (completed.stdout or completed.stderr).decode("utf-8", errors="replace").strip()
         return {
             "ok": completed.returncode == 0,
-            "output": output[:20000],
+            "output": output[:max_output],
             "exit_code": completed.returncode,
             "duration_ms": int((time.perf_counter() - started) * 1000),
             "error": "" if completed.returncode == 0 else f"Command exited with code {completed.returncode}",

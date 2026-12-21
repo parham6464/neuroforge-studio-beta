@@ -617,6 +617,23 @@ export function WorkspacePage() {
             <span className="grow"><strong>Karen</strong><small>Super Agent · always on</small></span>
             <span className="nf-live-dot" title="Karen is the built-in chief of staff" />
           </button>
+          {agentList.filter((agent) => !agent.super_agent).length > 0 && (
+            <div className="ws-direct-list" aria-label="Direct agent chats">
+              <div className="ws-direct-label">چت مستقیم ایجنت‌ها</div>
+              {agentList.filter((agent) => !agent.super_agent).map((agent) => (
+                <button
+                  type="button"
+                  key={`direct-${agent.id}`}
+                  className={`ws-karen-row ws-direct-row ${activeRoom?.name === `Direct: ${agent.name}` ? 'active' : ''}`}
+                  onClick={async () => { const room = await ensureAgentRoom(agent.id, selectedProjectId || undefined); if (room) await activateRoom(room); }}
+                  title={`چت مستقیم با ${agent.name} — جدا از اتاق‌های پروژه`}
+                >
+                  <span className="nf-avatar small tone-blue">{initials(agent.name)}</span>
+                  <span className="grow"><strong>{agent.name}</strong><small>چت مستقیم · {agent.role}</small></span>
+                </button>
+              ))}
+            </div>
+          )}
           {projects.length === 0 && (
             <div className="ws-tree-empty">
               <Folder size={20} />

@@ -64,6 +64,52 @@ def extract_models(payload: Any) -> tuple[list[str], dict[str, dict[str, Any]]]:
     return unique[:300], {key: catalog[key] for key in unique[:300] if key in catalog}
 
 
+def _configured_models(provider: dict[str, Any]) -> list[str]:
+    """Model ids supplied by the user/preset before (or instead of) discovery."""
+    config = provider.get("config") or {}
+    values: list[str] = []
+    for source in (provider.get("models"), config.get("suggested_models"), [config.get("default_model")]):
+        items = source if isinstance(source, (list, tuple)) else [source]
+        for item in items:
+            text = str(item or "").strip()
+            if text and text not in values:
+                values.append(text)
+    return values[:300]
+
+
+def _http_capabilities(provider: dict[str, Any], config: dict[str, Any], base: str) -> dict[str, Any]:
+    return {
+        "chat": True,
+        "tools": bool(config.get("tools", False)),
+        "voice": bool(config.get("audio", True)) and "audio" in config.get("modalities", ["text", "audio"]),
+        "local": provider.get("kind") == "ollama-local" or urlparse(base).hostname in {"127.0.0.1", "localhost", "::1"},
+        "subagent_visibility": config.get("subagent_visibility") or "unavailable",
+        "auto_detect": True,
+        "invocation": "openai-chat-completions",
+    }
+
+
+def _verify_chat_endpoint(client: httpx.Client, base: str, headers: dict[str, str], model: str) -> tuple[bool, int, str]:
+    """Tiny chat request fallback for endpoints that do not expose GET /models."""
+    try:
+        verify = client.post(
+            f"{base}/chat/completions",
+            headers={**headers, "Content-Type": "application/json"},
+            json={"model": model, "messages": [{"role": "user", "content": "ping"}], "max_tokens": 8, "stream": False},
+        )
+    except Exception as exc:
+        return False, 0, f"{type(exc).__name__}: {exc}"
+    if verify.status_code >= 400:
+        return False, verify.status_code, f"Chat endpoint returned HTTP {verify.status_code}"
+    try:
+        payload = verify.json()
+    except Exception:
+        return False, verify.status_code, "Chat endpoint returned a non-JSON response."
+    if not isinstance(payload, dict) or not payload.get("choices"):
+        return False, verify.status_code, "Chat endpoint did not return a chat completion."
+    return True, verify.status_code, ""
+
+
 def test_provider(provider: dict[str, Any], api_key: str | None = None) -> dict[str, Any]:
     kind = str(provider.get("kind") or "")
     started = time.perf_counter()
@@ -124,39 +170,84 @@ def test_provider(provider: dict[str, Any], api_key: str | None = None) -> dict[
         headers = {"Accept": "application/json"}
         if key:
             headers["Authorization"] = f"Bearer {key}"
+        configured = _configured_models(provider)
+        host = urlparse(base).netloc
+        capabilities = _http_capabilities(provider, config, base)
         try:
             with httpx.Client(timeout=15) as client:
                 response = client.get(f"{base}/models", headers=headers)
-            latency = int((time.perf_counter() - started) * 1000)
-            if response.status_code >= 400:
+                latency = int((time.perf_counter() - started) * 1000)
+                if response.status_code in {404, 405} and configured:
+                    # Custom/z.ai-compatible gateways may only expose chat completions.
+                    verified, status_code, error = _verify_chat_endpoint(client, base, headers, configured[0])
+                    total = int((time.perf_counter() - started) * 1000)
+                    if not verified:
+                        return {
+                            "ok": False,
+                            "status": "unavailable",
+                            "http_status": status_code or response.status_code,
+                            "retryable": status_code in TRANSIENT_STATUSES or status_code >= 500,
+                            "error": error,
+                            "latency_ms": total,
+                            "host": host,
+                        }
+                    return {
+                        "ok": True,
+                        "status": "available",
+                        "models": configured,
+                        "model_catalog": {},
+                        "model_discovery": "manual",
+                        "detail": f"Verified {configured[0]} against POST /chat/completions. GET /models is not available on this endpoint.",
+                        "host": host,
+                        "latency_ms": total,
+                        "capabilities": capabilities,
+                    }
+                if response.status_code >= 400:
+                    return {
+                        "ok": False,
+                        "status": "unavailable",
+                        "http_status": response.status_code,
+                        "retryable": response.status_code in TRANSIENT_STATUSES or response.status_code >= 500,
+                        "error": f"Endpoint returned HTTP {response.status_code}",
+                        "latency_ms": latency,
+                        "host": host,
+                    }
+                payload = response.json()
+                models, catalog = extract_models(payload)
+                if not models and configured:
+                    verified, status_code, error = _verify_chat_endpoint(client, base, headers, configured[0])
+                    total = int((time.perf_counter() - started) * 1000)
+                    if not verified:
+                        return {
+                            "ok": False,
+                            "status": "unavailable",
+                            "http_status": status_code or response.status_code,
+                            "retryable": status_code in TRANSIENT_STATUSES or status_code >= 500,
+                            "error": error,
+                            "latency_ms": total,
+                            "host": host,
+                        }
+                    return {
+                        "ok": True,
+                        "status": "available",
+                        "models": configured,
+                        "model_catalog": catalog,
+                        "model_discovery": "manual",
+                        "detail": f"Verified {configured[0]} against POST /chat/completions. The /models response listed no models.",
+                        "host": host,
+                        "latency_ms": total,
+                        "capabilities": capabilities,
+                    }
                 return {
-                    "ok": False,
-                    "status": "unavailable",
-                    "http_status": response.status_code,
-                    "retryable": response.status_code in TRANSIENT_STATUSES or response.status_code >= 500,
-                    "error": f"Endpoint returned HTTP {response.status_code}",
+                    "ok": True,
+                    "status": "available",
+                    "models": models,
+                    "model_catalog": catalog,
+                    "model_discovery": "ok",
+                    "host": host,
                     "latency_ms": latency,
-                    "host": urlparse(base).netloc,
+                    "capabilities": capabilities,
                 }
-            payload = response.json()
-            models, catalog = extract_models(payload)
-            return {
-                "ok": True,
-                "status": "available",
-                "models": models,
-                "model_catalog": catalog,
-                "host": urlparse(base).netloc,
-                "latency_ms": latency,
-                "capabilities": {
-                    "chat": True,
-                    "tools": bool(config.get("tools", False)),
-                    "voice": bool(config.get("audio", True)) and "audio" in config.get("modalities", ["text", "audio"]),
-                    "local": provider.get("kind") == "ollama-local" or urlparse(base).hostname in {"127.0.0.1", "localhost", "::1"},
-                    "subagent_visibility": config.get("subagent_visibility") or "unavailable",
-                    "auto_detect": True,
-                    "invocation": "openai-chat-completions",
-                },
-            }
         except Exception as exc:
             return {
                 "ok": False,
@@ -164,7 +255,7 @@ def test_provider(provider: dict[str, Any], api_key: str | None = None) -> dict[
                 "error": f"{type(exc).__name__}: {exc}",
                 "retryable": True,
                 "latency_ms": int((time.perf_counter() - started) * 1000),
-                "host": urlparse(base).netloc,
+                "host": host,
             }
     return {"ok": False, "status": "unavailable", "error": f"Unsupported provider kind: {kind}", "latency_ms": 0, "retryable": False}
 

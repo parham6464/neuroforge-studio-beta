@@ -4,6 +4,16 @@ All notable changes to NeuroForge Studio are documented here. The bundled
 NeuroForge engine keeps its own version (`0.4.1`) and changelog; see
 `runtime/runtime.lock.json`.
 
+## [0.2.2] - 2026-12-22
+
+- OpenCode CLI adapter: stopped truncating JSON event streams before parsing; added clean extraction of final assistant text and friendly failure summaries, and sanitized legacy raw JSON streams at API/display time for desktop and mobile. OpenCode runs now use `--auto` so tool calls work non-interactively, and attachments include their real local path in the agent context.
+- Mobile PWA: removed stale question cards resurrected from answered message artifacts, made `respond_interaction` graceful for already-resolved/stale interactions, and updated the hosted PWA (same URL).
+- Studio Browser: fixed the half-painted webview by keeping the Electron `<webview>` flex display (guest viewport was 150px), removed the metadata row and quick-link chips under the address bar, and implemented reliable Back/Forward history via a Studio-managed stack with `webview.loadURL()`.
+- Providers: added Z.AI (GLM API) and Z.AI GLM Coding Plan presets, a fuller Custom OpenAI-compatible provider form with optional key and manual model IDs, tiny chat-completion verification when `/models` is unavailable, editable model lists in provider settings, and z.ai provider intent for Karen.
+- Agent Consultant: optional hidden low-token second model per agent (including Karen) that reviews direction before work, injects private guidance into the main prompt, defaults to a 220-token cap, tracks usage/audit separately, and fails open.
+- Access and memory: Karen is explicitly the only non-deletable user-facing agent and can access every room/project; other agents are restricted to rooms/projects they belong to, shared memory (`Shared`) is reusable across projects while private project memory stays isolated, and all agents have a direct chat plus project rooms.
+- Version bumped to `0.2.2` (backend, frontend, mobile PWA, frozen runtime, installer).
+
 ## [0.2.1] - 2026-12-21
 
 - Hid internal NeuroForge Core/Reviewer/Scout agents from all user-facing APIs and UI; migrated legacy rooms to Karen, filtered old internal reports, and removed NeuroForge-agent defaults from room/workflow forms while keeping mandatory advisory analysis in the backend.

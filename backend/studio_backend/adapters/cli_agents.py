@@ -130,6 +130,12 @@ def build_invocation(provider: dict[str, Any], *, model: str = "", session_id: s
     chosen_model = (model or str((provider.get("config") or {}).get("default_model") or "")).strip()
     if kind == "opencode":
         args = [executable, "--standalone", "run", "--format", "json"]
+        # Studio runs CLIs non-interactively; without --auto OpenCode rejects
+        # every shell/read/write permission prompt with "This non-interactive
+        # run cannot ask the user for permission". Explicit deny rules in the
+        # user's OpenCode config are still respected by OpenCode itself.
+        if (provider.get("config") or {}).get("auto_approve", True):
+            args.append("--auto")
         if session_id:
             args += ["--session", session_id]
         if chosen_model:
@@ -147,6 +153,115 @@ def build_invocation(provider: dict[str, Any], *, model: str = "", session_id: s
     return []
 
 
+STREAM_EVENT_TYPES = {"step_start", "step_finish", "tool_use", "text"}
+
+
+def _error_text(value: Any) -> str:
+    if isinstance(value, (dict, list)):
+        text = json.dumps(value, ensure_ascii=False)
+    else:
+        text = str(value or "")
+    return re.sub(r"\s+", " ", text).strip()[:400]
+
+
+def _json_objects(raw: str) -> list[dict[str, Any]]:
+    """Decode every complete JSON object in a stream, tolerating a cut-off tail."""
+    decoder = json.JSONDecoder()
+    objects: list[dict[str, Any]] = []
+    index = 0
+    length = len(raw)
+    while index < length:
+        start = raw.find("{", index)
+        if start < 0:
+            break
+        try:
+            obj, end = decoder.raw_decode(raw, start)
+        except json.JSONDecodeError:
+            index = start + 1
+            continue
+        if isinstance(obj, dict):
+            objects.append(obj)
+        index = max(end, start + 1)
+    return objects
+
+
+def _extract_opencode_stream(raw: str) -> dict[str, Any]:
+    """Extract assistant text, session id and tool failures from OpenCode events."""
+    info: dict[str, Any] = {
+        "is_stream": False,
+        "has_text": False,
+        "text": "",
+        "session_id": "",
+        "errors": [],
+        "tools": [],
+        "tool_errors": [],
+        "event_count": 0,
+    }
+    stripped = raw.lstrip()
+    if not stripped.startswith("{"):
+        return info
+    objects = _json_objects(stripped)
+    events = [obj for obj in objects if str(obj.get("type") or "") in STREAM_EVENT_TYPES and ("part" in obj or "sessionID" in obj)]
+    if not events:
+        return info
+    info["is_stream"] = True
+    text_parts: list[str] = []
+    for event in events:
+        info["event_count"] += 1
+        event_type = str(event.get("type") or "")
+        if event.get("sessionID"):
+            info["session_id"] = str(event["sessionID"])
+        part = event.get("part") if isinstance(event.get("part"), dict) else {}
+        if event_type == "text":
+            chunk = part.get("text") if part.get("text") is not None else event.get("text")
+            if isinstance(chunk, str) and chunk:
+                info["has_text"] = True
+                text_parts.append(chunk)
+        elif event_type == "tool_use":
+            tool = str(part.get("tool") or event.get("tool") or "tool")
+            if tool not in info["tools"]:
+                info["tools"].append(tool)
+            state = part.get("state") if isinstance(part.get("state"), dict) else {}
+            if str(state.get("status") or "") == "error":
+                detail = state.get("error") or state.get("output") or state.get("message") or ""
+                if detail:
+                    info["tool_errors"].append(f"{tool}: {_error_text(detail)}")
+        elif event_type == "step_finish":
+            err = part.get("error") or event.get("error")
+            if err:
+                info["errors"].append(_error_text(err))
+        elif event_type == "error":
+            err = event.get("error") or event.get("message") or part.get("error")
+            if err:
+                info["errors"].append(_error_text(err))
+    info["text"] = "".join(text_parts).strip()
+    return info
+
+
+def looks_like_opencode_stream(raw: str) -> bool:
+    return bool(_extract_opencode_stream(ANSI_RE.sub("", raw or "").strip()).get("is_stream"))
+
+
+def sanitize_message_content(content: str) -> str:
+    """Never show raw OpenCode JSON events in chat.
+
+    Older runs could persist a truncated event stream as the assistant message.
+    Show the extracted final text when available, otherwise a short retry note.
+    """
+    raw = ANSI_RE.sub("", content or "").strip()
+    info = _extract_opencode_stream(raw)
+    if not info.get("is_stream"):
+        return content
+    if info.get("text"):
+        return str(info["text"])
+    detail = "; ".join([*(info.get("errors") or []), *(info.get("tool_errors") or [])])[:400]
+    message = "پاسخ کامل از OpenCode دریافت نشد و خروجی خام ابزار نمایش داده نمی‌شود."
+    if detail:
+        message += f"\nعلت: {detail}"
+    message += "\nلطفاً پیام را دوباره بفرستید."
+    return message
+
+
 def _parse_output(output: str) -> tuple[str, str, str]:
     """Parse either an OpenCode JSON event stream or plain/JSON output.
 
@@ -155,50 +270,30 @@ def _parse_output(output: str) -> tuple[str, str, str]:
     raw = ANSI_RE.sub("", output or "").strip()
     if not raw:
         return "", "", ""
-    session_id = ""
-    text_parts: list[str] = []
-    errors: list[str] = []
-    json_events = 0
-    for line in raw.splitlines():
-        candidate = line.strip()
-        if not candidate.startswith("{"):
-            continue
-        try:
-            event = json.loads(candidate)
-        except json.JSONDecodeError:
-            continue
-        if not isinstance(event, dict):
-            continue
-        json_events += 1
-        if event.get("sessionID"):
-            session_id = str(event["sessionID"])
-        event_type = str(event.get("type") or "")
-        part = event.get("part") if isinstance(event.get("part"), dict) else {}
-        if event_type == "text" and part.get("text"):
-            text_parts.append(str(part["text"]))
-        elif event_type == "error":
-            err = event.get("error") or event.get("message") or part.get("error") or "model error"
-            errors.append(json.dumps(err, ensure_ascii=False) if isinstance(err, (dict, list)) else str(err))
-        elif event_type == "step_finish" and isinstance(event.get("error"), (dict, str)):
-            errors.append(str(event.get("error")))
-    if json_events and event_lines_look_like_stream(raw):
-        return "".join(text_parts).strip(), session_id, "; ".join(errors)[:600]
+    info = _extract_opencode_stream(raw)
+    session_id = str(info.get("session_id") or "")
+    if info.get("is_stream"):
+        if info.get("text"):
+            return str(info["text"]), session_id, "; ".join(info.get("errors") or [])[:600]
+        errors = [*(info.get("errors") or []), *(info.get("tool_errors") or [])]
+        if errors:
+            return "", session_id, "; ".join(errors)[:600]
+        return "", session_id, "OpenCode returned no final text answer."
     # Single JSON object payloads from custom commands.
     if raw.startswith("{") and raw.endswith("}"):
         try:
             payload = json.loads(raw)
             if isinstance(payload, dict):
-                text = str(payload.get("text") or payload.get("output") or "")
-                if text:
+                text = payload.get("text") or payload.get("output")
+                if isinstance(text, str) and text.strip():
                     return text, str(payload.get("session_id") or payload.get("sessionID") or ""), ""
         except json.JSONDecodeError:
             pass
-    return raw, session_id, "; ".join(errors)[:600]
+    return raw, session_id, ""
 
 
 def event_lines_look_like_stream(raw: str) -> bool:
-    first = raw.lstrip().splitlines()[0].strip() if raw.strip() else ""
-    return first.startswith("{") and '"type"' in first and ('"part"' in raw or '"sessionID"' in raw)
+    return looks_like_opencode_stream(raw)
 
 
 def _is_transient_failure(exit_code: int | None, text: str) -> bool:
@@ -249,11 +344,19 @@ def respond(
         except Exception:
             pass
     ok = bool(result.get("ok"))
-    if ok and not text and parse_error:
+    stream_failed = looks_like_opencode_stream(output) and not text
+    if stream_failed:
+        ok = False
+        text = "OpenCode could not complete the request. " + (parse_error or "No final text answer was returned.")
+    elif ok and not text and parse_error:
         ok = False
         text = parse_error
     if not text:
-        text = result.get("error") or parse_error or (ANSI_RE.sub("", output).strip()) or "External command produced no output."
+        raw_output = ANSI_RE.sub("", output).strip()
+        if looks_like_opencode_stream(raw_output):
+            text = "OpenCode could not complete the request: " + (parse_error or "no final text answer was returned.")
+        else:
+            text = result.get("error") or parse_error or raw_output or "External command produced no output."
     failure_text = " ".join(part for part in (result.get("error") or "", output, parse_error) if part)
     retryable = (not ok) and bool(result.get("exit_code") is not None or "timed out" in failure_text.lower()) and _is_transient_failure(result.get("exit_code"), failure_text)
     if result.get("exit_code") is None and "Could not start command" in (result.get("error") or ""):

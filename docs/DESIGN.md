@@ -129,3 +129,20 @@ only `desktop/electron`).
 - **No noisy surfaces**: mobile relay transient failures stay in background
   reconnect loops, blank browser pages show a clean start label rather than a
   data URL, and Browser/Karen offer fullscreen focus with Escape to exit.
+
+## 0.2.2 design refinements
+
+- **Browser as a clean canvas**: the browser chrome is a single toolbar
+  (Back, Forward, Reload, Home, address, Open external, Go) above a full-bleed
+  webview. All extra metadata rows, quick-link chips and start-page clutter
+  under the address bar are removed, and the viewport always fills its shell.
+- **Silent consultant, loud main model**: an optional low-budget model sits
+  behind the scenes as a sanity-check peer; users configure it in the same
+  compact box on the agent create/change dialog, never see its messages in chat,
+  and keep full control of token caps. Karen follows the same rule as any agent.
+- **Clear boundaries**: Karen is the permanent central teammate; other agents
+  are ordinary, deletable members with scoped rooms/projects, plus a shared
+  memory layer that is explicitly marked “Shared” in the vault.
+- **Shortcuts that just work**: Z.AI presets, a generic Custom provider form
+  with manual model IDs, and the browser toolbar replace hidden requirements
+  and dead controls.

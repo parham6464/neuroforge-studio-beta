@@ -1,4 +1,4 @@
-# NeuroForge Studio 0.2.1
+# NeuroForge Studio 0.2.2
 
 **A complete Windows AI coworker workspace around the unchanged NeuroForge engine (0.4.1): Karen as super agent, multi-agent rooms, real voice, reference and infinity learning, connectors, and an encrypted mobile companion.**
 
@@ -22,6 +22,16 @@ Screenshots (real captures from the verification runs):
 [Embedded Electron Browser](docs/screenshots/v2-16-electron-browser.png) ·
 [Mobile Companion](docs/screenshots/v2-09-mobile.png) ·
 [Mobile PWA paired](docs/screenshots/mobile-pwa-connected.png)
+
+## What is fixed and improved in 0.2.2
+
+- **Clean OpenCode answers instead of raw JSON**: the CLI adapter no longer truncates an OpenCode JSON event stream before parsing (the old 20k cap cut off the final text event and leaked raw `step_start`/`tool_use`/`step_finish` JSON into chat). Old stored raw streams are sanitized at display time in desktop, mobile and API projections.
+- **OpenCode can actually work in projects**: Studio now passes `--auto` to non-interactive OpenCode runs, so shell/read/write tool calls are no longer rejected with “This non-interactive run cannot ask the user for permission”. Chat attachments now include their real local file path in the agent context so an agent can inspect attached files such as `SOSBot.ex5`.
+- **Phone no longer shows stale questions**: the PWA renders only live waiting interactions and never resurrects old question cards from message history after they were answered on desktop; already-answered/stale interaction replies return a harmless state update instead of `ValueError: Interaction is already answered.`.
+- **Studio Browser fixed**: removing `display:block` from the Electron `<webview>` fixes the half-rendered page (the guest viewport was stuck at 150px). The extra title/URL metadata row and quick-link chips under the address bar are gone. Back/Forward now work through a Studio-managed history stack (Electron 38's webview history APIs are no-ops), Reload/Home/Open-external stay in the toolbar.
+- **Z.AI and Custom providers**: Universal AI Hub now has presets for **Z.AI (GLM API)**, **Z.AI GLM Coding Plan** and a full **Custom provider (OpenAI-compatible)** with base URL, optional key, and manual model IDs. Endpoints without `GET /models` are verified with a tiny `POST /chat/completions` check instead of failing. Karen also recognizes «به z.ai وصل شو».
+- **Optional hidden Agent Consultant**: any agent, including Karen, can have a low-budget second model (for example a fast GLM/Haiku/Gemini-class model alongside a strong main model). Before an agent continues, the consultant silently reviews direction/risks/missing facts and injects a short private guidance note into the main prompt. It stays invisible in chat, defaults to a very small 220-token reply cap, records separate usage and audit metadata, and never blocks the main reply if it fails.
+- **Access & chats**: Karen is the only permanent, non-deletable user-facing agent and has full access to every chat/project. Other agents can only answer in rooms/projects they were added to, can reuse **Shared** memory across all projects while private project memory stays isolated, and have both a dedicated direct chat (listed in the Workspace sidebar and Agents page) and project rooms.
 
 ## What is fixed and improved in 0.2.1
 
@@ -58,7 +68,7 @@ Screenshots (real captures from the verification runs):
 
 ## Install and run
 
-1. Run `release\NeuroForge-Studio-Setup-0.2.1.exe` (Windows 10/11 x64).
+1. Run `release\NeuroForge-Studio-Setup-0.2.2.exe` (Windows 10/11 x64).
 2. Choose an install folder (default per-user install, no admin required).
 3. Launch **NeuroForge Studio** from the Start menu or desktop shortcut. Existing Studio data and projects from 0.1.0 are migrated in place (Karen is added, old explicit command configs are upgraded).
 4. Open a project folder, or click **Karen** in the left rail and type (Persian or English), for example:

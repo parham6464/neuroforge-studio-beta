@@ -142,6 +142,37 @@ def main() -> int:
             report["checks"]["remote_command_executed_and_reply_received"] = ("README.md" in reply_text or "hello.py" in reply_text) and ("فایل" in reply_text or "Mobile Verify" in reply_text)
             page.screenshot(path=str(SCREENSHOTS / "mobile-pwa-chat.png"))
 
+            # Regression: a question answered on the desktop must never reappear as a stale
+            # card on the phone (older PWA renders message artifact stubs even after resolution).
+            projects = api(base, token, "/api/projects")
+            mv_project = next((item for item in projects if item["name"] == "Mobile Verify"), projects[0] if projects else None)
+            direct_room = None
+            if mv_project:
+                rooms = api(base, token, f"/api/projects/{mv_project['id']}/rooms")
+                direct_room = next((room for room in rooms if room["name"] == "Direct: Karen"), None)
+            stale_question: dict = {}
+            if direct_room:
+                api(base, token, f"/api/rooms/{direct_room['id']}/messages", method="POST", payload={"content": "یک فایل بساز", "recipient_id": "agt_karen"})
+                deadline = time.time() + 30
+                while time.time() < deadline:
+                    waiting = api(base, token, "/api/interactions?status=waiting")
+                    stale_question = next((item for item in waiting if item.get("room_id") == direct_room["id"] and item.get("kind") == "question"), {})
+                    if stale_question:
+                        break
+                    time.sleep(0.3)
+                report["stale_interaction"] = {"id": stale_question.get("id"), "title": stale_question.get("title")}
+                report["checks"]["stale_interaction_setup_question"] = bool(stale_question)
+                if stale_question:
+                    api(base, token, f"/api/interactions/{stale_question['id']}/respond", method="POST", payload={"response": "notes/mobile-check.md"})
+                    wait_deadline = time.time() + 25
+                    while time.time() < wait_deadline:
+                        current = api(base, token, f"/api/interactions/{stale_question['id']}")
+                        if current.get("status") != "waiting" and (project_dir / "notes" / "mobile-check.md").is_file():
+                            break
+                        time.sleep(0.3)
+            else:
+                report["checks"]["stale_interaction_setup_question"] = False
+
             # Reload the same origin without the #pair fragment: the phone must stay signed in.
             page.goto(mobile_url, wait_until="domcontentloaded", timeout=60000)
             page.wait_for_selector(".m-app", timeout=25000)
@@ -149,6 +180,9 @@ def main() -> int:
             page.wait_for_function("() => { const bubbles = Array.from(document.querySelectorAll('.m-msg.agent .m-bubble')).map((el) => el.innerText).join('\\n'); return bubbles.includes('README.md') || bubbles.includes('hello.py'); }", timeout=30000)
             reloaded_text = page.locator("#mMessages").inner_text()
             report["checks"]["persistent_login_after_reload"] = page.locator(".m-gate").count() == 0 and ("README.md" in reloaded_text or "hello.py" in reloaded_text)
+            stale_cards = page.locator(".m-interaction", has_text="Karen needs a detail").count() + page.locator("[data-interaction-form]").count()
+            alert_text = " ".join(el.inner_text() for el in page.locator(".m-alert").all())
+            report["checks"]["stale_answered_question_not_shown_on_phone"] = bool(report.get("stale_interaction", {}).get("id")) and stale_cards == 0 and "already answered" not in alert_text.lower()
             page.screenshot(path=str(SCREENSHOTS / "mobile-pwa-persistent.png"))
 
             # A brand-new browser context (another phone) must NOT be signed in without scanning the QR.

@@ -204,8 +204,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return store.run_benchmark(project_id, int(payload.get("runs") or 2), str(payload.get("label") or "Studio run"))
 
     @app.get("/api/projects/{project_id}/memory")
-    def list_memory(project_id: str, q: str | None = None) -> list[dict[str, Any]]:
-        return store.list_memory(project_id, q)
+    def list_memory(project_id: str, q: str | None = None, include_shared: bool = False) -> list[dict[str, Any]]:
+        return store.list_memory(project_id, q, include_shared=include_shared)
 
     @app.post("/api/projects/{project_id}/memory")
     def add_memory(project_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:

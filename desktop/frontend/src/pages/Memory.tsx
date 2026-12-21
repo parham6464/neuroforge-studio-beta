@@ -14,7 +14,7 @@ export function MemoryPage() {
   const [query, setQuery] = useState('');
   const [error, setError] = useState('');
   const [addOpen, setAddOpen] = useState(false);
-  const [form, setForm] = useState({ kind: 'decision', title: '', content: '', tags: '' });
+  const [form, setForm] = useState({ kind: 'decision', title: '', content: '', tags: '', shared: false });
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -24,8 +24,10 @@ export function MemoryPage() {
       return;
     }
     try {
-      const q = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : '';
-      setEntries(await get<MemoryEntry[]>(`/api/projects/${selectedProjectId}/memory${q}`));
+      const params = new URLSearchParams();
+      if (query.trim()) params.set('q', query.trim());
+      params.set('include_shared', '1');
+      setEntries(await get<MemoryEntry[]>(`/api/projects/${selectedProjectId}/memory?${params.toString()}`));
       setError('');
     } catch (err) {
       setError(formatError(err));
@@ -47,11 +49,12 @@ export function MemoryPage() {
         title: form.title.trim(),
         content: form.content.trim(),
         tags: form.tags.split(',').map((tag) => tag.trim()).filter(Boolean),
+        shared: form.shared,
       });
-      setForm({ kind: 'decision', title: '', content: '', tags: '' });
+      setForm({ kind: 'decision', title: '', content: '', tags: '', shared: false });
       setAddOpen(false);
       await load();
-      notify('Saved to the project vault.', 'ok');
+      notify(form.shared ? 'Saved to shared memory for all projects.' : 'Saved to the project vault.', 'ok');
     } catch (err) {
       notify(formatError(err), 'error');
     } finally {
@@ -108,7 +111,7 @@ export function MemoryPage() {
     <div className="page">
       <PageHeader
         title="Project Intelligence Vault"
-        description={`Engineering decisions, architecture notes, past failures and preferences for ${selectedProject.name}, kept independently of any provider chat history. The .nfproject manifest exports a portable copy with an optional full bundle.`}
+        description={`Engineering decisions, architecture notes, past failures and preferences for ${selectedProject.name}, kept independently of any provider chat history. Shared entries are visible to agents in every project. The .nfproject manifest exports a portable copy with an optional full bundle.`}
         actions={
           <>
             <input ref={fileRef} type="file" accept=".nfproject,.json,application/json" style={{ display: 'none' }} onChange={(event) => { const file = event.target.files?.[0]; if (file) void importFile(file); }} />
@@ -150,6 +153,7 @@ export function MemoryPage() {
                 <div>
                   <div className="row-wrap" style={{ marginBottom: 4 }}>
                     <Badge tone={entry.kind === 'decision' ? 'accent' : entry.kind === 'failure' ? 'danger' : entry.kind === 'architecture' ? 'info' : 'neutral'}>{entry.kind}</Badge>
+                    {entry.shared && <Badge tone="ok">Shared · همهٔ پروژه‌ها</Badge>}
                     <span className="text-xs text-muted">{formatWhen(entry.created_at)}</span>
                   </div>
                   <h2 className="card-title">{entry.title}</h2>
@@ -188,6 +192,10 @@ export function MemoryPage() {
         <Field label="Content" hint="The decision, rationale, constraints or lesson another agent should know.">
           <textarea className="textarea" style={{ minHeight: 130 }} value={form.content} onChange={(event) => setForm({ ...form, content: event.target.value })} placeholder="Record the decision, the alternatives considered, and what future engineers should know." />
         </Field>
+        <label className="checkbox-row" style={{ marginTop: 8 }}>
+          <input type="checkbox" checked={form.shared} onChange={(event) => setForm({ ...form, shared: event.target.checked })} />
+          <span>حافظهٔ مشترک بین همهٔ پروژه‌ها (Shared) — همهٔ ایجنت‌ها در پروژه‌های دیگر هم می‌توانند از این مورد استفاده کنند.</span>
+        </label>
       </Modal>
     </div>
   );

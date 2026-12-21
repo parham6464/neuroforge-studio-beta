@@ -119,10 +119,99 @@ export function ModelPickerFields({
   );
 }
 
+export type ConsultantConfig = { enabled: boolean; provider_id: string; model: string; max_tokens: number };
+
+export function consultantFromAgent(agent: Agent | null): ConsultantConfig {
+  const raw = agent?.config?.consultant;
+  if (raw && typeof raw === 'object') {
+    return {
+      enabled: Boolean(raw.enabled),
+      provider_id: String(raw.provider_id || ''),
+      model: String(raw.model || ''),
+      max_tokens: Math.max(64, Math.min(600, Number(raw.max_tokens) || 220)),
+    };
+  }
+  return { enabled: false, provider_id: '', model: '', max_tokens: 220 };
+}
+
+export function ConsultantFields({ value, onChange, providers }: { value: ConsultantConfig; onChange: (next: ConsultantConfig) => void; providers: Provider[] }) {
+  const usable = providers.filter((provider) => provider.kind === 'openai-compatible' || provider.kind === 'ollama-local');
+  const selected = usable.find((provider) => provider.id === value.provider_id) || null;
+  const models = Array.from(new Set(selected?.models || []));
+  const update = (patch: Partial<ConsultantConfig>) => {
+    const next = { ...value, ...patch };
+    if (next.enabled && !next.provider_id && usable.length) {
+      next.provider_id = usable[0].id;
+      next.model = preferredModelForProvider(usable[0]);
+    }
+    onChange(next);
+  };
+  return (
+    <div className={`nf-consultant-box ${value.enabled ? 'on' : ''}`}>
+      <label className="checkbox-row nf-consultant-toggle">
+        <input type="checkbox" checked={value.enabled} onChange={(event) => update({ enabled: event.target.checked })} />
+        <span>
+          <strong>مشاور پنهانی ایجنت (Agent Consultant)</strong>
+          <small>یک مدل سبک و کم‌مصرف که پشت صحنه و قبل از ادامهٔ کار، مسیر، ریسک‌ها و اطلاعات کم را در چند خط بررسی می‌کند. پاسخ مشاور به شما نشان داده نمی‌شود و سقف مصرف هر نوبت به‌صورت پیش‌فرض ۲۲۰ توکن است.</small>
+        </span>
+      </label>
+      {value.enabled && (
+        usable.length === 0 ? (
+          <div className="banner banner-warn" style={{ marginTop: 8 }}>
+            <span>برای مشاور به یک پرووایدر HTTP مثل Z.AI، DeepSeek، OpenRouter یا Custom نیاز است. اول از AI Hub یکی را وصل کن.</span>
+          </div>
+        ) : (
+          <>
+            <div className="form-row" style={{ marginTop: 8 }}>
+              <Field label="پرووایدر مشاور">
+                <select
+                  className="select"
+                  aria-label="پرووایدر مشاور"
+                  value={value.provider_id}
+                  onChange={(event) => {
+                    const provider = usable.find((item) => item.id === event.target.value) || null;
+                    update({ provider_id: event.target.value, model: preferredModelForProvider(provider) });
+                  }}
+                >
+                  {!selected && <option value="">انتخاب پرووایدر…</option>}
+                  {usable.map((provider) => <option key={provider.id} value={provider.id}>{providerLabel(provider)}</option>)}
+                </select>
+              </Field>
+              <Field label="مدل مشاور" hint={models.length ? 'مدل‌های سریع‌تر با ⚡ اول لیست آمده‌اند.' : 'این پرووایدر لیست مدل ندارد؛ نام مدل را دستی بنویس.'}>
+                {models.length ? (
+                  <select className="select" dir="ltr" aria-label="مدل مشاور" value={value.model} onChange={(event) => update({ model: event.target.value })}>
+                    {!value.model && <option value="">انتخاب مدل…</option>}
+                    {value.model && !models.includes(value.model) && <option value={value.model}>{value.model}</option>}
+                    {models.map((model) => <option key={model} value={model}>{isFastModel(model) ? `⚡ ${model}` : model}</option>)}
+                  </select>
+                ) : (
+                  <input className="input" dir="ltr" aria-label="مدل مشاور" value={value.model} onChange={(event) => update({ model: event.target.value })} placeholder="مثلاً glm-5.3-flash یا claude-haiku" />
+                )}
+              </Field>
+              <Field label="سقف توکن مشاور" hint="۶۴ تا ۶۰۰؛ پیش‌فرض ۲۲۰ توکن برای هر بررسی.">
+                <input
+                  className="input"
+                  type="number"
+                  min={64}
+                  max={600}
+                  value={value.max_tokens}
+                  onChange={(event) => update({ max_tokens: Math.max(64, Math.min(600, Number(event.target.value) || 220)) })}
+                />
+              </Field>
+            </div>
+            <p className="card-sub" style={{ marginBottom: 0 }}>مشاور فقط راهنمای کوتاه تولید می‌کند و همان راهنما مخفیانه به ایجنت اصلی می‌رسد؛ در چت چیزی از او دیده نمی‌شود. اگر مشاور در دسترس نباشد، ایجنت اصلی بدون او ادامه می‌دهد.</p>
+          </>
+        )
+      )}
+    </div>
+  );
+}
+
 export function AgentModelDialog({ agent, onClose }: { agent: Agent | null; onClose: () => void }) {
   const { providers, refreshProviders, refreshAgents, notify, setPage } = useStudio();
   const [providerId, setProviderId] = useState('');
   const [model, setModel] = useState('');
+  const [consultant, setConsultant] = useState<ConsultantConfig>({ enabled: false, provider_id: '', model: '', max_tokens: 220 });
   const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -137,6 +226,7 @@ export function AgentModelDialog({ agent, onClose }: { agent: Agent | null; onCl
     const chosen = providers.find((provider) => provider.id === chosenId) || fallback;
     setProviderId(chosen?.id || '');
     setModel(agent.super_agent ? String(agent.brain_model || agent.model || '') : String(agent.model || ''));
+    setConsultant(consultantFromAgent(agent));
     setError('');
     setInfo('');
     autoRefreshedRef.current = '';
@@ -205,10 +295,15 @@ export function AgentModelDialog({ agent, onClose }: { agent: Agent | null; onCl
       setError('یک مدل انتخاب یا وارد کن.');
       return;
     }
+    if (consultant.enabled && (!consultant.provider_id || !consultant.model.trim())) {
+      setError('برای مشاور پنهانی، پرووایدر و مدل مشاور را انتخاب کن یا آن را خاموش کن.');
+      return;
+    }
     setSaving(true);
     setError('');
     try {
-      await patch(`/api/agents/${agent.id}`, { provider_id: providerId, model: model.trim() });
+      const consultantPayload = consultant.enabled ? { ...consultant, model: consultant.model.trim() } : { enabled: false };
+      await patch(`/api/agents/${agent.id}`, { provider_id: providerId, model: model.trim(), consultant: consultantPayload });
       await Promise.all([refreshAgents(), refreshProviders()]);
       notify(`مدل ${agent.name} به ${model.trim()} تغییر کرد.`, 'ok');
       onClose();
@@ -264,6 +359,7 @@ export function AgentModelDialog({ agent, onClose }: { agent: Agent | null; onCl
           refreshing={refreshing}
         />
       )}
+      <ConsultantFields value={consultant} onChange={setConsultant} providers={providers} />
       {info && <div className="banner banner-info" role="status">{info}</div>}
       {currentProvider && <p className="card-sub" style={{ marginBottom: 0 }}>مدل انتخابی فقط برای همین ایجنت ذخیره می‌شود و تغییرش به بقیهٔ ایجنت‌ها دست نمی‌زند. اگر پرووایدر OpenCode باشد، مدل‌های سریع مثل Flash/Mini/Haiku در گروه «پیشنهاد سریع و سبک» می‌آیند.</p>}
     </Modal>

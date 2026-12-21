@@ -57,6 +57,14 @@ RUN_DIRECTIVE_RE = re.compile(r"^\s*\[\[\s*(?:run|exec)\s*:\s*(.+?)\s*\]\]\s*$",
 KAREN_ID = "agt_karen"
 INTERNAL_AGENT_IDS = frozenset({"agt_core", "agt_reviewer", "agt_scout"})
 KAREN_DEFAULT_BRAIN = "opencode-go/deepseek-v4.1-flash"
+SHARED_MEMORY_SCOPE = "__shared__"
+CONSULTANT_SYSTEM_PROMPT = (
+    "You are a silent consultant for another AI agent. You never speak to the user. "
+    "Your job is a very cheap, fast sanity check of the agent's direction before it continues. "
+    "Reply with at most 4 short bullet points (maximum 90 words): the key correctness risks, any missing fact or ambiguity, "
+    "and one checkpoint the agent should verify. Do not solve the task yourself. "
+    "If the direction is already sound, reply exactly: OK: proceed"
+)
 DEFAULT_MOBILE_PWA_URL = "https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site"
 KNOWN_MODEL_CONTEXT = {
     "deepseek-chat": 128000,
@@ -606,6 +614,8 @@ class StudioStore:
     # -------------------------------------------------------------- messages
     def _message_from_row(self, row: dict[str, Any]) -> dict[str, Any]:
         item = dict(row)
+        if item.get("sender_type") == "agent" and isinstance(item.get("content"), str):
+            item["content"] = cli_agents.sanitize_message_content(item["content"])
         item["artifact"] = _loads(item.pop("artifact_json", "null"), None)
         item["requires_response"] = bool(item.get("requires_response", 1))
         item["attachments"] = self.list_attachments(item["id"])
@@ -680,7 +690,9 @@ class StudioStore:
         room = self.get_room(room_id)
         recipient_id = str(data.get("recipient_id") or "all")
         if recipient_id != "all":
-            self._get_agent(recipient_id)
+            recipient = self._get_agent(recipient_id)
+            if recipient_id != KAREN_ID and recipient_id not in {agent["id"] for agent in room.get("agents") or []}:
+                raise ValueError(f"{recipient['name']} is not a member of this room. Add the agent to the room first.")
         kind = str(data.get("kind") or "message")
         if kind not in {"message", "question", "report", "evidence", "decision", "command", "review_request"}:
             raise ValueError("Unsupported message kind.")
@@ -716,9 +728,12 @@ class StudioStore:
 
     def _select_recipients(self, message: dict[str, Any]) -> list[dict[str, Any]]:
         room = self.get_room(message["room_id"])
+        member_ids = {agent["id"] for agent in room.get("agents") or []}
         if message["recipient_id"] and message["recipient_id"] != "all":
             agent = self._get_agent(message["recipient_id"])
-            return [agent]
+            # Karen is the central Super Agent with access to every room; every
+            # other agent only answers in rooms/projects it was added to.
+            return [agent] if agent["id"] == KAREN_ID or agent["id"] in member_ids else []
         agents = [agent for agent in room["agents"] if agent["status"] not in {"paused", "disabled", "offline"}]
         return agents
 
@@ -739,6 +754,99 @@ class StudioStore:
             if row.get("sid"):
                 self._session_event(row["sid"], row["room_id"], "agent.status", {"agent_id": agent_id, "status": status, "current_task": current_task[:500]})
         self.emit("agents.changed", agent)
+
+    def _agent_consultant_check(
+        self,
+        agent: dict[str, Any],
+        room: dict[str, Any],
+        project: dict[str, Any] | None,
+        message: dict[str, Any],
+        context: dict[str, Any],
+        *,
+        advisory: dict[str, Any] | None = None,
+    ) -> dict[str, Any] | None:
+        """Hidden, low-budget second-model sanity check before an agent continues.
+
+        The consultant never speaks to the user. Its short guidance is injected
+        into the main agent's prompt; failures are recorded and ignored so the
+        main model still answers even when the consultant is down.
+        """
+        config = agent.get("config") or {}
+        raw = config.get("consultant")
+        if not isinstance(raw, dict) or not raw.get("enabled"):
+            return None
+        provider_id = str(raw.get("provider_id") or "").strip()
+        model = str(raw.get("model") or "").strip()
+        meta: dict[str, Any] = {"enabled": True, "used": False, "provider_id": provider_id, "model": model}
+        if not provider_id or not model:
+            meta["error"] = "Consultant provider/model is not configured."
+            return meta
+        row = self.db.query_one("SELECT * FROM providers WHERE id = ?", (provider_id,))
+        if not row:
+            meta["error"] = "Consultant provider no longer exists."
+            return meta
+        provider = self._provider_from_row(row)
+        meta["provider_name"] = str(provider.get("name") or provider_id)
+        if provider.get("kind") not in {"openai-compatible", "ollama-local"}:
+            meta["error"] = "Consultant provider must be an HTTP chat provider."
+            return meta
+        try:
+            max_tokens = max(64, min(600, int(raw.get("max_tokens") or 220)))
+            timeout = max(5, min(60, int(raw.get("timeout_seconds") or 20)))
+            context_chars = max(800, min(8000, int(raw.get("context_chars") or 3500)))
+        except (TypeError, ValueError):
+            max_tokens, timeout, context_chars = 220, 20, 3500
+        host = urlparse(str(provider.get("base_url") or "")).netloc
+        excerpt = str(context.get("model_user_prompt") or message.get("content") or "")[:context_chars]
+        advisory_text = str((advisory or {}).get("compact") or "").strip()[:600]
+        user_content = (
+            f"Agent: {agent.get('name')} ({agent.get('role') or 'Agent'}) | engine: {agent.get('engine')} | main model: {agent.get('model') or 'n/a'}\n"
+            f"Project: {(project or {}).get('name') or 'none'}\n"
+            "Review the direction for the task below before this agent continues. "
+            "Return 2-4 short lines (max 90 words): key risk(s), any missing fact, and the next checkpoint. "
+            "Do not solve the task yourself.\n"
+        )
+        if advisory_text:
+            user_content += f"\n[NeuroForge advisory summary]\n{advisory_text}\n"
+        user_content += f"\n[Task context]\n{excerpt}"
+        messages = [
+            {"role": "system", "content": CONSULTANT_SYSTEM_PROMPT},
+            {"role": "user", "content": user_content},
+        ]
+        try:
+            result = openai_compatible.chat_completion(
+                provider,
+                model=model,
+                messages=messages,
+                timeout=timeout,
+                max_tokens=max_tokens,
+                session_id=f"consultant-{room.get('id') or 'room'}",
+            )
+        except Exception as exc:
+            result = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+        meta["latency_ms"] = result.get("latency_ms")
+        if not result.get("ok"):
+            error = str(result.get("error") or "consultant request failed")[:300]
+            meta["error"] = error
+            try:
+                self._audit(provider_id=provider_id, provider_name=meta["provider_name"], host=host, model=model, metadata={"kind": "agent_consultant", "agent_id": agent.get("id"), "room_id": room.get("id"), "ok": False, "latency_ms": result.get("latency_ms"), "error": error, "max_tokens": max_tokens})
+            except Exception:
+                pass
+            return meta
+        guidance = re.sub(r"\n{3,}", "\n\n", str(result.get("text") or "").strip())[: max_tokens * 6]
+        usage = result.get("usage") if isinstance(result.get("usage"), dict) else {}
+        if not usage:
+            usage = {"prompt_tokens": ctxopt.estimate_tokens(user_content) + 140, "completion_tokens": ctxopt.estimate_tokens(guidance)}
+        try:
+            self._record_usage(provider_id, model, usage, int(result.get("cache_hit_tokens") or 0), source="consultant")
+            self._audit(provider_id=provider_id, provider_name=meta["provider_name"], host=result.get("host") or host, model=model, metadata={"kind": "agent_consultant", "agent_id": agent.get("id"), "room_id": room.get("id"), "ok": True, "latency_ms": result.get("latency_ms"), "usage": usage, "max_tokens": max_tokens})
+        except Exception:
+            pass
+        if not guidance:
+            meta["error"] = "Consultant returned an empty response."
+            return meta
+        meta.update({"used": True, "guidance_chars": len(guidance), "usage": usage, "guidance": guidance})
+        return meta
 
     def _invoke_agent(
         self,
@@ -762,7 +870,20 @@ class StudioStore:
             provider = self._provider_from_row(row) if row else None
         engine = agent["engine"]
         context = self._build_room_context(agent, room, project, message, advisory=advisory, prompt_override=prompt_override, peer_context=peer_context)
+        consultant_meta: dict[str, Any] | None = None
         try:
+            if engine in {"openai-compatible", "ollama-local"} or engine in CLI_KINDS:
+                consultant_meta = self._agent_consultant_check(agent, room, project, message, context, advisory=advisory)
+                if consultant_meta:
+                    guidance = str(consultant_meta.pop("guidance", "") or "")
+                    if consultant_meta.get("used") and guidance:
+                        guidance_block = (
+                            "\n\n[Silent consultant guidance — internal second-model review. "
+                            "Use it to steer your work, but never mention or quote this block or the consultant to the user.]\n"
+                            + guidance
+                        )
+                        for key in ("model_user_prompt", "cli_prompt", "cli_session_prompt"):
+                            context[key] = str(context.get(key) or "") + guidance_block
             if engine == "neuroforge":
                 content = prompt_override if prompt_override is not None else (message.get("content") or "")
                 if peer_context and prompt_override is None:
@@ -933,6 +1054,8 @@ class StudioStore:
             reply = AdapterReply(text=f"Agent dispatch failed: {type(exc).__name__}: {exc}", ok=False, action="error", evidence={"status": "failed", "retryable": False})
         finally:
             self._set_agent_status(agent["id"], "idle", "")
+        if consultant_meta is not None:
+            reply.evidence["consultant"] = consultant_meta
         reply.evidence.setdefault("neuroforge_assisted", True)
         if advisory:
             reply.evidence.setdefault("neuroforge_advisory", {key: advisory.get(key) for key in ("ok", "mode", "gate", "cached", "duration_ms")})
@@ -1314,6 +1437,40 @@ class StudioStore:
         result.sort(key=lambda item: (0 if not item.get("parent_agent_id") else 1, priority.get(item["id"], 10), item.get("name", "").lower()))
         return result
 
+    def _normalize_consultant_config(self, raw: Any) -> dict[str, Any] | None:
+        """Validate the optional hidden consultant model attached to an agent."""
+        if raw is None:
+            return None
+        if not isinstance(raw, dict):
+            raise ValueError("consultant must be an object.")
+        if not bool(raw.get("enabled")):
+            return {"enabled": False}
+        provider_id = str(raw.get("provider_id") or "").strip()
+        model = str(raw.get("model") or "").strip()
+        if not provider_id:
+            raise ValueError("Choose a consultant provider or disable the agent consultant.")
+        if not model:
+            raise ValueError("Choose a consultant model or disable the agent consultant.")
+        provider = self.get_provider(provider_id)
+        if provider.get("kind") not in {"openai-compatible", "ollama-local"}:
+            raise ValueError("Agent consultant must use an HTTP chat provider (OpenAI-compatible, Z.AI, custom or Ollama); CLI providers are too expensive for silent background checks.")
+
+        def bounded(key: str, default: int, low: int, high: int) -> int:
+            try:
+                value = int(raw.get(key) if raw.get(key) is not None else default)
+            except (TypeError, ValueError):
+                value = default
+            return max(low, min(high, value))
+
+        return {
+            "enabled": True,
+            "provider_id": provider_id,
+            "model": model[:200],
+            "max_tokens": bounded("max_tokens", 220, 64, 600),
+            "timeout_seconds": bounded("timeout_seconds", 20, 5, 60),
+            "context_chars": bounded("context_chars", 3500, 800, 8000),
+        }
+
     def create_agent(self, data: dict[str, Any]) -> dict[str, Any]:
         name = str(data.get("name") or "").strip()
         if not name:
@@ -1341,7 +1498,14 @@ class StudioStore:
         visibility = str(data.get("subagent_visibility") or "unavailable")
         if visibility not in {"full", "partial", "unavailable"}:
             raise ValueError("subagent_visibility must be full, partial or unavailable.")
-        config = {**(data.get("config") or {}), "neuroforge_assisted": True}
+        config = dict(data.get("config") or {})
+        if "consultant" in config:
+            normalized_consultant = self._normalize_consultant_config(config.get("consultant"))
+            if normalized_consultant is None:
+                config.pop("consultant", None)
+            else:
+                config["consultant"] = normalized_consultant
+        config["neuroforge_assisted"] = True
         if provider is not None and engine in CLI_KINDS and not config.get("instruction"):
             config["instruction"] = str(data.get("instruction") or "")[:4000]
         capabilities = data.get("capabilities") or (provider.get("capabilities") if provider else {}) or {}
@@ -1362,8 +1526,25 @@ class StudioStore:
         for key in ("name", "role", "current_task"):
             if key in data and data[key] is not None:
                 updates[key] = str(data[key])
+        config_patch: dict[str, Any] = {}
+        remove_consultant = False
         if "config" in data:
-            updates["config_json"] = _dumps(data["config"] or {})
+            config_patch = dict(data["config"] or {})
+            if "consultant" in config_patch:
+                normalized_cfg = self._normalize_consultant_config(config_patch.get("consultant"))
+                if normalized_cfg is None:
+                    config_patch.pop("consultant", None)
+                    remove_consultant = True
+                else:
+                    config_patch["consultant"] = normalized_cfg
+        consultant_supplied = "consultant" in data
+        if consultant_supplied:
+            normalized_consultant = self._normalize_consultant_config(data.get("consultant"))
+            if normalized_consultant is None:
+                remove_consultant = True
+                config_patch.pop("consultant", None)
+            else:
+                config_patch["consultant"] = normalized_consultant
         if "status" in data:
             status = str(data["status"])
             if status not in {"idle", "working", "waiting", "paused", "offline", "disabled", "done", "failed"}:
@@ -1405,6 +1586,15 @@ class StudioStore:
             else:
                 updates["model"] = model
 
+        # Merge config patches onto the freshest row (Karen's brain binding may
+        # have just been updated by set_karen_brain above).
+        if config_patch or remove_consultant:
+            latest = self._get_agent(agent_id)
+            merged_config = {**(latest.get("config") or {}), **config_patch}
+            if remove_consultant:
+                merged_config.pop("consultant", None)
+            updates["config_json"] = _dumps(merged_config)
+
         if updates:
             assignments = ", ".join(f"{key} = ?" for key in updates)
             self.db.execute(f"UPDATE agents SET {assignments} WHERE id = ?", [*updates.values(), agent_id])
@@ -1431,8 +1621,10 @@ class StudioStore:
 
     def delete_agent(self, agent_id: str) -> dict[str, Any]:
         agent = self._get_agent(agent_id)
-        if agent.get("config", {}).get("builtin"):
-            raise ValueError("Built-in NeuroForge agents cannot be deleted; pause them instead.")
+        if agent_id == KAREN_ID or agent.get("super_agent"):
+            raise ValueError("Karen is the permanent central Super Agent with full access to every chat and project; she cannot be deleted.")
+        if agent.get("internal") or agent_id in INTERNAL_AGENT_IDS:
+            raise ValueError("Internal NeuroForge backend roles are not user agents and cannot be deleted.")
         # remove children first
         children = self.db.query("SELECT id FROM agents WHERE parent_agent_id = ?", (agent_id,))
         for child in children:
@@ -1459,8 +1651,8 @@ class StudioStore:
         agent = self._get_agent(agent_id)
         if room_id:
             room = self.get_room(room_id)
-            if agent_id not in [item["id"] for item in room["agents"]]:
-                self.assign_room_agents(room_id, [*[item["id"] for item in room["agents"]], agent_id])
+            if agent_id != KAREN_ID and agent_id not in [item["id"] for item in room["agents"]]:
+                raise ValueError(f"{agent['name']} is not a member of this room. Add the agent to the room first.")
         else:
             projects = self.list_projects()
             if not projects:
@@ -1600,6 +1792,14 @@ class StudioStore:
         attached = self.db.query("SELECT id, name FROM agents WHERE provider_id = ?", (provider_id,))
         if attached:
             raise ValueError(f"Provider is used by agents: {', '.join(item['name'] for item in attached)}")
+        consultant_users: list[str] = []
+        for row in self.db.query("SELECT name, config_json FROM agents"):
+            cfg = _loads(row.get("config_json"), {})
+            consultant = cfg.get("consultant") if isinstance(cfg.get("consultant"), dict) else {}
+            if consultant.get("enabled") and str(consultant.get("provider_id") or "") == provider_id:
+                consultant_users.append(str(row.get("name") or "agent"))
+        if consultant_users:
+            raise ValueError(f"Provider is used as consultant by agents: {', '.join(consultant_users)}")
         vault.delete_secret(provider_id)
         self.db.execute("DELETE FROM providers WHERE id = ?", (provider_id,))
         self.add_timeline(type="provider.deleted", title=f"Provider removed: {provider['name']}")
@@ -2157,14 +2357,31 @@ class StudioStore:
         return {"restored": rel, "snapshot_id": snapshot_id, "approval_id": approval_id, "safety_snapshots": [item["id"] for item in safety]}
 
     # ---------------------------------------------------------------- memory
-    def list_memory(self, project_id: str, query: str | None = None) -> list[dict[str, Any]]:
+    def list_memory(self, project_id: str, query: str | None = None, *, include_shared: bool = False) -> list[dict[str, Any]]:
         self.get_project(project_id)
-        rows = self.db.query("SELECT * FROM memory_entries WHERE project_id = ? ORDER BY created_at DESC", (project_id,))
+        if include_shared:
+            rows = self.db.query("SELECT * FROM memory_entries WHERE project_id IN (?, ?) ORDER BY created_at DESC", (project_id, SHARED_MEMORY_SCOPE))
+        else:
+            rows = self.db.query("SELECT * FROM memory_entries WHERE project_id = ? ORDER BY created_at DESC", (project_id,))
         result = []
         needle = (query or "").lower().strip()
         for row in rows:
             item = dict(row)
             item["tags"] = _loads(item.pop("tags_json", "[]"), [])
+            item["shared"] = item.get("project_id") == SHARED_MEMORY_SCOPE
+            if needle and needle not in (item["title"] + " " + item["content"] + " " + " ".join(item["tags"])).lower():
+                continue
+            result.append(item)
+        return result
+
+    def list_shared_memory(self, query: str | None = None) -> list[dict[str, Any]]:
+        rows = self.db.query("SELECT * FROM memory_entries WHERE project_id = ? ORDER BY created_at DESC", (SHARED_MEMORY_SCOPE,))
+        result = []
+        needle = (query or "").lower().strip()
+        for row in rows:
+            item = dict(row)
+            item["tags"] = _loads(item.pop("tags_json", "[]"), [])
+            item["shared"] = True
             if needle and needle not in (item["title"] + " " + item["content"] + " " + " ".join(item["tags"])).lower():
                 continue
             result.append(item)
@@ -2178,22 +2395,28 @@ class StudioStore:
             raise ValueError("Memory title and content are required.")
         entry_id = _id("mem")
         ts = now()
+        shared = bool(data.get("shared"))
+        storage_project = SHARED_MEMORY_SCOPE if shared else project_id
         tags = [str(tag) for tag in (data.get("tags") or [])]
-        self.db.execute("INSERT INTO memory_entries (id,project_id,kind,title,content,tags_json,created_at) VALUES (?,?,?,?,?,?,?)", (entry_id, project_id, str(data.get("kind") or "decision"), title[:200], content, _dumps(tags), ts))
+        if shared and "shared" not in tags:
+            tags.append("shared")
+        self.db.execute("INSERT INTO memory_entries (id,project_id,kind,title,content,tags_json,created_at) VALUES (?,?,?,?,?,?,?)", (entry_id, storage_project, str(data.get("kind") or "decision"), title[:200], content, _dumps(tags), ts))
         row = self.db.query_one("SELECT * FROM memory_entries WHERE id = ?", (entry_id,)) or {}
         item = dict(row)
         item["tags"] = _loads(item.pop("tags_json", "[]"), [])
-        self.add_timeline(project_id=project_id, type="memory.created", title=f"Memory saved: {title}", detail=str(data.get("kind") or "decision"), payload={"memory_id": entry_id})
-        self.emit("memory.changed", {"project_id": project_id})
+        item["shared"] = shared
+        self.add_timeline(project_id=project_id, type="memory.created", title=f"Memory saved: {title}", detail=str(data.get("kind") or "decision") + (" (shared)" if shared else ""), payload={"memory_id": entry_id, "shared": shared})
+        self.emit("memory.changed", {"project_id": project_id, "shared": shared})
         return item
 
     def delete_memory(self, entry_id: str) -> dict[str, Any]:
         row = self.db.query_one("SELECT * FROM memory_entries WHERE id = ?", (entry_id,))
         if not row:
             raise KeyError(f"Memory entry not found: {entry_id}")
+        shared = row.get("project_id") == SHARED_MEMORY_SCOPE
         self.db.execute("DELETE FROM memory_entries WHERE id = ?", (entry_id,))
-        self.add_timeline(project_id=row["project_id"], type="memory.deleted", title=f"Memory removed: {row['title']}")
-        self.emit("memory.changed", {"project_id": row["project_id"]})
+        self.add_timeline(project_id=None if shared else row["project_id"], type="memory.deleted", title=f"Memory removed: {row['title']}", payload={"memory_id": entry_id, "shared": shared})
+        self.emit("memory.changed", {"project_id": None if shared else row["project_id"], "shared": shared})
         return {"deleted": entry_id}
 
     # ---------------------------------------------------------- export/import
@@ -2487,13 +2710,22 @@ class StudioStore:
         if kind == "openai-compatible" and not base_url:
             raise ValueError("Base URL is required for an OpenAI-compatible provider.")
         config = dict(data.get("config") or {})
+        manual_models: list[str] = []
+        raw_models = data.get("models")
+        if isinstance(raw_models, list):
+            for item in raw_models[:300]:
+                text = str(item or "").strip()[:200]
+                if text and text not in manual_models:
+                    manual_models.append(text)
         if kind in CLI_KINDS:
             config.setdefault("auto_command", True)
             if data.get("executable"):
                 config["executable"] = data["executable"]
         if data.get("model"):
             config["default_model"] = str(data["model"])
-        provider = self.create_provider({"name": name, "kind": kind, "base_url": base_url, "config": config})
+        elif manual_models and not config.get("default_model"):
+            config["default_model"] = manual_models[0]
+        provider = self.create_provider({"name": name, "kind": kind, "base_url": base_url, "models": manual_models, "config": config})
         if data.get("api_key"):
             self.set_provider_key(provider["id"], str(data["api_key"]))
         tested = self.test_provider(provider["id"])
@@ -3550,7 +3782,17 @@ class StudioStore:
             room = self.create_room(project_id, {"name": str(payload.get("name") or "Mobile room"), "kind": "team", "category": "General", "agent_ids": payload.get("agent_ids") or [KAREN_ID]})
             return {"accepted": True, "action": action, "room": {"id": room["id"], "name": room["name"], "project_id": project_id}}
         if action == "respond_interaction":
-            result = self.respond_interaction(str(payload.get("interaction_id") or ""), response=str(payload.get("response") or ""), decision=str(payload.get("decision") or ""))
+            interaction_id = str(payload.get("interaction_id") or "")
+            existing = self._get_interaction(interaction_id)
+            if existing.get("status") != "waiting":
+                # A phone may still show a card that was already answered on desktop.
+                # Treat it as a stale UI state, not as a relay error.
+                return {"accepted": False, "action": action, "interaction": self._compact_interaction(existing), "reason": f"already_{existing.get('status') or 'resolved'}"}
+            try:
+                result = self.respond_interaction(interaction_id, response=str(payload.get("response") or ""), decision=str(payload.get("decision") or ""))
+            except ValueError as exc:
+                current = self._get_interaction(interaction_id)
+                return {"accepted": False, "action": action, "interaction": self._compact_interaction(current), "reason": str(exc)}
             return {"accepted": True, "action": action, "interaction": self._compact_interaction(result["interaction"]), "continuation_queued": result["continuation_queued"]}
         raise ValueError(f"Unsupported remote action: {action}")
 
@@ -4554,10 +4796,10 @@ class StudioStore:
         )
 
     def _memory_context(self, project_id: str | None, query: str) -> str:
-        if not project_id or not self.get_setting("memory_mode", True):
+        if not self.get_setting("memory_mode", True):
             return ""
         try:
-            entries = self.list_memory(project_id)
+            entries = self.list_memory(project_id, include_shared=True) if project_id else self.list_shared_memory()
         except Exception:
             return ""
         if not entries:
@@ -4567,11 +4809,11 @@ class StudioStore:
         def score(entry: dict[str, Any]) -> float:
             haystack = (str(entry.get("title") or "") + " " + str(entry.get("content") or "") + " " + " ".join(entry.get("tags") or [])).lower()
             hits = sum(1 for word in words if word in haystack)
-            return hits * 2.0 + (0.4 if entry.get("kind") in {"decision", "rule", "preference"} else 0.0)
+            return hits * 2.0 + (0.4 if entry.get("kind") in {"decision", "rule", "preference"} else 0.0) + (0.1 if entry.get("shared") else 0.0)
 
         ranked = sorted(enumerate(entries), key=lambda pair: (score(pair[1]), -pair[0]), reverse=True)[:4]
-        lines = [f"- [{entry.get('kind', 'note')}] {entry.get('title')}: {str(entry.get('content') or '')[:180]}" for _, entry in ranked]
-        return "\n".join(lines)[:800]
+        lines = [f"- [{'shared/' if entry.get('shared') else ''}{entry.get('kind', 'note')}] {entry.get('title')}: {str(entry.get('content') or '')[:180]}" for _, entry in ranked]
+        return "\n".join(lines)[:900]
 
     def _attachment_context(self, message: dict[str, Any]) -> str:
         attachments = message.get("attachments") or []
@@ -4584,15 +4826,16 @@ class StudioStore:
             name = str(item.get("name") or "file")
             path = Path(str(item.get("path") or ""))
             text_like = mime.startswith("text/") or mime in {"application/json", "application/xml", "application/javascript"} or path.suffix.lower() in text_exts
+            location = f" | local path: {path}" if str(item.get("path") or "") and path.is_file() else ""
             if text_like and path.is_file() and path.stat().st_size <= 300_000:
                 try:
-                    excerpt = path.read_text(encoding="utf-8", errors="replace")[:900]
-                    blocks.append(f"- {name} ({mime}, {item.get('size', 0)} bytes) text excerpt:\n{excerpt}")
+                    excerpt = path.read_text(encoding="utf-8", errors="replace")[:1200]
+                    blocks.append(f"- {name} ({mime}, {item.get('size', 0)} bytes){location}\n  text excerpt:\n{excerpt}")
                     continue
                 except OSError:
                     pass
-            blocks.append(f"- {name} ({mime}, {item.get('size', 0)} bytes) stored in Studio attachments; open it from the message bubble for full media.")
-        return "\n".join(blocks)[:3000]
+            blocks.append(f"- {name} ({mime}, {item.get('size', 0)} bytes){location} stored in Studio attachments; use local file or terminal tools to inspect it instead of searching the disk blindly.")
+        return "\n".join(blocks)[:4500]
 
     def _build_room_context(self, agent: dict[str, Any], room: dict[str, Any], project: dict[str, Any] | None, message: dict[str, Any], *, advisory: dict[str, Any] | None = None, prompt_override: str | None = None, peer_context: dict[str, Any] | None = None) -> dict[str, Any]:
         budget = int(os.environ.get("STUDIO_CONTEXT_TOKEN_BUDGET", "1400"))

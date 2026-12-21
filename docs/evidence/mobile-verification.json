@@ -7,7 +7,9 @@
     "hosted_pwa_connected_via_qr_pairing": true,
     "agents_visible_on_phone": true,
     "remote_command_executed_and_reply_received": true,
+    "stale_interaction_setup_question": true,
     "persistent_login_after_reload": true,
+    "stale_answered_question_not_shown_on_phone": true,
     "fresh_phone_requires_qr_pairing": true,
     "device_registered_on_desktop": true,
     "revocation_reaches_phone": true,
@@ -22,7 +24,7 @@
     "mobile_url": "https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site"
   },
   "pairing": {
-    "pair": "pair_1253ae9c3fd56426d909",
+    "pair": "pair_82312514707dd4fb4cee",
     "broker": "wss://broker.emqx.io:8084/mqtt",
     "label": "NeuroForge Studio"
   },
@@ -30,11 +32,15 @@
     "♛ Karen"
   ],
   "reply_preview": "فایل‌های پروژهٔ Mobile Verify (2 مورد):\n- README.md (31 bytes)\n- hello.py (34 bytes)",
+  "stale_interaction": {
+    "id": "ask_98b1c4a0bb5d",
+    "title": "Karen needs a detail"
+  },
   "console_errors": [],
   "hosting_worker_csp_notes": [
     "Creating a worker from 'https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site/sw.js' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked.",
-    "Creating a worker from 'blob:https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site/ab050014-03f4-464d-873b-b0ce0fd2a1c7' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked.",
+    "Creating a worker from 'blob:https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site/6064a8d0-62f0-4e3f-bd13-6a490c057970' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked.",
     "Creating a worker from 'https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site/sw.js' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked.",
-    "Creating a worker from 'blob:https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site/7b3390c5-37c0-485c-9f57-51c1b34d6795' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked."
+    "Creating a worker from 'blob:https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site/3d910496-e1d8-4c51-9773-16be648f7b7e' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked."
   ]
 }

@@ -1,7 +1,7 @@
 {
   "health": {
     "status": "ok",
-    "version": "0.2.1",
+    "version": "0.2.2",
     "neuroforge_version": "0.4.1"
   },
   "runtime": {
@@ -37,7 +37,7 @@
       "agents": [
         "agt_karen"
       ],
-      "visible_messages": 12,
+      "visible_messages": 18,
       "hidden_internal_visible": false,
       "agent_senders": [
         "Karen"
@@ -56,6 +56,51 @@
       ]
     }
   ],
+  "legacy_raw_message_sanitized": {
+    "id": "msg_43ec592a6833",
+    "starts_with_raw_json": false,
+    "contains_retry_notice": true,
+    "preview": "پاسخ کامل از OpenCode دریافت نشد و خروجی خام ابزار نمایش داده نمی‌شود.\nعلت: shell: This non-interactive run cannot ask the user for permission, so the request was rejected. Continue without this action.; shell: This non-"
+  },
+  "legacy_raw_kept_in_sqlite_for_forensics": true,
+  "providers": [
+    {
+      "name": "NeuroForge Engine",
+      "kind": "neuroforge",
+      "status": "available",
+      "has_key": false
+    },
+    {
+      "name": "Claude Code CLI",
+      "kind": "claude-code",
+      "status": "unknown",
+      "has_key": false
+    },
+    {
+      "name": "Codex CLI",
+      "kind": "codex",
+      "status": "unknown",
+      "has_key": false
+    },
+    {
+      "name": "Ollama / Local API",
+      "kind": "ollama-local",
+      "status": "unknown",
+      "has_key": false
+    },
+    {
+      "name": "OpenAI-compatible API",
+      "kind": "openai-compatible",
+      "status": "unknown",
+      "has_key": false
+    },
+    {
+      "name": "OpenCode CLI",
+      "kind": "opencode",
+      "status": "available",
+      "has_key": true
+    }
+  ],
   "mobile": {
     "pairing_id_present": true,
     "relay": {
@@ -64,17 +109,24 @@
       "broker": "wss://broker.emqx.io:8084/mqtt",
       "pairing_id": "pair_2ec8af00b2a16ce31d2a",
       "topic": "nfstudio/2782f116c47ea90e87218f185a84",
-      "last_connected_at": "2026-12-21T19:21:45+00:00",
+      "last_connected_at": "2026-12-21T20:50:41+00:00",
       "error": "",
       "events_forwarded": 0
     },
     "pwa_url": "https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site"
   },
+  "installed_runtime": {
+    "executable": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio\\resources\\runtime\\neuroforge-studio-runtime.exe",
+    "sha256": "ea79ad1a0f9484fd445b53c79a3602e715e050953fd6e1af35df8cf1c7bffce4",
+    "matches_final_build": true,
+    "frozen": true
+  },
   "runtime_tmp_dir": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio\\runtime-tmp",
   "runtime_tmp_entries": [
     ".bun-2299616277-86f95538aa5b531d.dll",
     "opencode",
-    "_MEI00007d702"
+    "_MEI000066bc2"
   ],
-  "c_temp_mei_count": 0
+  "c_temp_mei_count": 0,
+  "checked_at": "2026-12-21T20:55:05Z"
 }

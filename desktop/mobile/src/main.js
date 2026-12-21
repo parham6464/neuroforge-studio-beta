@@ -271,7 +271,7 @@ function applySnapshot(snapshot) {
   state.agents = snapshot.agents || [];
   state.projects = snapshot.projects || [];
   state.runs = snapshot.runs || [];
-  state.interactions = snapshot.interactions || [];
+  state.interactions = (snapshot.interactions || []).filter((item) => item && item.status === 'waiting');
   const nextRooms = new Map();
   for (const room of snapshot.rooms || []) {
     const existing = state.rooms.get(room.id);
@@ -370,6 +370,12 @@ function handleIncoming(data) {
           saveStored(ROOM_KEY, state.activeRoomId);
         }
       }
+      if (result.action === 'respond_interaction' && result.interaction?.id) {
+        // A resolved or already-answered interaction must never linger as a card.
+        if (!result.accepted || result.interaction.status !== 'waiting') {
+          state.interactions = state.interactions.filter((item) => item.id !== result.interaction.id);
+        }
+      }
       state.pending = state.pending.slice(1);
       renderMessages();
       renderComposerState();
@@ -377,7 +383,7 @@ function handleIncoming(data) {
       break;
     }
     case 'error':
-      state.error = String(data.error || 'Unknown error');
+      state.error = String(data.error || 'Unknown error').replace(/^(?:ValueError|KeyError|RuntimeError):\s*/, '');
       if (String(data.error || '').toLowerCase().includes('revoked')) {
         enterRevokedState();
         renderAll();
@@ -441,11 +447,15 @@ function handleEvent(event) {
     case 'interaction.updated': {
       const interaction = payload.interaction;
       if (interaction) {
-        const idx = state.interactions.findIndex((item) => item.id === interaction.id);
-        if (idx >= 0) state.interactions[idx] = interaction;
-        else state.interactions.unshift(interaction);
-        state.interactions = state.interactions.filter((item) => item.status === 'waiting' || Date.now() - new Date(item.created_at).getTime() < 10 * 60 * 1000).slice(0, 20);
-        if (interaction.status === 'waiting') notify('Needs your input', interaction.title || interaction.prompt || 'Interaction waiting', false);
+        if (interaction.status === 'waiting') {
+          const idx = state.interactions.findIndex((item) => item.id === interaction.id);
+          if (idx >= 0) state.interactions[idx] = interaction;
+          else state.interactions.unshift(interaction);
+          state.interactions = state.interactions.filter((item) => item.status === 'waiting').slice(0, 20);
+          notify('Needs your input', interaction.title || interaction.prompt || 'Interaction waiting', false);
+        } else {
+          state.interactions = state.interactions.filter((item) => item.id !== interaction.id);
+        }
       }
       renderMessages();
       break;
@@ -492,9 +502,19 @@ async function sendChat(textOverride) {
 }
 
 async function respondInteraction(id, body) {
+  // Ignore taps on a card that is no longer live (resolved on desktop or already sent).
+  if (!state.interactions.some((item) => item.id === id && item.status === 'waiting')) {
+    renderMessages();
+    requestSnapshot(true);
+    return;
+  }
   const req = await sendCommand('respond_interaction', { interaction_id: id, ...body });
-  if (!req) return;
-  state.interactions = state.interactions.map((item) => (item.id === id ? { ...item, status: body.decision === 'deny' ? 'denied' : body.decision === 'approve' ? 'approved' : body.decision === 'done' ? 'done' : 'answered' } : item));
+  if (!req) {
+    state.error = 'Could not send the answer. Check the connection and try again.';
+    renderStatusStrip();
+    return;
+  }
+  state.interactions = state.interactions.filter((item) => item.id !== id);
   renderMessages();
 }
 
@@ -668,24 +688,9 @@ function renderMessages() {
       </div>` : '';
   }
   const waiting = state.interactions.filter((item) => item.status === 'waiting' && (!room || !item.room_id || item.room_id === room.id));
-  const cardsHtml = [];
-  let lastInteractionMessageId = '';
-  for (const message of messages) {
-    const stubs = message.artifact?.evidence?.interactions || [];
-    for (const stub of stubs) {
-      const full = state.interactions.find((item) => item.id === stub.id) || stub;
-      if (full.status === 'waiting' && !cardsHtml.some((html) => html.includes(`data-interaction="${escapeHtml(full.id)}"`))) {
-        cardsHtml.push(`<div class="m-interaction-wrap">${interactionHtml(full)}</div>`);
-      }
-      lastInteractionMessageId = message.id;
-    }
-  }
-  for (const item of waiting) {
-    if (!cardsHtml.some((html) => html.includes(`data-interaction="${escapeHtml(item.id)}"`))) cardsHtml.push(`<div class="m-interaction-wrap">${interactionHtml(item)}</div>`);
-  }
+  const cardsHtml = waiting.map((item) => `<div class="m-interaction-wrap">${interactionHtml(item)}</div>`);
   const rows = messages.map((message) => messageHtml(message)).join('');
   node.innerHTML = rows + pending.map((item) => messageHtml({ ...item, pending: true })).join('') + cardsHtml.join('');
-  void lastInteractionMessageId;
   requestAnimationFrame(scrollToBottom);
 }
 

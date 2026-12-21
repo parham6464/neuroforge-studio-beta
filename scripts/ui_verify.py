@@ -159,6 +159,12 @@ def main() -> int:
             page.get_by_role("button", name="Connect provider").click()
             dialog = page.get_by_role("dialog")
             dialog.wait_for(timeout=25000)
+            dialog_presets_text = dialog.inner_text()
+            checks["aihub_zai_and_custom_presets_present"] = all(label in dialog_presets_text for label in ("Z.AI (GLM API)", "Z.AI GLM Coding Plan", "Custom provider (OpenAI-compatible)"))
+            dialog.get_by_role("radio", name="Custom provider (OpenAI-compatible)").click()
+            checks["aihub_custom_provider_fields_present"] = dialog.locator("#connect-provider-base-url").count() == 1 and dialog.locator("#connect-provider-models").count() == 1 and dialog.locator("#connect-provider-key").count() == 1
+            dialog.get_by_role("radio", name="Z.AI (GLM API)").click()
+            checks["aihub_zai_preset_prefills"] = dialog.locator("#connect-provider-base-url").input_value() == "https://api.z.ai/api/paas/v4" and "glm-5.4" in dialog.locator("#connect-provider-models").input_value()
             dialog.get_by_role("radio", name="DeepSeek API").click()
             name_input = page.locator("#connect-provider-name")
             name_input.click()
@@ -291,6 +297,14 @@ def main() -> int:
             modal.wait_for(timeout=10000)
             page.wait_for_function("() => { const s = document.querySelector('.modal-panel .nf-model-select'); return s && s.options && s.options.length > 3; }", timeout=60000)
             modal.locator("input").first.fill("UI Tester")
+            consultant_box = modal.locator(".nf-consultant-box")
+            checks["agent_consultant_control_in_create_modal"] = consultant_box.count() == 1
+            if consultant_box.count() == 1:
+                consultant_box.locator("input[type=checkbox]").check()
+                checks["agent_consultant_fields_reveal"] = modal.locator("select[aria-label='پرووایدر مشاور']").count() == 1 and (modal.locator("input[aria-label='مدل مشاور']").count() == 1 or modal.locator("select[aria-label='مدل مشاور']").count() == 1)
+                page.screenshot(path=str(SCREENSHOTS / "v2-19-agent-consultant.png"), full_page=False)
+                screenshots.append(str((SCREENSHOTS / "v2-19-agent-consultant.png").relative_to(ROOT)).replace("\\", "/"))
+                consultant_box.locator("input[type=checkbox]").uncheck()
             model_select = page.locator(".modal-panel .nf-model-select")
             model_values = model_select.locator("option").evaluate_all("els => els.map(e => e.value).filter(Boolean)")
             fast_model = next((value for value in model_values if "flash" in value.lower() or "mini" in value.lower() or "haiku" in value.lower()), model_values[0])
@@ -309,6 +323,7 @@ def main() -> int:
             edit_modal = page.locator(".modal-panel")
             edit_modal.wait_for(timeout=10000)
             checks["agent_model_dialog_opens"] = "UI Tester" in edit_modal.locator(".modal-title").inner_text() and edit_modal.locator(".nf-model-select").count() == 1
+            checks["agent_consultant_in_edit_dialog"] = edit_modal.locator(".nf-consultant-box").count() == 1 and "مشاور پنهانی" in edit_modal.locator(".nf-consultant-box").inner_text()
             page.wait_for_timeout(700)
             edit_values = edit_modal.locator(".nf-model-select option").evaluate_all("els => els.map(e => e.value).filter(Boolean)") if edit_modal.locator(".nf-model-select").count() else []
             if len(edit_values) >= 2:
@@ -324,6 +339,7 @@ def main() -> int:
             shot(page, "v2-17-agents-page.png")
             new_card.get_by_role("button", name="گفت‌وگو").click()
             page.locator(".ws-chat-title", has_text="Direct: UI Tester").wait_for(timeout=20000)
+            checks["direct_agent_chat_listed_in_workspace"] = page.locator(".ws-direct-list", has_text="UI Tester").count() == 1
             page.locator(".ws-chat-head").click(button="right")
             page.locator(".nf-agent-menu").wait_for(timeout=5000)
             checks["agent_right_click_menu_in_chat_page"] = "تغییر مدل" in page.locator(".nf-agent-menu").inner_text()
@@ -400,6 +416,8 @@ def main() -> int:
             page.get_by_role("button", name="Open address").click()
             page.wait_for_function("() => document.querySelector('#browser-url').value === 'https://example.com'", timeout=8000)
             browser_address = page.locator("#browser-url").input_value()
+            checks["browser_clean_chrome_under_address_bar"] = page.locator(".nf-browser-meta").count() == 0 and page.locator(".nf-browser-quick").count() == 0 and "OpenCode docs" not in page.locator(".nf-browser-page").inner_text() and "DeepSeek Harness" not in page.locator(".nf-browser-page").inner_text()
+            checks["browser_nav_buttons_present"] = all(page.locator(f'.nf-browser-page button[aria-label="{label}"]').count() == 1 for label in ("Back", "Forward", "Reload", "Browser home", "Open in external browser", "Open address"))
             checks["browser_page_ui"] = page.locator(".nf-browser-placeholder").count() == 1 and "example.com" in page.locator(".nf-browser-placeholder-card").inner_text() and not browser_address.startswith("data:")
             browser_fs = page.locator('.nf-browser-page button[aria-label="Enter fullscreen"]')
             checks["browser_fullscreen_button_present"] = browser_fs.count() == 1

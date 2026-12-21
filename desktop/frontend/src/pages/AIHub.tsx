@@ -14,19 +14,32 @@ const KIND_LABELS: Record<string, string> = {
   codex: 'Codex CLI',
 };
 
-type Preset = { id: string; name: string; kind: string; base_url: string; hint: string; key: boolean };
+type Preset = { id: string; name: string; kind: string; base_url: string; hint: string; key: boolean; models?: string[] };
+
+const ZAI_MODELS = ['glm-5.4', 'glm-5.3-flash', 'glm-5.3', 'glm-5.2', 'glm-4.7', 'glm-4.6'];
 
 const PRESETS: Preset[] = [
   { id: 'opencode', name: 'OpenCode CLI', kind: 'opencode', base_url: '', key: false, hint: 'Auto-detects the installed CLI, discovers its models and composes the correct invocation.' },
   { id: 'deepseek', name: 'DeepSeek API', kind: 'openai-compatible', base_url: 'https://api.deepseek.com/v1', key: true, hint: 'DeepSeek models (deepseek-chat, deepseek-reasoner) with automatic /models discovery.' },
+  { id: 'zai', name: 'Z.AI (GLM API)', kind: 'openai-compatible', base_url: 'https://api.z.ai/api/paas/v4', key: true, models: ZAI_MODELS, hint: 'Official Z.AI GLM models (pay-as-you-go API key from z.ai). Models are discovered automatically or kept from the preset list.' },
+  { id: 'zai-coding', name: 'Z.AI GLM Coding Plan', kind: 'openai-compatible', base_url: 'https://api.z.ai/api/coding/paas/v4', key: true, models: ZAI_MODELS, hint: 'Dedicated endpoint for GLM Coding Plan subscriptions. Coding Plan keys are separate from standard API keys.' },
   { id: 'opencode-go', name: 'OpenCode Console (Go)', kind: 'openai-compatible', base_url: 'https://opencode.ai/inference/go/openai/v1', key: true, hint: 'OpenCode Go subscription through the OpenAI-compatible gateway. A stable session header is added automatically.' },
   { id: 'opencode-console', name: 'OpenCode Console (pay-as-you-go)', kind: 'openai-compatible', base_url: 'https://opencode.ai/inference/openai/v1', key: true, hint: 'OpenCode Console API key with automatic model listing.' },
   { id: 'openai', name: 'OpenAI API', kind: 'openai-compatible', base_url: 'https://api.openai.com/v1', key: true, hint: 'Any OpenAI chat model; model list is fetched automatically.' },
   { id: 'ollama', name: 'Ollama (local)', kind: 'ollama-local', base_url: 'http://127.0.0.1:11434/v1', key: false, hint: 'Discovers locally installed Ollama models; no API key needed.' },
   { id: 'claude-code', name: 'Claude Code CLI', kind: 'claude-code', base_url: '', key: false, hint: 'Detected from PATH. Model list is not exposed by this CLI; choose a model label when creating an agent.' },
   { id: 'codex', name: 'Codex CLI', kind: 'codex', base_url: '', key: false, hint: 'Detected from PATH. Model list is not exposed by this CLI; choose a model label when creating an agent.' },
-  { id: 'custom', name: 'Custom OpenAI-compatible API', kind: 'openai-compatible', base_url: '', key: true, hint: 'Base URL must expose GET /models and POST /chat/completions.' },
+  { id: 'custom', name: 'Custom provider (OpenAI-compatible)', kind: 'openai-compatible', base_url: '', key: true, models: [], hint: 'Any OpenAI-compatible endpoint: set base URL, optional API key and model IDs. If /models is missing, Studio verifies a tiny chat call instead.' },
 ];
+
+function parseModelIds(value: string): string[] {
+  const ids: string[] = [];
+  for (const part of String(value || '').split(/[\n,;]+/)) {
+    const text = part.trim().slice(0, 200);
+    if (text && !ids.includes(text)) ids.push(text);
+  }
+  return ids.slice(0, 300);
+}
 
 function providerIcon(kind: string) {
   if (kind === 'neuroforge') return <Zap size={16} />;
@@ -40,12 +53,12 @@ export function AIHubPage() {
   const [integTab, setIntegTab] = useState<'opencode' | 'claude-code' | 'codex'>('opencode');
   const [testingId, setTestingId] = useState('');
   const [connectOpen, setConnectOpen] = useState(false);
-  const [connectForm, setConnectForm] = useState({ preset: 'deepseek', name: 'DeepSeek API', base_url: 'https://api.deepseek.com/v1', api_key: '', use_for_self: false });
+  const [connectForm, setConnectForm] = useState({ preset: 'deepseek', name: 'DeepSeek API', base_url: 'https://api.deepseek.com/v1', api_key: '', models: '', use_for_self: false });
   const [connectBusy, setConnectBusy] = useState(false);
   const [connectError, setConnectError] = useState('');
   const [connectResult, setConnectResult] = useState<any>(null);
   const [editProvider, setEditProvider] = useState<Provider | null>(null);
-  const [editForm, setEditForm] = useState({ name: '', base_url: '', model: '', visibility: 'unavailable' });
+  const [editForm, setEditForm] = useState({ name: '', base_url: '', model: '', modelsText: '', visibility: 'unavailable' });
   const [editBusy, setEditBusy] = useState(false);
   const [editError, setEditError] = useState('');
   const [keyModal, setKeyModal] = useState<Provider | null>(null);
@@ -74,13 +87,13 @@ export function AIHubPage() {
   const openConnect = () => {
     setConnectError('');
     setConnectResult(null);
-    setConnectForm({ preset: 'deepseek', name: 'DeepSeek API', base_url: 'https://api.deepseek.com/v1', api_key: '', use_for_self: false });
+    setConnectForm({ preset: 'deepseek', name: 'DeepSeek API', base_url: 'https://api.deepseek.com/v1', api_key: '', models: '', use_for_self: false });
     setConnectOpen(true);
   };
 
   const choosePreset = (presetId: string) => {
     const preset = PRESETS.find((item) => item.id === presetId) || PRESETS[0];
-    setConnectForm((current) => ({ ...current, preset: preset.id, name: preset.name, base_url: preset.base_url }));
+    setConnectForm((current) => ({ ...current, preset: preset.id, name: preset.name, base_url: preset.base_url, models: (preset.models || []).join(', ') }));
     setConnectError('');
     setConnectResult(null);
   };
@@ -92,11 +105,18 @@ export function AIHubPage() {
     try {
       if (!connectForm.name.trim()) throw new Error('Provider name is required.');
       if (activePreset.kind === 'openai-compatible' && !connectForm.base_url.trim()) throw new Error('Base URL is required for an OpenAI-compatible provider.');
+      const manualModels = activePreset.kind === 'openai-compatible' || activePreset.kind === 'ollama-local' ? parseModelIds(connectForm.models) : [];
+      const config: Record<string, any> = {};
+      if (activePreset.id === 'custom' && !connectForm.api_key.trim()) config.key_optional = true;
+      if (manualModels.length) config.default_model = manualModels[0];
       const response = await post<any>('/api/providers/connect', {
         name: connectForm.name.trim(),
         kind: activePreset.kind,
         base_url: activePreset.kind === 'openai-compatible' || activePreset.kind === 'ollama-local' ? connectForm.base_url.trim() : '',
         api_key: connectForm.api_key.trim() || undefined,
+        models: manualModels,
+        model: manualModels[0] || undefined,
+        config,
         use_for_self: connectForm.use_for_self,
       });
       setConnectResult(response);
@@ -173,7 +193,13 @@ export function AIHubPage() {
   const openEdit = (provider: Provider) => {
     setEditError('');
     setEditProvider(provider);
-    setEditForm({ name: provider.name, base_url: provider.base_url || '', model: String(provider.config?.default_model || provider.models?.[0] || ''), visibility: String(provider.config?.subagent_visibility || 'unavailable') });
+    setEditForm({
+      name: provider.name,
+      base_url: provider.base_url || '',
+      model: String(provider.config?.default_model || provider.models?.[0] || ''),
+      modelsText: (provider.models || []).join(', '),
+      visibility: String(provider.config?.subagent_visibility || 'unavailable'),
+    });
   };
 
   const saveEdit = async () => {
@@ -187,7 +213,9 @@ export function AIHubPage() {
         config.auto_command = true;
         config.executable = String(editProvider.config?.executable || '');
       }
-      await patch<Provider>(`/api/providers/${editProvider.id}`, { name: editForm.name.trim(), base_url: isHttp ? editForm.base_url.trim() : '', config });
+      const payload: Record<string, any> = { name: editForm.name.trim(), base_url: isHttp ? editForm.base_url.trim() : '', config };
+      if (isHttp) payload.models = parseModelIds(editForm.modelsText);
+      await patch<Provider>(`/api/providers/${editProvider.id}`, payload);
       await Promise.all([refreshProviders(), refreshKaren()]);
       setEditProvider(null);
       notify(`Provider updated: ${editForm.name.trim()}`, 'ok');
@@ -416,8 +444,16 @@ export function AIHubPage() {
           )}
         </div>
         {activePreset.key && (
-          <Field label="API key (stored only in Windows Credential Manager)" hint="Paste the key once. It is never written to SQLite or logs and never returned by the API.">
+          <Field label={activePreset.id === 'custom' ? 'API key (optional for keyless endpoints; stored only in Windows Credential Manager)' : 'API key (stored only in Windows Credential Manager)'} hint="Paste the key once. It is never written to SQLite or logs and never returned by the API.">
             <input className="input" id="connect-provider-key" type="password" autoComplete="off" value={connectForm.api_key} onChange={(event) => setConnectForm({ ...connectForm, api_key: event.target.value })} placeholder="Paste provider API key" />
+          </Field>
+        )}
+        {(activePreset.kind === 'openai-compatible' || activePreset.kind === 'ollama-local') && (activePreset.id === 'custom' || (activePreset.models?.length || 0) > 0) && (
+          <Field
+            label="Model IDs"
+            hint={activePreset.id === 'custom' ? 'Optional comma-separated model ids. If the endpoint has no GET /models, Studio verifies the first id with a tiny chat call.' : 'Preset model ids are used as fallback and verified automatically. Edit or add comma-separated ids if needed.'}
+          >
+            <input className="input mono" id="connect-provider-models" value={connectForm.models} onChange={(event) => setConnectForm({ ...connectForm, models: event.target.value })} placeholder={activePreset.id === 'custom' ? 'model-a, model-b' : 'glm-5.4, glm-5.3-flash'} />
           </Field>
         )}
         <label className="checkbox-row" style={{ marginTop: 6 }}>
@@ -452,7 +488,12 @@ export function AIHubPage() {
         <ErrorNotice message={editError} onDismiss={() => setEditError('')} />
         <Field label="Provider name"><input className="input" value={editForm.name} onChange={(event) => setEditForm({ ...editForm, name: event.target.value })} autoFocus /></Field>
         {(editProvider?.kind === 'openai-compatible' || editProvider?.kind === 'ollama-local') && (
-          <Field label="Base URL"><input className="input mono" value={editForm.base_url} onChange={(event) => setEditForm({ ...editForm, base_url: event.target.value })} /></Field>
+          <>
+            <Field label="Base URL"><input className="input mono" value={editForm.base_url} onChange={(event) => setEditForm({ ...editForm, base_url: event.target.value })} /></Field>
+            <Field label="Model IDs" hint="Comma-separated models used in model pickers when discovery is unavailable or overridden.">
+              <input className="input mono" value={editForm.modelsText} onChange={(event) => setEditForm({ ...editForm, modelsText: event.target.value })} placeholder="glm-5.4, glm-5.3-flash" />
+            </Field>
+          </>
         )}
         <div className="form-row">
           <Field label="Default model" hint="Used by Karen and as the suggested model for new agents. The invocation is generated automatically.">

@@ -19,9 +19,11 @@ import { useStudio } from '../state/StudioContext';
 import {
   AgentContextMenu,
   AgentModelDialog,
+  ConsultantFields,
   ModelPickerFields,
   pickDefaultProvider,
   preferredModelForProvider,
+  type ConsultantConfig,
 } from '../components/AgentModelMenu';
 import { Badge, Button, EmptyState, ErrorNotice, Field, Modal, PageHeader, StatusBadge } from '../components/ui';
 
@@ -37,7 +39,8 @@ const ROLE_OPTIONS = [
 export function AgentsPage() {
   const { agents, refreshAgents, refreshProviders, providers, selectedProjectId, openAgent, notify, setPage, connected } = useStudio();
   const [addOpen, setAddOpen] = useState(false);
-  const [form, setForm] = useState({ name: '', provider_id: '', model: '', role: 'Developer' });
+  const emptyConsultant: ConsultantConfig = { enabled: false, provider_id: '', model: '', max_tokens: 220 };
+  const [form, setForm] = useState({ name: '', provider_id: '', model: '', role: 'Developer', consultant: emptyConsultant });
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -87,6 +90,7 @@ export function AgentsPage() {
       provider_id: provider?.id || '',
       model: preferredModelForProvider(provider),
       role: 'Developer',
+      consultant: { enabled: false, provider_id: '', model: '', max_tokens: 220 },
     });
     setError('');
     setModelInfo('');
@@ -123,6 +127,10 @@ export function AgentsPage() {
       setError('مدل این ایجنت را انتخاب یا وارد کن.');
       return;
     }
+    if (form.consultant.enabled && (!form.consultant.provider_id || !form.consultant.model.trim())) {
+      setError('برای مشاور پنهانی، پرووایدر و مدل مشاور را انتخاب کن یا آن را خاموش کن.');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
@@ -133,7 +141,7 @@ export function AgentsPage() {
         model: form.model.trim(),
         role: form.role,
         subagent_visibility: 'unavailable',
-        config: {},
+        config: form.consultant.enabled ? { consultant: { ...form.consultant, model: form.consultant.model.trim() } } : {},
       });
       await Promise.all([refreshAgents(), refreshProviders()]);
       setAddOpen(false);
@@ -209,6 +217,8 @@ export function AgentsPage() {
             const providerName = agent.super_agent ? agent.brain_provider_name : agent.provider_name;
             const model = agent.super_agent ? (agent.brain_model || agent.model) : agent.model;
             const usage = agent.usage || { messages: 0, actions: 0, tokens: null };
+            const consultantCfg = agent.config?.consultant;
+            const consultantOn = Boolean(consultantCfg && typeof consultantCfg === 'object' && consultantCfg.enabled);
             return (
               <div
                 className={`card agent-card nf-agent-card ${agent.super_agent ? 'super' : ''}`}
@@ -243,6 +253,7 @@ export function AgentsPage() {
                   <Badge tone="neutral">{usage.actions} اقدام</Badge>
                   {(agent.room_ids?.length || 0) > 0 && <Badge tone="info">{agent.room_ids?.length} گفت‌وگو</Badge>}
                   {agent.super_agent && <Badge tone="ok">دسترسی کامل</Badge>}
+                  {consultantOn && <Badge tone="accent" title={`Consultant model: ${String(consultantCfg?.model || '')}`}>مشاور پنهانی فعال</Badge>}
                 </div>
 
                 <div className="row-wrap nf-agent-actions">
@@ -306,6 +317,7 @@ export function AgentsPage() {
           refreshing={refreshing}
         />
         {modelInfo && <div className="banner banner-info" role="status">{modelInfo}</div>}
+        <ConsultantFields value={form.consultant} onChange={(consultant) => setForm((current) => ({ ...current, consultant }))} providers={providers} />
         <p className="card-sub" style={{ marginBottom: 0 }}>
           بعد از ساخت، کارت ایجنت همین‌جا ظاهر می‌شود. برای شروع گفت‌وگو دکمهٔ «گفت‌وگو» را بزن. هر زمان خواستی از راست‌کلیک یا دکمهٔ «تغییر مدل» پرووایدر و مدلش را عوض کن.
         </p>

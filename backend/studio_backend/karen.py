@@ -97,6 +97,8 @@ def _provider_kind_from_text(message: str) -> tuple[str, str]:
         return "openai-compatible", "OpenRouter"
     if "ollama" in lowered or "اولاما" in lowered:
         return "ollama-local", "Ollama"
+    if any(token in lowered for token in ("z.ai", "z ai", "zai", "زی ای", "زد ای", "glm", "جی ال ام")):
+        return "openai-compatible", "Z.AI"
     if "claude" in lowered or "کلود" in lowered:
         return "claude-code", "Claude Code"
     if "codex" in lowered or "کدکس" in lowered:
@@ -115,6 +117,8 @@ def _provider_base_url(kind: str, name: str, message: str) -> str:
         return "http://127.0.0.1:11434/v1"
     if "deepseek" in lowered:
         return "https://api.deepseek.com/v1"
+    if "z.ai" in lowered or "zai" in lowered or "z ai" in lowered or "glm" in lowered or "زی ای" in lowered:
+        return "https://api.z.ai/api/paas/v4"
     if "openrouter" in lowered:
         return "https://openrouter.ai/api/v1"
     if "openai" in lowered:
@@ -256,7 +260,8 @@ def parse_intent(
                 return {"intent": "integration.action", "actions": actions}
 
     # ---------------------------------------------------------------- brain/model
-    if _contains(lowered, "پروایدر", "provider", "مدل") and _contains(lowered, "وصل", "اضافه", "connect", "add", "ست کن", "تنظیم") and not _contains(lowered, "پیام"):
+    provider_words = ("پروایدر", "provider", "مدل", "z.ai", "zai", "زی ای", "openrouter", "deepseek", "دیپ سیک", "ollama", "اولاما", "opencode", "اوپن کد", "claude", "codex", "openai")
+    if _contains(lowered, *provider_words) and _contains(lowered, "وصل", "اضافه", "connect", "add", "ست کن", "تنظیم") and not _contains(lowered, "پیام"):
         kind, label = _provider_kind_from_text(message)
         name = _extract_name(message, default=label)
         url = _provider_base_url(kind, label + " " + name, message)

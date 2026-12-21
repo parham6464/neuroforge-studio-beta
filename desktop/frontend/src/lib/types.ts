@@ -378,6 +378,7 @@ export interface MemoryEntry {
   content: string;
   tags: string[];
   created_at: string;
+  shared?: boolean;
 }
 
 export interface Dashboard {

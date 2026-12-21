@@ -315,7 +315,8 @@ class RemoteRelay:
             else:
                 self._publish_encrypted({"type": "error", "error": f"Unknown message type: {kind}"})
         except Exception as exc:
-            self._publish_encrypted({"type": "error", "request_id": payload.get("request_id"), "error": f"{type(exc).__name__}: {exc}"[:400]})
+            error_text = str(exc) if isinstance(exc, ValueError) else f"{type(exc).__name__}: {exc}"
+            self._publish_encrypted({"type": "error", "request_id": payload.get("request_id"), "error": error_text[:400]})
 
     # ----------------------------------------------------------- event fan-out
     def publish_event(self, event: dict[str, Any]) -> None:

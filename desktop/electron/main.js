@@ -442,15 +442,40 @@ async function runBrowserVerify(outputPath) {
       const go = document.querySelector('.nf-browser-page button[aria-label="Open address"]');
       if (!go) throw new Error('Open address button not found');
       go.click();
-      const webview = document.querySelector('.nf-browser-page webview');
-      if (!webview) throw new Error('Embedded webview element was not rendered');
-      await waitFor(() => {
-        const meta = document.querySelector('.nf-browser-meta');
-        return meta && meta.innerText.includes('NF Browser Fixture') && meta.innerText.includes('browser-fixture') ? meta : null;
-      }, 45000, 'webview fixture page');
+      const webview = await waitFor(() => document.querySelector('.nf-browser-page webview'), 15000, 'webview element');
+      const guest = {
+        url: () => { try { return webview.getURL(); } catch (error) { return ''; } },
+        title: () => { try { return webview.getTitle(); } catch (error) { return ''; } },
+      };
+      const backButton = () => document.querySelector('.nf-browser-page button[aria-label="Back"]');
+      const forwardButton = () => document.querySelector('.nf-browser-page button[aria-label="Forward"]');
+      await waitFor(() => guest.url().includes('/browser-fixture.html') && guest.title() === 'NF Browser Fixture', 45000, 'webview fixture page');
+      const pageText = (document.querySelector('.nf-browser-page') || {}).innerText || '';
+      const cleanChrome = !document.querySelector('.nf-browser-meta') && !document.querySelector('.nf-browser-quick') && !pageText.includes('OpenCode docs') && !pageText.includes('DeepSeek Harness');
       const webviewTitle = await webview.executeJavaScript('document.title');
       const webviewHeading = await webview.executeJavaScript("(document.querySelector('h1') || {}).textContent || ''");
-      await sleep(700);
+      await webview.executeJavaScript("(document.getElementById('next') || {}).click ? (document.getElementById('next').click(), true) : false");
+      await waitFor(() => guest.url().includes('/browser-fixture-2.html') && guest.title() === 'NF Browser Fixture 2', 20000, 'second fixture page');
+      const linkTitle = guest.title();
+      await waitFor(() => backButton() && !backButton().disabled, 10000, 'back button enabled');
+      backButton().click();
+      await waitFor(() => guest.url().endsWith('/browser-fixture.html') && guest.title() === 'NF Browser Fixture', 20000, 'back navigation');
+      const backUrl = guest.url();
+      await waitFor(() => forwardButton() && !forwardButton().disabled, 10000, 'forward button enabled');
+      forwardButton().click();
+      await waitFor(() => guest.url().includes('/browser-fixture-2.html'), 20000, 'forward navigation');
+      const forwardUrl = guest.url();
+      await waitFor(() => backButton() && !backButton().disabled, 10000, 'back button enabled again');
+      backButton().click();
+      await waitFor(() => guest.url().endsWith('/browser-fixture.html') && guest.title() === 'NF Browser Fixture', 20000, 'second back navigation');
+      const backAgainUrl = guest.url();
+      const fsButton = document.querySelector('.nf-browser-page button[aria-label="Enter fullscreen"]');
+      if (!fsButton) throw new Error('Fullscreen button not found');
+      fsButton.click();
+      await waitFor(() => document.querySelector('.nf-browser-page.nf-page-fullscreen'), 10000, 'browser fullscreen mode');
+      await sleep(650);
+      const viewportRect = document.querySelector('.nf-browser-viewport').getBoundingClientRect();
+      const webviewRect = webview.getBoundingClientRect();
       const save = Array.from(document.querySelectorAll('.nf-browser-page button')).find((button) => (button.innerText || '').includes('Save screenshot'));
       if (!save) throw new Error('Save screenshot button not found');
       save.click();
@@ -458,7 +483,22 @@ async function runBrowserVerify(outputPath) {
         const el = document.querySelector('.nf-browser-saved');
         return el && el.innerText.includes('Saved:') ? el : null;
       }, 30000, 'screenshot saved notice');
-      return { webviewTitle, webviewHeading, savedText: saved.innerText, savedPath: saved.getAttribute('title') || '', browserBadge: (document.querySelector('.nf-browser-page') || {}).innerText || '' };
+      return {
+        webviewTitle,
+        webviewHeading,
+        savedText: saved.innerText,
+        savedPath: saved.getAttribute('title') || '',
+        browserBadge: (document.querySelector('.nf-browser-page') || {}).innerText || '',
+        cleanChrome,
+        linkTitle,
+        linkUrl: forwardUrl,
+        backUrl,
+        forwardUrl,
+        backAgainUrl,
+        fullscreenActive: Boolean(document.querySelector('.nf-browser-page.nf-page-fullscreen')),
+        viewportRect: { width: viewportRect.width, height: viewportRect.height, bottom: viewportRect.bottom },
+        webviewRect: { width: webviewRect.width, height: webviewRect.height, bottom: webviewRect.bottom },
+      };
     })()`;
     const details = await win.webContents.executeJavaScript(script, true);
     const savedPath = String(details.savedPath || '');
@@ -471,17 +511,44 @@ async function runBrowserVerify(outputPath) {
     } catch (error) {
       report.errors.push(`Could not read captured screenshot: ${error && error.message ? error.message : error}`);
     }
+    let fullscreenShot = null;
+    let bottomBrightness = 0;
+    try {
+      const shot = await win.webContents.capturePage();
+      if (!shot.isEmpty() && process.env.STUDIO_VERIFY_BROWSER_SHOT) {
+        fs.writeFileSync(process.env.STUDIO_VERIFY_BROWSER_SHOT, shot.toPNG());
+        const size = shot.getSize();
+        const bitmap = shot.toBitmap();
+        const x = Math.floor(size.width * 0.5);
+        const y = Math.floor(size.height * 0.9);
+        const offset = (y * size.width + x) * 4;
+        bottomBrightness = Number(bitmap[offset]) + Number(bitmap[offset + 1]) + Number(bitmap[offset + 2]);
+        fullscreenShot = { width: size.width, height: size.height, x, y, brightness: bottomBrightness, bytes: shot.toPNG().length };
+      }
+    } catch (error) {
+      report.errors.push(`Could not capture fullscreen host screenshot: ${error && error.message ? error.message : error}`);
+    }
+    const viewportRect = details.viewportRect || {};
+    const webviewRect = details.webviewRect || {};
+    const fillsViewport = Boolean(
+      details.fullscreenActive
+      && Number(webviewRect.width) >= Number(viewportRect.width) - 2
+      && Number(webviewRect.height) >= Number(viewportRect.height) - 2
+      && Math.abs(Number(webviewRect.bottom) - Number(viewportRect.bottom)) <= 2
+    );
     report.checks.electron_host_browser_ready = String(details.browserBadge || '').includes('Embedded Chromium ready');
     report.checks.webview_loaded_real_remote_page = details.webviewTitle === 'NF Browser Fixture';
     report.checks.webview_dom_reports_fixture_title = String(details.webviewHeading || '').includes('NeuroForge Browser Fixture') && String(details.savedText || '').includes('Saved:');
+    report.checks.browser_clean_address_chrome = Boolean(details.cleanChrome);
+    report.checks.browser_link_navigation_works = details.linkTitle === 'NF Browser Fixture 2' && String(details.linkUrl || '').includes('/browser-fixture-2.html');
+    report.checks.browser_back_forward_buttons_work = String(details.backUrl || '').endsWith('/browser-fixture.html') && String(details.forwardUrl || '').includes('/browser-fixture-2.html') && String(details.backAgainUrl || '').endsWith('/browser-fixture.html');
+    report.checks.browser_fullscreen_fills_viewport = fillsViewport;
+    report.checks.browser_fullscreen_painted_to_bottom = bottomBrightness > 140;
     report.checks.capture_saved_real_png_via_ipc_and_api = pngOk;
-    report.details = { webviewTitle: details.webviewTitle, webviewHeading: details.webviewHeading, savedText: details.savedText, savedPath };
+    report.details = { webviewTitle: details.webviewTitle, webviewHeading: details.webviewHeading, savedText: details.savedText, savedPath, viewportRect, webviewRect, fullscreenShot, backUrl: details.backUrl, forwardUrl: details.forwardUrl, backAgainUrl: details.backAgainUrl };
     report.saved_bytes = savedBytes;
-    try {
-      const shot = await win.webContents.capturePage();
-      if (!shot.isEmpty() && process.env.STUDIO_VERIFY_BROWSER_SHOT) fs.writeFileSync(process.env.STUDIO_VERIFY_BROWSER_SHOT, shot.toPNG());
-    } catch { /* the host screenshot is optional evidence */ }
-    report.ok = report.checks.electron_host_browser_ready && report.checks.webview_loaded_real_remote_page && report.checks.webview_dom_reports_fixture_title && report.checks.capture_saved_real_png_via_ipc_and_api && report.errors.length === 0;
+    report.fullscreen_screenshot_bytes = fullscreenShot ? fullscreenShot.bytes : 0;
+    report.ok = report.checks.electron_host_browser_ready && report.checks.webview_loaded_real_remote_page && report.checks.webview_dom_reports_fixture_title && report.checks.browser_clean_address_chrome && report.checks.browser_link_navigation_works && report.checks.browser_back_forward_buttons_work && report.checks.browser_fullscreen_fills_viewport && report.checks.browser_fullscreen_painted_to_bottom && report.checks.capture_saved_real_png_via_ipc_and_api && report.errors.length === 0;
   } catch (error) {
     report.errors.push(`${error && error.name ? error.name : 'Error'}: ${error && error.message ? error.message : String(error)}`);
   }

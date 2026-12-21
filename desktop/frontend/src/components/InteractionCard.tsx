@@ -36,7 +36,7 @@ export function InteractionCard({ initial, onDone, dark = false }: { initial: In
       setPage('connectors');
       return;
     }
-    if (page === 'aihub' || /provider|deepseek|opencode|openai/i.test(`${interaction.title} ${interaction.prompt}`)) {
+    if (page === 'aihub' || /provider|deepseek|opencode|openai|z\.?ai|glm|custom/i.test(`${interaction.title} ${interaction.prompt}`)) {
       setPage('hub');
       return;
     }

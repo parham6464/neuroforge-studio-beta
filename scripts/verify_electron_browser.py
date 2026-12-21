@@ -34,13 +34,18 @@ LOG_PATH = ROOT / "build" / "electron-browser.log"
 HOST_SHOT = ROOT / "build" / "electron-browser-host.png"
 FIXTURE_HTML = """<!doctype html><html><head><meta charset="utf-8"><title>NF Browser Fixture</title>
 <style>body{margin:0;height:100vh;display:grid;place-items:center;background:linear-gradient(135deg,#0e7490,#1d4ed8);color:#fff;font-family:Segoe UI,sans-serif}
+main{text-align:center}h1{font-size:34px;margin:0 0 8px}p{opacity:.85}a{color:#fff;font-weight:700}</style></head>
+<body><main><h1>NeuroForge Browser Fixture</h1><p>Loaded inside the real Electron webview.</p><p><a id="next" href="/browser-fixture-2.html">Open second fixture page</a></p></main></body></html>"""
+FIXTURE_HTML_2 = """<!doctype html><html><head><meta charset="utf-8"><title>NF Browser Fixture 2</title>
+<style>body{margin:0;height:100vh;display:grid;place-items:center;background:linear-gradient(135deg,#7c3aed,#0e7490);color:#fff;font-family:Segoe UI,sans-serif}
 main{text-align:center}h1{font-size:34px;margin:0 0 8px}p{opacity:.85}</style></head>
-<body><main><h1>NeuroForge Browser Fixture</h1><p>Loaded inside the real Electron webview.</p></main></body></html>"""
+<body><main><h1>NeuroForge Browser Fixture 2</h1><p>Second page for Back/Forward history verification.</p></main></body></html>"""
 
 
 class FixtureHandler(http.server.BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
-        body = FIXTURE_HTML.encode("utf-8")
+        page = FIXTURE_HTML_2 if self.path.startswith("/browser-fixture-2.html") else FIXTURE_HTML
+        body = page.encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))

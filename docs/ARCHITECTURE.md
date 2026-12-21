@@ -216,3 +216,36 @@ licenses/              third-party license texts bundled with the app
   (fallback to userData), prunes stale `_MEI*` dirs older than 5 minutes, and
   `--smoke` uses an isolated profile. Verification scripts use
   `build/runtime-tmp` and clean it afterwards, so test runs never fill C:.
+
+## 0.2.2 changes
+
+- **OpenCode output pipeline**: `run_configured_command` keeps up to 4M
+  characters, `cli_agents` parses complete NDJSON event objects (even after a
+  truncated tail), extracts `text` parts, summarizes tool failures cleanly and
+  never returns raw event JSON as an assistant reply. Legacy raw messages are
+  sanitized in `_message_from_row`, covering desktop, mobile and API views.
+  OpenCode invocation adds `--auto`, and attachment context exposes the real
+  local path of uploaded binaries/text files to CLI tools.
+- **Interaction consistency**: `_message_from_row` / mobile snapshot logic and
+  the PWA render only live waiting interactions; `remote_command` returns
+  `accepted: false` with the resolved interaction instead of raising when a
+  stale card is answered.
+- **Browser**: `<webview>` keeps `display:flex` (its shadow viewport requires
+  it; `display:block` collapsed the guest viewport to 150px). Studio keeps an
+  http(s) history stack and uses `webview.loadURL()` for Back/Forward.
+- **Providers**: `test_provider` falls back to a tiny chat completion when an
+  OpenAI-compatible endpoint has no `/models` listing (using configured/manual
+  model IDs), and `connect_provider_auto` accepts manual models. Presets for
+  z.ai standard/Coding Plan and Custom provider use the OS vault for keys.
+- **Agent Consultant**: `_agent_consultant_check` validates HTTP providers,
+  caps reply tokens (default 220, clamp 64–600), truncates context (default
+  3500 chars), calls `chat_completion` before the main agent, injects only a
+  private guidance block, records usage with `source="consultant"` and audit
+  metadata without storing guidance text; failures return `used: false` and
+  the main reply proceeds.
+- **Access and shared memory**: `post_message`/`_select_recipients` enforce
+  room membership for non-Karen agents (Karen is allowed everywhere);
+  `delete_agent` explicitly protects Karen and internal roles only; memory
+  entries can be stored under the shared scope (`__shared__`), are shown in
+  the Vault UI and reused by `_memory_context` across projects while private
+  entries stay project-scoped.

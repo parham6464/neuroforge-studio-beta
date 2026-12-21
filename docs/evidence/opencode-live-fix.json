@@ -1,0 +1,16 @@
+{
+  "ok": true,
+  "text": "AUTO_OK\nDONE",
+  "starts_with_json": false,
+  "session_id": "ses_d65ad9cfbffej2GvKggfUqNc1P",
+  "mode": "executed",
+  "seconds": 12.1,
+  "command_preview": [
+    "C:\\Users\\10\\.opencode\\bin\\opencode.exe",
+    "--standalone",
+    "run",
+    "--format",
+    "json",
+    "--auto"
+  ]
+}
