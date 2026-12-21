@@ -20,13 +20,19 @@ function Invoke-Step {
     Write-Host "[verify] $Name ..."
     $log = Join-Path $buildDir ("verify-{0}.log" -f $LogName)
     $started = Get-Date
+    $previousErrorAction = $ErrorActionPreference
     try {
+        # Windows PowerShell 5.1 turns redirected native stderr (e.g. npm's
+        # chunk-size warning) into a terminating ErrorRecord under 'Stop'.
+        $ErrorActionPreference = 'Continue'
         & $Body *> $log
         $code = $LASTEXITCODE
         if ($null -eq $code) { $code = 0 }
     } catch {
         $_ | Out-String | Add-Content -Path $log
         $code = 1
+    } finally {
+        $ErrorActionPreference = $previousErrorAction
     }
     $seconds = [math]::Round(((Get-Date) - $started).TotalSeconds, 1)
     $summary.steps[$Name] = [ordered]@{ exit_code = $code; seconds = $seconds; log = "build/verify-$LogName.log" }
@@ -36,28 +42,41 @@ function Invoke-Step {
 Invoke-Step -Name 'backend_tests' -LogName 'backend-tests' -Body { & $py -m pytest backend/tests -q }
 Invoke-Step -Name 'python_lint' -LogName 'ruff' -Body { & $py -m ruff check backend scripts packaging }
 if (-not $SkipFrontendBuild) {
-    Invoke-Step -Name 'frontend_build' -LogName 'frontend-build' -Body { npm --prefix desktop/frontend run build }
+    Invoke-Step -Name 'frontend_build' -LogName 'frontend-build' -Body {
+        npm --prefix desktop/frontend run build
+        if ($LASTEXITCODE -ne 0) { throw "frontend build failed ($LASTEXITCODE)" }
+        npm --prefix desktop/mobile run build
+        if ($LASTEXITCODE -ne 0) { throw "mobile PWA build failed ($LASTEXITCODE)" }
+        $mobileDest = Join-Path $root 'desktop\frontend\dist\mobile'
+        if (Test-Path $mobileDest) { Remove-Item -Recurse -Force $mobileDest }
+        Copy-Item -Recurse (Join-Path $root 'desktop\mobile\dist') $mobileDest
+    }
 }
 Invoke-Step -Name 'runtime_verify' -LogName 'runtime-verify' -Body { & $py -X utf8 scripts/verify_runtime.py }
+Invoke-Step -Name 'voice_live_verify' -LogName 'voice-live-verify' -Body { & $py -X utf8 scripts/verify_voice.py }
 
+$playwrightPython = $env:STUDIO_PLAYWRIGHT_PYTHON
+if (-not $playwrightPython) {
+    if (Test-Path 'D:\neuroforge\.venv\Scripts\python.exe') { $playwrightPython = 'D:\neuroforge\.venv\Scripts\python.exe' } else { $playwrightPython = $py }
+}
 if (-not $SkipUi) {
-    $playwrightPython = $env:STUDIO_PLAYWRIGHT_PYTHON
-    if (-not $playwrightPython) {
-        if (Test-Path 'D:\neuroforge\.venv\Scripts\python.exe') { $playwrightPython = 'D:\neuroforge\.venv\Scripts\python.exe' } else { $playwrightPython = $py }
-    }
     Invoke-Step -Name 'ui_browser_verify' -LogName 'ui-verify' -Body { & $playwrightPython -X utf8 scripts/ui_verify.py }
+}
+if (-not $SkipUi) {
+    Invoke-Step -Name 'mobile_live_verify' -LogName 'mobile-live-verify' -Body { & $playwrightPython -X utf8 scripts/verify_mobile.py }
+    Invoke-Step -Name 'electron_browser_verify' -LogName 'electron-browser-verify' -Body { & $py -X utf8 scripts/verify_electron_browser.py }
 }
 
 if (-not $SkipInstaller) {
-    $installer = Join-Path $root 'release\NeuroForge-Studio-Setup-0.1.0.exe'
+    $installer = Join-Path $root 'release\NeuroForge-Studio-Setup-0.2.0.exe'
     if (-not (Test-Path $installer)) {
         $summary.steps['installer'] = [ordered]@{ exit_code = 1; error = "Installer not found: $installer" }
         $failed += 'installer'
     } else {
         $hash = (Get-FileHash -Algorithm SHA256 $installer).Hash.ToLower()
         $size = (Get-Item $installer).Length
-        @("$hash  NeuroForge-Studio-Setup-0.1.0.exe") | Set-Content -Encoding ascii (Join-Path $root 'release\SHA256SUMS.txt')
-        $summary.steps['installer_artifact'] = [ordered]@{ exit_code = 0; file = 'release/NeuroForge-Studio-Setup-0.1.0.exe'; size_bytes = $size; sha256 = $hash }
+        @("$hash  NeuroForge-Studio-Setup-0.2.0.exe") | Set-Content -Encoding ascii (Join-Path $root 'release\SHA256SUMS.txt')
+        $summary.steps['installer_artifact'] = [ordered]@{ exit_code = 0; file = 'release/NeuroForge-Studio-Setup-0.2.0.exe'; size_bytes = $size; sha256 = $hash }
         $installDir = Join-Path $buildDir 'installed-test'
         if (Test-Path $installDir) { Remove-Item -Recurse -Force $installDir }
         $started = Get-Date

@@ -1,0 +1,40 @@
+﻿{
+    "sampled_seconds":  10,
+    "cores":  4,
+    "total_cpu_seconds":  0,
+    "system_percent":  0,
+    "one_core_percent":  0,
+    "note":  "production installed app idle after startup; QA server stopped",
+    "processes":  [
+                      {
+                          "pid":  18540,
+                          "name":  "NeuroForge Studio",
+                          "cpu_seconds_10s":  0
+                      },
+                      {
+                          "pid":  22392,
+                          "name":  "NeuroForge Studio",
+                          "cpu_seconds_10s":  0
+                      },
+                      {
+                          "pid":  26696,
+                          "name":  "NeuroForge Studio",
+                          "cpu_seconds_10s":  0
+                      },
+                      {
+                          "pid":  39144,
+                          "name":  "NeuroForge Studio",
+                          "cpu_seconds_10s":  0
+                      },
+                      {
+                          "pid":  14148,
+                          "name":  "neuroforge-studio-runtime",
+                          "cpu_seconds_10s":  0
+                      },
+                      {
+                          "pid":  19056,
+                          "name":  "neuroforge-studio-runtime",
+                          "cpu_seconds_10s":  0
+                      }
+                  ]
+}

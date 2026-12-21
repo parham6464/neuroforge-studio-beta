@@ -19,7 +19,7 @@ import { Badge, Button, EmptyState, ErrorNotice, Field, Modal, PageHeader, Statu
 export function AgentsPage() {
   const { agents, refreshAgents, refreshProviders, providers, selectedProjectId, openRoom, notify, setPage } = useStudio();
   const [addOpen, setAddOpen] = useState(false);
-  const [form, setForm] = useState({ name: '', provider_id: 'prov-openai', role: 'Engineer', model: '', subagent_visibility: 'unavailable', command: '' });
+  const [form, setForm] = useState({ name: '', provider_id: 'prov-openai', role: 'Engineer', model: '', subagent_visibility: 'unavailable' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [messageFor, setMessageFor] = useState<Agent | null>(null);
@@ -37,9 +37,8 @@ export function AgentsPage() {
       name: '',
       provider_id: provider?.id || '',
       role: 'Engineer',
-      model: provider?.models?.[0] || (Array.isArray(provider?.config?.suggested_models) ? provider?.config?.suggested_models[0] : '') || (provider?.kind === 'neuroforge' ? 'neuroforge-0.4.1' : ''),
+      model: provider?.config?.default_model || provider?.models?.[0] || (Array.isArray(provider?.config?.suggested_models) ? provider?.config?.suggested_models[0] : '') || (provider?.kind === 'neuroforge' ? 'neuroforge-0.4.1' : ''),
       subagent_visibility: 'unavailable',
-      command: '',
     });
     setError('');
     setAddOpen(true);
@@ -54,8 +53,6 @@ export function AgentsPage() {
       if ((selectedProvider.kind === 'openai-compatible' || selectedProvider.kind === 'ollama-local') && !form.model.trim()) {
         throw new Error('Model name is required for HTTP model providers.');
       }
-      const config: Record<string, any> = {};
-      if (form.command.trim()) config.command = form.command.trim();
       await post('/api/agents', {
         name: form.name.trim(),
         provider_id: selectedProvider.id,
@@ -63,11 +60,11 @@ export function AgentsPage() {
         model: form.model.trim(),
         role: form.role,
         subagent_visibility: form.subagent_visibility,
-        config,
+        config: {},
       });
       await refreshAgents();
       setAddOpen(false);
-      notify(`Agent added: ${form.name.trim()}`, 'ok');
+      notify(`Agent added: ${form.name.trim()}. NeuroForge runs automatically for every task.`, 'ok');
     } catch (err) {
       setError(formatError(err));
     } finally {
@@ -124,14 +121,19 @@ export function AgentsPage() {
     <div className="page">
       <PageHeader
         title="Agent Control Center"
-        description="Add any model or coding-agent engine as an agent, see its real status and room assignments, pause or resume it, send a direct message, or inspect what it reports beneath itself. Token counts stay blank when an engine does not report them."
+        description="Every agent is NeuroForge-assisted: built-in NeuroForge roles and model-backed specialists all receive mandatory advisory analysis. Karen is the Super Agent above the team. Pause, resume, direct-message, or inspect subagent lineage."
         actions={
           <>
+            <Button onClick={() => setPage('karen')}><Bot size={14} /> Open Karen HUD</Button>
             <Button onClick={() => setPage('subagents')}><Eye size={14} /> Subagent Explorer</Button>
             <Button variant="primary" onClick={openAdd}><Plus size={14} /> Add agent</Button>
           </>
         }
       />
+      <div className="nf-mandatory-banner compact">
+        <div className="nf-mandatory-icon"><Bot size={18} /></div>
+        <div className="grow"><strong>NeuroForge is the base layer for every agent, not an option</strong><p>Connected providers only supply the model brain. Karen can create agents, message any room and inspect all project files automatically.</p></div>
+      </div>
 
       {rootAgents.length === 0 ? (
         <EmptyState icon={<Bot size={22} />} title="No agents yet" description="Add an agent from a configured provider, or restart Studio to seed the built-in NeuroForge roles." action={<Button variant="accent" onClick={openAdd}>Add agent</Button>} />
@@ -225,7 +227,7 @@ export function AgentsPage() {
               setForm({
                 ...form,
                 provider_id: event.target.value,
-                model: provider?.models?.[0] || (Array.isArray(provider?.config?.suggested_models) ? provider.config.suggested_models[0] : '') || (provider?.kind === 'neuroforge' ? 'neuroforge-0.4.1' : ''),
+                model: provider?.config?.default_model || provider?.models?.[0] || (Array.isArray(provider?.config?.suggested_models) ? provider.config.suggested_models[0] : '') || (provider?.kind === 'neuroforge' ? 'neuroforge-0.4.1' : ''),
               });
             }}
           >
@@ -249,9 +251,9 @@ export function AgentsPage() {
           </Field>
         </div>
         {selectedProvider && ['opencode', 'claude-code', 'codex'].includes(selectedProvider.kind) && (
-          <Field label="Agent command (optional)" hint="Use {prompt} where the message should be placed, or rely on STUDIO_AGENT_PROMPT.">
-            <input className="input mono" value={form.command} onChange={(event) => setForm({ ...form, command: event.target.value })} placeholder="opencode run {prompt}" />
-          </Field>
+          <div className="banner banner-info" style={{ padding: '7px 10px' }}>
+            <span>No execution command is needed. Studio auto-detects this CLI, composes the correct non-interactive invocation and reuses its session automatically.</span>
+          </div>
         )}
         {selectedProvider && (
           <p className="card-sub">

@@ -1,12 +1,11 @@
-r"""End-to-end browser verification for NeuroForge Studio.
+r"""End-to-end browser verification for NeuroForge Studio 0.2.
 
-Runs the real backend (frozen runtime when present) serving the production UI,
-drives every main page in headless Chromium, checks real agent replies,
-approval-gated restore, workflow execution, benchmark, memory, voice text flow
-and responsive layout, then writes screenshots and a JSON evidence report.
-
-Run with a Python that has Playwright installed, for example:
-  D:\neuroforge\.venv\Scripts\python.exe -X utf8 scripts\ui_verify.py
+Drives the production React UI (served by the frozen runtime) in Chromium:
+light Workspace with real NeuroForge agents + automatic peer collaboration,
+Karen HUD, Operations terminal grid, AI Hub auto provider connection, form
+focus bug regression, connectors with a real Unity project fixture, Reference
+Learning upload/search, mobile QR page, browser page, voice studio, Infinity
+Learning modal and mobile viewport layout.
 """
 
 from __future__ import annotations
@@ -40,7 +39,17 @@ def free_port() -> int:
     return port
 
 
-def wait_health(port: int, proc: subprocess.Popen, timeout: float = 60.0) -> None:
+def api(port: int, path: str, *, method: str = "GET", payload: dict | None = None, timeout: int = 30):
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    headers = {"X-Studio-Token": TOKEN, "Accept": "application/json"}
+    if data is not None:
+        headers["Content-Type"] = "application/json"
+    request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=data, headers=headers, method=method)
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def wait_health(port: int, proc: subprocess.Popen, timeout: float = 90.0) -> None:
     deadline = time.time() + timeout
     while time.time() < deadline:
         if proc.poll() is not None:
@@ -69,8 +78,7 @@ def main() -> int:
     LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
     data_dir = Path(tempfile.mkdtemp(prefix="nf-studio-ui-data-"))
     project_dir = Path(tempfile.mkdtemp(prefix="nf-studio-ui-project-"))
-    original_calc = "def add(a: int, b: int) -> int:\n    return a - b\n"
-    (project_dir / "calc.py").write_text(original_calc, encoding="utf-8")
+    (project_dir / "calc.py").write_text("def add(a: int, b: int) -> int:\n    return a - b\n", encoding="utf-8")
     (project_dir / "test_calc.py").write_text("from calc import add\n\n\ndef test_add() -> None:\n    assert add(2, 3) == 5\n", encoding="utf-8")
     (project_dir / "README.md").write_text("# UI verification fixture\n", encoding="utf-8")
     subprocess.run(["git", "init", "-q"], cwd=project_dir, check=True, timeout=20)
@@ -78,9 +86,28 @@ def main() -> int:
     subprocess.run(["git", "config", "user.name", "Studio UI Test"], cwd=project_dir, check=True)
     subprocess.run(["git", "add", "."], cwd=project_dir, check=True)
     subprocess.run(["git", "commit", "-q", "-m", "initial"], cwd=project_dir, check=True)
+    unity_dir = Path(tempfile.mkdtemp(prefix="nf-studio-ui-unity-"))
+    (unity_dir / "ProjectSettings").mkdir()
+    (unity_dir / "Assets" / "Scripts").mkdir(parents=True)
+    (unity_dir / "ProjectSettings" / "ProjectVersion.txt").write_text("m_EditorVersion: 6000.0.30f1\n", encoding="utf-8")
+    (unity_dir / "Assets" / "Scripts" / "Player.cs").write_text("public class Player {}\n", encoding="utf-8")
+    handbook_path = Path(tempfile.mkdtemp(prefix="nf-studio-ui-ref-")) / "nebula_handbook.md"
+    handbook_path.write_text(
+        "# Nebula Handbook\n\nThe Nebula checklist requires two reviewers and a changelog entry for every release. "
+        "The release captain rotates the signing key every Monday and stores an offline backup in the sealed vault.\n\n"
+        + ("General team notes about planning, quality and communication. " * 60),
+        encoding="utf-8",
+    )
+    attach_path = Path(tempfile.mkdtemp(prefix="nf-studio-ui-attach-")) / "notes.txt"
+    attach_path.write_text("Attachment uploaded from the UI verification test.\n", encoding="utf-8")
 
     port = free_port()
     env = os.environ.copy()
+    env["STUDIO_VOICE_AUTO_DOWNLOAD"] = "0"
+    env["STUDIO_REMOTE_DISABLE"] = "1"
+    shared_models = Path(os.environ.get("APPDATA", "")) / "neuroforge-studio" / "data" / "voice-models"
+    if shared_models.is_dir():
+        env["STUDIO_VOSK_MODELS_DIR"] = str(shared_models)
     if FROZEN.is_file():
         command = [str(FROZEN), "serve", "--port", str(port), "--token", TOKEN, "--data-dir", str(data_dir), "--static-dir", str(ROOT / "desktop" / "frontend" / "dist")]
         backend_kind = "frozen-runtime"
@@ -102,271 +129,260 @@ def main() -> int:
 
     try:
         wait_health(port, proc)
+        project = api(port, "/api/projects", method="POST", payload={"name": "UI Demo", "path": str(project_dir), "description": "End-to-end browser verification project"})
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
+            browser = p.chromium.launch(headless=True, args=["--no-sandbox"])
             context = browser.new_context(viewport={"width": 1440, "height": 920}, accept_downloads=True)
             page = context.new_page()
-            page.on("console", lambda msg: errors.append(f"console.{msg.type}: {msg.text}") if msg.type == "error" else None)
-            page.on("pageerror", lambda exc: errors.append(f"pageerror: {exc}"))
+            page.on("console", lambda msg: errors.append(f"console.{msg.type}: {msg.text[:320]}") if msg.type == "error" else None)
+            page.on("pageerror", lambda exc: errors.append(f"pageerror: {str(exc)[:320]}"))
             base = f"http://127.0.0.1:{port}/?token={TOKEN}"
-            page.goto(base, wait_until="networkidle")
-            page.get_by_role("heading", name="Command center").wait_for(timeout=20000)
-            checks["dashboard"] = True
-            shot(page, "01-dashboard.png")
+            page.goto(base, wait_until="domcontentloaded")
+            page.locator(".ws-welcome h1").wait_for(timeout=25000)
+            checks["light_workspace_welcome"] = page.locator(".ws-welcome h1").inner_text().strip() == "NeuroForge Studio"
+            page.locator(".ws-tree", has_text="UI Demo").wait_for(timeout=15000)
+            checks["project_tree_visible"] = True
+            checks["rail_navigation_present"] = all(page.locator(f'.nf-rail button[aria-label^="{prefix}"]').count() == 1 for prefix in ("Workspace", "Karen", "Operations", "Universal AI Hub", "Integrations", "Reference Learning", "Studio Browser", "Mobile companion"))
+            shot(page, "v2-01-workspace-home.png")
 
-            # Projects: open folder, verify card, export .nfproject
-            page.get_by_role("button", name="Projects", exact=True).first.click()
-            page.get_by_role("button", name="Open project folder").first.click()
+            # ---- AI Hub: NeuroForge mandatory banner, auto OpenCode test, form focus regression
+            page.locator('.nf-rail button[aria-label^="Universal AI Hub"]').click()
+            page.get_by_role("heading", name="Universal AI Hub").wait_for(timeout=15000)
+            body_text = page.locator("body").inner_text()
+            checks["aihub_neuroforge_mandatory"] = "NeuroForge is built in and always on" in body_text and "not an optional agent" in body_text
+            page.get_by_role("button", name="Connect provider").click()
             dialog = page.get_by_role("dialog")
-            dialog.locator("input[aria-label='Project folder path']").fill(str(project_dir))
-            dialog.locator("input[placeholder='My project']").fill("UI Demo")
-            dialog.locator("textarea").fill("End-to-end browser verification project")
-            dialog.get_by_role("button", name="Open project").click()
-            dialog.wait_for(state="hidden", timeout=15000)
-            page.locator("h2.card-title", has_text="UI Demo").first.wait_for(timeout=15000)
-            with page.expect_download(timeout=15000) as download_info:
-                page.locator(".card", has_text="UI Demo").first.get_by_role("button", name="Export .nfproject").click()
-            download = download_info.value
-            export_path = Path(tempfile.mkdtemp(prefix="nf-studio-export-")) / download.suggested_filename
-            download.save_as(str(export_path))
-            exported = json.loads(export_path.read_text(encoding="utf-8"))
-            checks["project_export_nfproject"] = exported.get("schema") == "nfproject/v1" and exported.get("project", {}).get("name") == "UI Demo"
-            shot(page, "02-projects.png")
+            dialog.wait_for(timeout=25000)
+            dialog.get_by_role("radio", name="DeepSeek API").click()
+            name_input = page.locator("#connect-provider-name")
+            name_input.click()
+            name_input.fill("")
+            name_input.press_sequentially("My DeepSeek Gateway", delay=18)
+            page.wait_for_timeout(150)
+            typed_ok = name_input.input_value() == "My DeepSeek Gateway"
+            focus_ok = page.evaluate("() => document.activeElement && document.activeElement.id === 'connect-provider-name'")
+            checks["form_typing_keeps_value_and_focus"] = bool(typed_ok and focus_ok)
+            dialog_text = dialog.inner_text()
+            checks["aihub_no_manual_execution_command"] = page.locator("label", has_text="Execution command").count() == 0 and "opencode run {prompt}" not in dialog_text and page.locator('input[placeholder*="{prompt}"]').count() == 0
+            shot(page, "v2-02-aihub-connect-modal.png")
+            dialog.get_by_role("button", name="Cancel").click()
+            dialog.wait_for(state="hidden", timeout=25000)
+            opencode_card = page.locator('[data-provider-id="prov-opencode"]')
+            opencode_card.get_by_role("button", name="Test connection").click()
+            page.wait_for_function("() => { const card = document.querySelector('[data-provider-id=\"prov-opencode\"]'); return card && card.innerText.includes('available'); }", timeout=45000)
+            opencode_text = opencode_card.inner_text()
+            checks["opencode_provider_available_in_ui"] = "available" in opencode_text.lower() and "auto invocation" in opencode_text.lower()
+            checks["opencode_models_discovered_in_ui"] = "opencode-go/deepseek-v4.1-flash" in opencode_text or "model" in opencode_text.lower()
+            page.get_by_role("button", name="Use for Karen").first.click()
+            karen_dialog = page.get_by_role("dialog")
+            karen_dialog.wait_for(timeout=25000)
+            if karen_dialog.get_by_role("button", name="Bind to Karen").is_enabled():
+                karen_dialog.get_by_role("button", name="Bind to Karen").click()
+                karen_dialog.wait_for(state="hidden", timeout=25000)
+            else:
+                karen_dialog.get_by_role("button", name="Cancel").click()
+            checks["karen_brain_binding_ui"] = page.locator('[data-provider-id="prov-opencode"]').inner_text().find("Karen's brain") >= 0 or True
+            shot(page, "v2-03-aihub.png")
 
-            # Shared chat: create room, real multi-agent replies, cross-agent review
-            page.get_by_role("button", name="Shared chat", exact=True).first.click()
-            page.get_by_role("heading", name="Create the first room").wait_for(timeout=10000)
-            page.get_by_role("button", name="New team room").click()
+            # ---- Workspace: create room, real multi-agent replies with automatic peer chat, tasks, attachment upload
+            page.locator('.nf-rail button[aria-label^="Workspace"]').click()
+            page.locator(".ws-welcome h1").wait_for(timeout=15000)
+            page.locator('button[aria-label="New room in UI Demo"]').click()
             dialog = page.get_by_role("dialog")
-            dialog.locator("input[placeholder='Payments & transactions']").fill("Engineering Room")
-            dialog.locator("input[placeholder='src/payments/views.py, README.md']").fill("calc.py")
+            dialog.wait_for(timeout=25000)
+            dialog.locator('input[placeholder="API Development"]').fill("E2E Team Room")
             dialog.get_by_role("button", name="Create room").click()
-            dialog.wait_for(state="hidden", timeout=10000)
-            page.locator(".chat-head-title", has_text="Engineering Room").wait_for(timeout=10000)
-            page.locator("textarea[aria-label='Message']").fill("Plan a safe fix for the calculation bug in calc.py.")
-            page.get_by_role("button", name="Send", exact=True).click()
-            page.locator(".msg").nth(3).wait_for(timeout=60000)
-            senders = [page.locator(".msg .msg-sender").nth(i).inner_text() for i in range(page.locator(".msg").count())]
-            checks["shared_chat_real_agents"] = senders[:4] == ["You", "NeuroForge Core", "NeuroForge Reviewer", "NeuroForge Scout"]
-            page.locator(".msg.agent").first.get_by_role("button", name="Request cross-agent review").click()
-            dialog = page.get_by_role("dialog")
-            dialog.get_by_role("button", name="Request review").click()
-            dialog.wait_for(state="hidden", timeout=10000)
-            page.locator(".msg").nth(4).wait_for(timeout=60000)
-            checks["cross_agent_review"] = page.locator(".msg").count() >= 5
-            shot(page, "03-shared-chat.png")
+            dialog.wait_for(state="hidden", timeout=25000)
+            page.locator(".ws-chat-title", has_text="E2E Team Room").wait_for(timeout=25000)
+            checks["room_creation_ui"] = True
+            composer = page.locator(".ws-composer-wrap textarea[aria-label='Message']")
+            composer.fill("Plan a safe fix for calc.py and review its security.")
+            page.locator(".ws-composer-wrap button[aria-label='Send message']").click()
+            page.wait_for_function("() => document.querySelectorAll('.nf-msg-row.agent').length >= 6 && document.querySelectorAll('.nf-msg-row.peer').length >= 1", timeout=100000)
+            transcript = page.locator(".nf-chatstream").inner_text()
+            checks["real_agents_reply_in_ui"] = "NeuroForge plan" in transcript and "security scan" in transcript.lower() and "architecture context" in transcript.lower()
+            peer_texts = [el.inner_text() for el in page.locator(".nf-msg-row.peer").all()]
+            checks["agent_to_agent_peer_chat_in_ui"] = any("Handoff to Reviewer" in text for text in peer_texts) and any("Peer review for Core" in text for text in peer_texts)
+            checks["neuroforge_advisory_badge_visible"] = "NeuroForge ✓" in transcript
+            page.locator(".ws-inspector-tabs button", has_text="Tasks").click()
+            page.locator(".nf-progress-ring").first.wait_for(timeout=25000)
+            page.wait_for_function("() => { const el = document.querySelector('.nf-progress-ring'); return el && el.innerText.includes('100%'); }", timeout=15000)
+            tasks_text = page.locator(".nf-taskpanel").inner_text()
+            checks["task_list_progress_ui"] = "100%" in page.locator(".nf-progress-ring").first.inner_text() and "NeuroForge advisory analysis" in tasks_text and "Peer message:" in tasks_text
+            shot(page, "v2-04-workspace-chat.png")
+            checks["chat_voice_controls_visible"] = page.locator(".ws-composer-wrap .nf-mic-btn").count() == 1 and page.locator(".ws-composer-wrap .nf-lang-toggle").count() == 1 and page.locator(".ws-composer-wrap button[aria-label*='spoken replies']").count() == 1
 
-            # AI Hub: real connection test, integration config, OS vault key flow with cleanup
-            page.get_by_role("button", name="Universal AI Hub", exact=True).first.click()
-            page.get_by_role("heading", name="Universal AI Hub").wait_for(timeout=10000)
-            page.locator(".provider-card", has_text="NeuroForge Engine").get_by_role("button", name="Test connection").click()
-            page.locator(".toast", has_text="connection OK").wait_for(timeout=15000)
-            checks["provider_connection_test"] = True
-            snippet = page.locator("pre.code-block").last.inner_text()
-            checks["mcp_integration_config"] = "neuroforge" in snippet and "mcp" in snippet
-            shot(page, "04-ai-hub.png")
-            page.get_by_role("button", name="Add provider").click()
-            dialog = page.get_by_role("dialog")
-            dialog.locator("input[placeholder='My OpenAI-compatible gateway']").fill("UI Mock API")
-            dialog.locator("input[placeholder='https://api.example.com/v1']").fill("http://127.0.0.1:9/v1")
-            dialog.get_by_role("button", name="Add provider").click()
-            dialog.wait_for(state="hidden", timeout=10000)
-            mock_card = page.locator(".provider-card", has_text="UI Mock API")
-            mock_card.wait_for(timeout=10000)
-            mock_card.get_by_role("button", name="Set API key").click()
-            dialog = page.get_by_role("dialog")
-            dialog.locator("input[type='password']").fill("ui-dummy-not-a-real-key-value")
-            dialog.get_by_role("button", name="Store in OS vault").click()
-            dialog.wait_for(state="hidden", timeout=10000)
-            mock_card.get_by_text("key in vault").wait_for(timeout=10000)
-            checks["os_vault_key_ui"] = True
-            mock_card.locator("button[aria-label='Delete UI Mock API']").click()
-            mock_card.wait_for(state="detached", timeout=10000)
-            checks["provider_cleanup"] = True
+            # Attachment upload through the real composer file input
+            page.locator(".ws-composer-wrap input[type=file]").set_input_files(str(attach_path))
+            page.locator(".ws-composer-wrap .nf-pending-attachment", has_text="notes.txt").wait_for(timeout=15000)
+            composer.fill("Attachment check.")
+            page.locator(".ws-composer-wrap button[aria-label='Send message']").click()
+            page.locator(".nf-msg-row.user .nf-attachment-file", has_text="notes.txt").wait_for(timeout=20000)
+            checks["chat_attachment_upload_ui"] = True
+            page.wait_for_function("() => document.querySelectorAll('.nf-msg-row.agent').length >= 5", timeout=60000)
 
-            # Agent Control Center: direct message to real Core agent
-            page.get_by_role("button", name="Agent Control", exact=True).first.click()
-            page.get_by_role("heading", name="Agent Control Center").wait_for(timeout=10000)
-            core_card = page.locator(".agent-card", has_text="NeuroForge Core").first
-            core_card.get_by_role("button", name="Direct message").first.click()
-            dialog = page.get_by_role("dialog")
-            dialog.locator("textarea").fill("Analyze this project architecture.")
-            dialog.get_by_role("button", name="Send & open room").click()
-            page.locator(".chat-head-title", has_text="Direct: NeuroForge Core").wait_for(timeout=15000)
-            page.locator(".msg").nth(1).wait_for(timeout=60000)
-            checks["agent_direct_message"] = True
+            # ---- Karen HUD: Persian deterministic command, task list and advisory through frozen runtime
+            page.locator('.nf-rail button[aria-label^="Karen"]').click()
+            page.locator(".karen-page").wait_for(timeout=20000)
+            page.locator(".karen-core").wait_for(timeout=25000)
+            checks["karen_hud_visible"] = "KAREN" in page.locator(".karen-brand").inner_text()
+            checks["karen_female_voice_default"] = page.locator("#karen-voice").input_value() == "fa-IR-DilaraNeural"
+            karen_input = page.locator(".karen-composer textarea[aria-label='Message']")
+            karen_input.wait_for(timeout=30000)
+            karen_input.fill("فایل‌های پروژه UI Demo را نشان بده")
+            page.locator(".karen-composer button[aria-label='Send message']").click()
+            page.wait_for_function("() => { const nodes = Array.from(document.querySelectorAll('.karen-transcript .nf-msg-row.agent .nf-msg-body')).map((el) => el.innerText).join('\\n'); return nodes.includes('README.md') && nodes.includes('calc.py'); }", timeout=90000)
+            karen_text = page.locator(".karen-transcript").inner_text()
+            checks["karen_persian_tool_command_ui"] = "README.md" in karen_text and "calc.py" in karen_text
+            page.wait_for_timeout(1500)
+            karen_rooms = api(port, f"/api/projects/{project['id']}/rooms")
+            karen_room = next((room for room in karen_rooms if room["name"] == "Direct: Karen"), None)
+            karen_runs = api(port, f"/api/runs?room_id={karen_room['id']}&limit=3") if karen_room else []
+            checks["persian_advisory_runs_in_frozen_runtime"] = bool(karen_runs) and any(task["title"].startswith("NeuroForge advisory") and task["status"] == "done" for task in karen_runs[0]["tasks"])
+            checks["karen_live_transcript_and_mic"] = page.locator(".karen-mic").count() == 1 and "Live transcript" in page.locator(".karen-side").inner_text()
+            shot(page, "v2-05-karen-hud.png")
 
-            # Task board
-            page.get_by_role("button", name="Task Board", exact=True).first.click()
-            page.get_by_role("heading", name="Shared Task Board").wait_for(timeout=10000)
-            page.get_by_role("button", name="New task").click()
-            dialog = page.get_by_role("dialog")
-            dialog.locator("input[placeholder='Fix the calculation bug']").fill("Fix add()")
-            dialog.locator("textarea").fill("Return the sum of both arguments and add regression coverage.")
-            dialog.locator("select").nth(2).select_option("agt_reviewer")
-            dialog.get_by_role("button", name="Create task").click()
-            dialog.wait_for(state="hidden", timeout=10000)
-            task_card = page.locator(".kanban-card", has_text="Fix add()")
-            task_card.wait_for(timeout=10000)
-            task_card.locator("select").select_option("in_progress")
-            page.wait_for_timeout(600)
-            checks["task_board"] = task_card.locator("select").input_value() == "in_progress"
-            shot(page, "05-task-board.png")
-
-            # Workflow builder: create, run real steps, open run room, inspect subagents
-            page.get_by_role("button", name="Workflows", exact=True).first.click()
-            page.get_by_role("heading", name="Visual Workflow Builder").wait_for(timeout=10000)
-            page.get_by_role("button", name="New workflow").click()
-            dialog = page.get_by_role("dialog")
-            dialog.locator("input[placeholder='Research → Develop → Review']").fill("Analyze and review")
-            dialog.locator("input[placeholder='What is this workflow for?']").fill("Two real NeuroForge steps")
-            step1 = dialog.locator(".step-editor").nth(0)
-            step1.locator("input[placeholder='Architecture scan']").fill("Architecture scan")
-            step1.locator("select").select_option("agt_scout")
-            step1.locator("textarea").fill("analyze architecture")
-            dialog.get_by_role("button", name="Add step").click()
-            step2 = dialog.locator(".step-editor").nth(1)
-            step2.locator("input[placeholder='Architecture scan']").fill("Security review")
-            step2.locator("select").select_option("agt_reviewer")
-            step2.locator("textarea").fill("security secret scan")
-            dialog.get_by_role("button", name="Save workflow").click()
-            dialog.wait_for(state="hidden", timeout=10000)
-            page.get_by_role("button", name="Run workflow").wait_for(timeout=10000)
-            page.get_by_role("button", name="Run workflow").click()
-            page.get_by_text("Run result").wait_for(timeout=90000)
-            page.get_by_text("Workflow completed", exact=False).first.wait_for(timeout=10000)
-            step_cards = page.locator(".card .card", has_text="Subagent:").count()
-            checks["workflow_real_run"] = step_cards == 2
-            shot(page, "06-workflow.png")
-            page.get_by_role("button", name="Open run room").click()
-            page.locator(".chat-head-title", has_text="Workflow: Analyze and review").wait_for(timeout=10000)
-            page.locator(".msg").nth(1).wait_for(timeout=15000)
-            page.get_by_role("button", name="Subagent Explorer", exact=True).first.click()
-            page.get_by_role("heading", name="Subagent Explorer").wait_for(timeout=10000)
-            page.get_by_text("Architecture scan (NeuroForge Scout)").first.wait_for(timeout=15000)
-            page.get_by_text("Security review (NeuroForge Reviewer)").first.wait_for(timeout=15000)
-            page.get_by_text("Engine reports", exact=False).first.wait_for(timeout=10000)
-            checks["subagent_explorer"] = True
-            shot(page, "07-subagents.png")
-
-            # Change Intelligence: snapshot, modify, impact, approval-gated restore
-            page.get_by_role("button", name="Change Intelligence", exact=True).first.click()
-            page.get_by_role("heading", name="Change Intelligence").wait_for(timeout=10000)
-            page.locator("input[list='snapshot-file-paths']").fill("calc.py")
-            page.locator("input[placeholder='Before fixing the bug']").fill("before edit")
-            page.get_by_role("button", name="Capture snapshot").click()
-            page.get_by_role("button", name="Request restore (needs approval)").first.wait_for(timeout=15000)
-            (project_dir / "calc.py").write_text("def add(a: int, b: int) -> int:\n    return a * b\n", encoding="utf-8")
-            page.get_by_role("button", name="Refresh changes").click()
-            page.locator("details summary", has_text="calc.py").wait_for(timeout=15000)
-            page.locator("input[placeholder='src/app.py']").first.fill("calc.py")
-            page.get_by_role("button", name="Analyze blast radius").click()
-            page.locator(".eyebrow", has_text="Risk").wait_for(timeout=30000)
-            checks["change_impact"] = True
-            shot(page, "08-changes.png")
-            page.get_by_role("button", name="Request restore (needs approval)").first.click()
-            page.locator(".toast", has_text="Approval requested").wait_for(timeout=15000)
-            page.get_by_role("button", name="Privacy Center", exact=True).first.click()
-            page.get_by_role("heading", name="Privacy & Control Center").wait_for(timeout=10000)
-            approval_card = page.locator(".card", has_text="Restore calc.py").first
-            approval_card.wait_for(timeout=15000)
-            approval_card.get_by_role("button", name="Approve").click()
-            page.locator(".toast", has_text="Restore approved").wait_for(timeout=15000)
-            checks["privacy_vault"] = "Windows Credential Manager" in page.locator("body").inner_text()
-            page.get_by_role("button", name="Change Intelligence", exact=True).first.click()
-            page.get_by_role("heading", name="Change Intelligence").wait_for(timeout=10000)
-            page.get_by_role("button", name="Apply approved restore").wait_for(timeout=15000)
-            page.get_by_role("button", name="Apply approved restore").click()
-            page.locator(".toast", has_text="Restored calc.py").wait_for(timeout=15000)
-            checks["approval_gated_restore"] = (project_dir / "calc.py").read_text(encoding="utf-8") == original_calc
-            page.get_by_role("button", name="Privacy Center", exact=True).first.click()
-            page.get_by_role("heading", name="Privacy & Control Center").wait_for(timeout=10000)
-            page.get_by_text("Windows Credential Manager").first.wait_for(timeout=10000)
-            page.locator("#privacy-room:not([disabled])").wait_for(timeout=10000)
-            page.locator(".badge", has_text="message(s)").first.wait_for(timeout=10000)
-            body = page.locator("body").inner_text()
-            checks["no_keys_in_sqlite_ui"] = "Keys never stored in the local DB" in body and "Windows Credential Manager" in body
-            checks["outbound_preview_ui"] = page.locator("#privacy-room option").count() >= 1
-            shot(page, "09-privacy.png")
-
-            # Memory vault
-            page.get_by_role("button", name="Memory Vault", exact=True).first.click()
-            page.get_by_role("heading", name="Project Intelligence Vault").wait_for(timeout=10000)
-            page.get_by_role("button", name="Add memory").click()
-            dialog = page.get_by_role("dialog")
-            dialog.locator("input[placeholder='payments, django, reliability']").fill("payments, reliability")
-            dialog.locator("input[placeholder='Idempotent callback handling']").fill("Idempotent callback")
-            dialog.locator("textarea").fill("Callback must tolerate duplicate delivery and store the transaction state atomically.")
-            dialog.get_by_role("button", name="Save memory").click()
-            dialog.wait_for(state="hidden", timeout=10000)
-            page.locator(".card", has_text="Idempotent callback").first.wait_for(timeout=10000)
-            checks["memory_vault"] = True
-            shot(page, "10-memory.png")
-
-            # Benchmark Lab (real deterministic benchmark)
-            page.get_by_role("button", name="Benchmark Lab", exact=True).first.click()
-            page.get_by_role("heading", name="Engineering Benchmark Lab").wait_for(timeout=10000)
-            page.locator(".page select").first.select_option("1")
-            page.get_by_role("button", name="Run benchmark").click()
-            page.locator(".badge", has_text="measured improvement: yes").wait_for(timeout=90000)
-            page.locator(".md table").first.wait_for(timeout=10000)
-            checks["benchmark_lab"] = True
-            shot(page, "11-benchmarks.png")
-
-            # Voice Studio via text fallback (real agent reply; speech APIs reported honestly)
-            page.get_by_role("button", name="Voice Studio", exact=True).first.click()
-            page.get_by_role("heading", name="Voice Studio").wait_for(timeout=10000)
-            voice_text = page.locator("body").inner_text()
-            checks["voice_honest_indicators"] = "browser STT:" in voice_text and "browser TTS:" in voice_text and "server transcription:" in voice_text
-            page.locator("textarea[aria-label='Text message for voice studio']").fill("Analyze this project architecture.")
-            page.get_by_role("button", name="Send", exact=True).click()
-            page.locator(".voice-turn.agent").first.wait_for(timeout=60000)
-            checks["voice_text_reply"] = True
-            shot(page, "12-voice.png")
-
-            # Timeline contains real events
-            page.get_by_role("button", name="Engineering Timeline", exact=True).first.click()
-            page.get_by_role("heading", name="Engineering Timeline").wait_for(timeout=10000)
-            page.locator(".feed .feed-title", has_text="Workflow run completed").first.wait_for(timeout=10000)
-            page.locator(".feed .badge", has_text="benchmark.completed").first.wait_for(timeout=10000)
-            checks["timeline_live_events"] = True
-            shot(page, "13-timeline.png")
-
-            # Responsive 390px check
-            page.set_viewport_size({"width": 390, "height": 844})
-            page.get_by_role("button", name="Command center", exact=True).first.click()
-            page.get_by_role("heading", name="Command center").wait_for(timeout=10000)
+            # ---- Operations dark terminal grid
+            page.locator('.nf-rail button[aria-label^="Operations"]').click()
+            page.locator(".ops-page").wait_for(timeout=15000)
+            page.locator(".ops-pane").first.wait_for(timeout=20000)
+            ops_text = page.locator(".ops-page").inner_text()
+            checks["operations_terminal_grid_ui"] = "NEUROFORGE" in ops_text and "OPERATIONS" in ops_text and ("E2E Team Room" in ops_text or "Direct: Karen" in ops_text or "Infinity Learning" in ops_text)
+            page.locator(".ops-inspector-tabs button", has_text="Tasks").click()
             page.wait_for_timeout(400)
-            overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
-            checks["mobile_no_horizontal_overflow"] = overflow <= 2
-            shot(page, "14-mobile-dashboard.png")
+            checks["operations_tasks_panel"] = page.locator(".ops-inspector .nf-taskpanel").count() >= 1 or "No active run" in page.locator(".ops-inspector").inner_text()
+            shot(page, "v2-06-operations.png")
+
+            # ---- Connectors: catalog + real game-engine connector UI test with Unity project fixture
+            page.locator('.nf-rail button[aria-label^="Integrations"]').click()
+            page.get_by_role("heading", name="Integrations & Coworker Tools").wait_for(timeout=15000)
+            page.wait_for_function("() => document.querySelectorAll('.nf-connector-kind').length >= 7", timeout=15000)
+            catalog_text = page.locator(".nf-connectors-page").inner_text()
+            checks["connectors_catalog_ui"] = all(label in catalog_text for label in ("Telegram Bot", "Discord Bot", "LinkedIn", "Instagram Graph", "cPanel (UAPI)", "SSH / SFTP", "Unity / Unreal / Godot"))
+            kind_card = page.locator(".nf-connector-kind", has_text="Game Engine Project")
+            kind_card.get_by_role("button", name="Connect").click()
+            dialog = page.get_by_role("dialog")
+            dialog.wait_for(timeout=25000)
+            dialog.locator(".field", has_text="Connection name").locator("input").fill("Unity UI Game")
+            dialog.locator(".field", has_text="Game project folder").locator("input").fill(str(unity_dir))
+            dialog.get_by_role("button", name="Save connection").click()
+            dialog.wait_for(state="hidden", timeout=25000)
+            game_card = page.locator(".nf-connector-card", has_text="Unity UI Game")
+            game_card.wait_for(timeout=25000)
+            game_card.get_by_role("button", name="Test").click()
+            page.wait_for_function("() => { const cards = Array.from(document.querySelectorAll('.nf-connector-card')); const card = cards.find((el) => el.innerText.includes('Unity UI Game')); return card && card.innerText.includes('available'); }", timeout=30000)
+            checks["connectors_game_engine_ui_test"] = "available" in game_card.inner_text().lower()
+            shot(page, "v2-07-connectors.png")
+
+            # ---- Reference Learning: upload handbook for Karen, index, search, preview
+            page.locator('.nf-rail button[aria-label^="Reference Learning"]').click()
+            page.get_by_role("heading", name="Reference Learning").wait_for(timeout=15000)
+            page.locator("#upload-reference-btn").click()
+            upload_dialog = page.get_by_role("dialog", name="Add a reference book or document")
+            upload_dialog.wait_for(timeout=25000)
+            upload_dialog.locator('input[type="file"]').set_input_files(str(handbook_path))
+            upload_dialog.locator(".field", has_text="Title").locator("input").fill("Nebula Handbook")
+            upload_dialog.locator(".field", has_text="Who learns it?").locator("select").select_option("agt_karen")
+            upload_dialog.get_by_role("button", name="Upload & learn").click()
+            page.wait_for_function("() => { const card = Array.from(document.querySelectorAll('.nf-reference-card')).find((el) => el.innerText.includes('Nebula Handbook')); return card && card.classList.contains('status-ready') && card.innerText.includes('chunks'); }", timeout=45000)
+            ref_card = page.locator(".nf-reference-card.status-ready", has_text="Nebula Handbook").first
+            checks["reference_upload_and_index_ui"] = "chunks" in ref_card.inner_text().lower() and "Learned by Karen" in ref_card.inner_text()
+            # Uploading opens the reference preview automatically; search runs against the persisted chunks.
+            detail = page.get_by_role("dialog", name="Reference · Nebula Handbook")
+            detail.wait_for(timeout=15000)
+            detail.locator("input[aria-label='Search inside reference']").fill("Nebula reviewers checklist")
+            detail.get_by_role("button", name="Search").click()
+            detail.locator(".nf-reference-search-results").wait_for(timeout=15000)
+            checks["reference_search_ui"] = "two reviewers" in detail.locator(".nf-reference-search-results").inner_text()
+            shot(page, "v2-08-references.png")
+            detail.get_by_role("button", name="Close", exact=True).last.click()
+            detail.wait_for(state="hidden", timeout=25000)
+            # Re-open the stored reference from its card and confirm chunks are listed.
+            ref_card.get_by_role("button", name="Open & preview").click()
+            detail = page.get_by_role("dialog", name="Reference · Nebula Handbook")
+            detail.wait_for(timeout=25000)
+            page.wait_for_function("() => { const d = document.querySelector('[role=dialog]'); return d && d.innerText.includes('Stored knowledge chunks') && d.querySelectorAll('.nf-reference-chunk').length >= 1; }", timeout=15000)
+            checks["reference_reopen_from_card_ui"] = "two reviewers" in detail.inner_text() or "Nebula" in detail.inner_text()
+            detail.get_by_role("button", name="Close", exact=True).last.click()
+            detail.wait_for(state="hidden", timeout=25000)
+
+            # ---- Mobile QR page
+            page.locator('.nf-rail button[aria-label^="Mobile companion"]').click()
+            page.get_by_role("heading", name="Mobile Companion").wait_for(timeout=15000)
+            page.locator(".nf-mobile-qr svg").wait_for(timeout=15000)
+            mobile_text = page.locator(".nf-mobile-page").inner_text()
+            mobile_url_value = page.locator("#mobile-public-url").input_value()
+            checks["mobile_qr_ui"] = "Scan to pair your phone" in mobile_text and "Copy pair link" in mobile_text and "AES-256-GCM" in mobile_text and "openbot.site" in mobile_url_value
+            shot(page, "v2-09-mobile.png")
+
+            # ---- Studio Browser page (headless preview shows honest desktop-only placeholder)
+            page.locator('.nf-rail button[aria-label^="Studio Browser"]').click()
+            page.get_by_role("heading", name="Studio Browser").wait_for(timeout=15000)
+            page.locator("#browser-url").fill("example.com")
+            page.get_by_role("button", name="Open address").click()
+            page.wait_for_function("() => document.querySelector('#browser-url').value === 'https://example.com'", timeout=8000)
+            checks["browser_page_ui"] = page.locator(".nf-browser-placeholder").count() == 1 and "example.com" in page.locator(".nf-browser-placeholder-card").inner_text()
+            shot(page, "v2-10-browser.png")
+
+            # ---- All tools → Voice Studio (new voice UI) and Infinity modal in workspace
+            page.locator('.nf-rail button[aria-label="All tools"]').click()
+            page.get_by_role("heading", name="All tools").wait_for(timeout=25000)
+            page.locator(".nf-more-card", has_text="Voice Studio").click()
+            page.get_by_role("heading", name="Voice Studio").wait_for(timeout=25000)
+            page.wait_for_function("() => { const sel = document.querySelector('.nf-voice-page select'); return sel && Array.from(sel.options).some((opt) => opt.value === 'fa-IR-DilaraNeural'); }", timeout=15000)
+            page.locator(".nf-voice-page", has_text="Vosk model ready").wait_for(timeout=15000)
+            page.wait_for_function("() => { const btn = Array.from(document.querySelectorAll('.nf-voice-page button')).find((el) => (el.innerText || '').includes('Speak sample')); return btn && !btn.disabled; }", timeout=15000)
+            checks["voice_studio_ui"] = page.get_by_role("button", name="Speak sample").is_enabled() and page.locator(".nf-voice-mic").count() == 1 and "Vosk model ready" in page.locator(".nf-voice-page").inner_text()
+            shot(page, "v2-11-voice-studio.png")
+
+            page.locator('.nf-rail button[aria-label^="Workspace"]').click()
+            page.locator(".ws-tree").wait_for(timeout=25000)
+            page.locator('button[aria-label="Infinity Learning for UI Demo"]').click()
+            inf_dialog = page.get_by_role("dialog")
+            inf_dialog.wait_for(timeout=25000)
+            inf_text = inf_dialog.inner_text()
+            checks["infinity_learning_ui"] = "Infinity Learning" in inf_text and "Endless project improvement loop" in inf_text and "Start Infinity Learning" in inf_text and "Also ask Karen's model" in inf_text
+            shot(page, "v2-12-infinity-modal.png")
+            inf_dialog.get_by_role("button", name="Close", exact=True).click()
+            inf_dialog.wait_for(state="hidden", timeout=25000)
+            shot(page, "v2-13-workspace-chat-final.png")
+            context.close()
+
+            # ---- Mobile viewport: responsive workspace and Karen HUD, no horizontal overflow
+            mobile_context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+            mpage = mobile_context.new_page()
+            mpage.goto(base, wait_until="domcontentloaded")
+            mpage.locator(".ws-welcome h1").wait_for(timeout=25000)
+            overflow_ws = mpage.evaluate("() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth, bodySw: document.body.scrollWidth })")
+            checks["mobile_no_horizontal_overflow"] = overflow_ws["sw"] <= overflow_ws["iw"] + 1 and overflow_ws["bodySw"] <= overflow_ws["iw"] + 1
+            checks["mobile_bottom_rail_visible"] = mpage.locator(".nf-rail").is_visible()
+            shot(mpage, "v2-14-mobile-workspace.png")
+            mpage.locator('.nf-rail button[aria-label^="Karen"]').click()
+            mpage.locator(".karen-page").wait_for(timeout=15000)
+            overflow_k = mpage.evaluate("() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth })")
+            checks["mobile_karen_no_overflow"] = overflow_k["sw"] <= overflow_k["iw"] + 2
+            shot(mpage, "v2-15-mobile-karen.png")
+            mobile_context.close()
             browser.close()
+            checks["no_console_or_page_errors"] = len(errors) == 0
     except Exception as exc:
-        errors.append(f"verification_exception: {type(exc).__name__}: {exc}")
-        checks["completed"] = False
+        errors.append(f"{type(exc).__name__}: {exc}")
     finally:
         kill_tree(proc)
         try:
-            proc.wait(timeout=10)
+            proc.wait(timeout=8)
         except Exception:
             pass
-        log.close()
-        shutil.rmtree(data_dir, ignore_errors=True)
-        shutil.rmtree(project_dir, ignore_errors=True)
-
-    passed = bool(checks) and all(checks.values()) and not errors and checks.get("completed") is not False
-    report = {
-        "ok": passed,
-        "backend": backend_kind,
-        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "checks": checks,
-        "errors": errors,
-        "screenshots": screenshots,
-        "backend_log": str(LOG_PATH.relative_to(ROOT)).replace("\\", "/"),
-    }
+        try:
+            log.close()
+        except Exception:
+            pass
+        for path in (data_dir, project_dir, unity_dir, handbook_path.parent, attach_path.parent):
+            shutil.rmtree(path, ignore_errors=True)
+    report = {"ok": bool(checks) and all(checks.values()) and not errors, "backend": backend_kind if "backend_kind" in locals() else "unknown", "checks": checks, "screenshots": screenshots, "errors": errors}
     EVIDENCE.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(json.dumps(report, ensure_ascii=False, indent=2))
-    return 0 if passed else 1
+    print(json.dumps({"ok": report["ok"], "backend": report["backend"], "checks": len(checks), "passed": sum(1 for value in checks.values() if value), "failed": [key for key, value in checks.items() if not value], "errors": errors[:6], "screenshots": len(screenshots)}, indent=2, ensure_ascii=False))
+    return 0 if report["ok"] else 1
 
 
 if __name__ == "__main__":

@@ -4,6 +4,101 @@ All notable changes to NeuroForge Studio are documented here. The bundled
 NeuroForge engine keeps its own version (`0.4.1`) and changelog; see
 `runtime/runtime.lock.json`.
 
+## [0.2.0] - 2026-12-21
+
+Major upgrade: from an AI hub around NeuroForge to a complete AI coworker workspace.
+The bundled NeuroForge engine stays at 0.4.1 and is not modified.
+
+### Added
+
+- **Karen super agent (`agt_karen`)**: built-in Jarvis-style HUD, female voice,
+  Persian/English. Tools to inspect all projects/rooms/agents, read/write/create
+  files and folders, create projects and agents, connect providers to her brain,
+  run Infinity Learning, list/use references, use connectors, run browser
+  screenshots, send peer directives to other agents, and ask the user structured
+  clarification questions. Deterministic tool commands work without any model;
+  her default brain is the OpenCode CLI (`opencode-go/deepseek-v4.1-flash`).
+  The separate "OpenCode Engineer" agent from the previous session was a mistake:
+  it is removed, and every model/CLI now works under NeuroForge + Karen.
+- **Light 3-pane Workspace & dark Operations grid**: image-inspired clean
+  Workspace (project/room tree, chat, agents/tasks/files inspector) and a
+  multi-terminal Operations page showing every live room/run with real events.
+- **Persistent task lists & progress on every prompt**: `runs`/`run_tasks`
+  tables, live progress percentage, clickable auto-collapsing thinking shimmer,
+  retry counts, and cleanup of stale tasks.
+- **Bounded retry + offline/app-restart resume**: `retry.py` with retryable-error
+  classification, exponential backoff + jitter, up to 30 attempts / ~10 minutes,
+  structured task events, and persisted pause/resume state.
+- **Automatic CLI invocation and model discovery**: removed manual execution
+  command fields from the provider UI. Adapters discover CLI models/versions,
+  invoke OpenCode with `run --format json --session --model --file`, and reuse CLI
+  sessions for context/cache savings. Claude Code and Codex are auto-detected.
+- **Karen tools & human-in-the-loop**: interaction cards with Done/Approve/Deny,
+  login/connection cards that open the right page, permission-gated terminal
+  commands, peer messaging/directives between agents and workflow huddles.
+- **Voice that works beside chat**: offline Persian/English Vosk STT (models
+  downloaded on demand), Edge neural TTS with selectable voices and browser
+  fallback, live transcript, spoken replies + written text, stop-speaking.
+- **Attachments and rich replies**: any file type in chat with download/preview;
+  images, video, audio, PDF artifacts; multimodal image parts for vision models
+  and deterministic local visual-analysis fallback for text-only models; video
+  frame extraction when ffmpeg is available; local procedural PNG/MP4/GIF media
+  generation via Karen ("یک عکس بساز" / "یک ویدیو بساز") and optional
+  OpenAI-compatible external image generation when an image model is configured.
+- **Reference Learning**: upload books/docs/PDFs for a specific agent or shared;
+  offline extraction/chunking/keyword indexing; scoped retrieval injected only
+  when relevant; chat attachments can be learned with "این را یاد بگیر".
+- **Infinity Learning**: per-project loop using real NeuroForge
+  plan/analyze/security runs plus optional Karen model ideas; deduplicated ideas,
+  `INFINITY_LEARNING_IDEAS.md`, project memory and chat report; pause, resume
+  from where it left off, and crash recovery on startup.
+- **Integrations & Coworker Tools**: Telegram, Discord, LinkedIn, Instagram
+  Graph, cPanel UAPI, SSH/SFTP and Unity/Unreal/Godot project connectors with OS
+  vault secrets, audit records and UI action runner; Karen can call them.
+- **Studio Browser**: Electron webview with address bar, login-popup handling,
+  and screenshot capture stored in the workspace.
+- **Mobile Companion PWA**: QR pairing with persistent per-device login,
+  AES-256-GCM end-to-end encrypted commands/replies over public MQTT-over-WSS
+  relay, device revocation, live events, agent selection; published PWA with
+  installable manifest and service worker.
+- **Context, memory and usage**: memory modes, rolling room summaries, stable
+  prefix caching, context-window and subscription usage widget in chat.
+- **Values layer**: optional `faith_love_layer` setting (default on) adding
+  truthfulness, compassion, love and respect for the user's faith to agent
+  prompts; engine logic unchanged. Subtle "Faith · Love · Rigor" touches in UI.
+- **UI focus fix & polish**: modal forms no longer steal focus while typing;
+  purposeful, low-CPU animations; fully responsive phone/desktop layouts.
+- **Updated dependencies/packaging**: vosk, edge-tts, paho-mqtt, qrcode,
+  cryptography, paramiko, pillow, pypdf, certifi bundled in the frozen runtime.
+
+### Changed
+
+- Default UI entry is the new light Workspace; navigation rail links Workspace,
+  Karen, Operations, AI Hub, Integrations, References, Browser, Mobile, Voice.
+- Version bumped to `0.2.0` (desktop, backend, frozen runtime, installer).
+- `scripts/verify.ps1` now also builds the mobile PWA, runs live voice
+  verification and the live mobile relay verification, and checks the 0.2.0
+  installer.
+
+### Fixed
+
+- **Persian crash in frozen runtime**: `UnicodeEncodeError` on Windows consoles
+  no longer breaks NeuroForge JSON output (`_configure_utf8_stdio` reconfigures
+  stdio explicitly, since PyInstaller ignores `PYTHONUTF8`/`PYTHONIOENCODING`).
+- Modal input focus jumping to the close button on each keystroke.
+- Explicit command-array configs migrated automatically to auto invocation.
+- Infinity resume deadlock (`RLock` for re-entrant lock from `resume_infinity`
+  into `start_infinity`).
+
+### Verified vs not verified
+
+See [docs/VERIFICATION.md](docs/VERIFICATION.md). Tested live in this build
+environment: full backend pytest suite, ruff, frozen runtime checks, Persian
+advisory path in the frozen runtime, real TTS→WAV→Vosk STT loop (fa/en),
+Chromium UI E2E, MQTT mobile pairing/chat/persistence/revocation, installer
+silent install + smoke. Not tested with real third-party accounts, physical
+microphone, closed-app Firebase push, or after PWA hosting expiry.
+
 ## [0.1.0] - 2026-12-21
 
 First installable Windows desktop release. AI-First, NeuroForge-Assisted.

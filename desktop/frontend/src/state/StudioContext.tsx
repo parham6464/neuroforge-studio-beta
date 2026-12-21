@@ -38,8 +38,13 @@ interface StudioContextValue {
   notify: (message: string, kind?: 'info' | 'ok' | 'error') => void;
   dismissToast: (id: number) => void;
   pendingRoomId: string | null;
-  openRoom: (roomId: string) => void;
+  pendingAgentId: string | null;
+  openRoom: (roomId: string, projectId?: string) => void;
+  openAgent: (agentId: string, projectId?: string) => void;
   clearPendingRoom: () => void;
+  clearPendingAgent: () => void;
+  browserUrl: string;
+  openBrowser: (url: string) => void;
   refreshCore: () => Promise<void>;
 }
 
@@ -67,8 +72,11 @@ export function useStudioEvent(handler: (event: { type: string; payload: any; at
 export function StudioProvider({ children }: { children: ReactNode }) {
   const [page, setPageState] = useState<PageId>(() => {
     const saved = window.localStorage.getItem('nf.studio.page') as PageId | null;
-    return saved || 'dashboard';
+    if (saved === 'chat' || saved === 'dashboard' || !saved) return 'workspace';
+    return saved;
   });
+  const [pendingAgentId, setPendingAgentId] = useState<string | null>(null);
+  const [browserUrl, setBrowserUrl] = useState<string>(() => window.localStorage.getItem('nf.v2.browser_url') || '');
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectId, setSelectedProjectIdState] = useState<string>(() => window.localStorage.getItem('nf.studio.project') || '');
   const [agents, setAgents] = useState<Agent[]>([]);
@@ -177,12 +185,16 @@ export function StudioProvider({ children }: { children: ReactNode }) {
         void refreshAgents();
         void refreshDashboard();
       }
-      if (type === 'projects.changed') {
+      if (type === 'projects.changed' || type === 'rooms.changed' || type === 'interaction.created' || type === 'interaction.updated') {
         void refreshProjects();
         void refreshDashboard();
       }
-      if (type === 'providers.changed' || type === 'audit.created' || type === 'approvals.changed') {
+      if (type === 'run.updated' || type === 'message.created' || type === 'agent.retry') {
+        void refreshDashboard();
+      }
+      if (type === 'providers.changed' || type === 'audit.created' || type === 'approvals.changed' || type === 'karen.brain_updated') {
         void refreshProviders();
+        void refreshAgents();
         void refreshDashboard();
       }
       if (type === 'timeline') {
@@ -243,14 +255,40 @@ export function StudioProvider({ children }: { children: ReactNode }) {
   );
 
   const openRoom = useCallback(
-    (roomId: string) => {
+    (roomId: string, projectId?: string) => {
+      setPendingAgentId(null);
+      if (projectId) setSelectedProjectId(projectId);
       setPendingRoomId(roomId);
-      setPage('chat');
+      setPage('workspace');
     },
-    [setPage],
+    [setPage, setSelectedProjectId],
+  );
+
+  const openAgent = useCallback(
+    (agentId: string, projectId?: string) => {
+      setPendingRoomId(null);
+      if (projectId) setSelectedProjectId(projectId);
+      setPendingAgentId(agentId);
+      setPage('workspace');
+    },
+    [setPage, setSelectedProjectId],
   );
 
   const clearPendingRoom = useCallback(() => setPendingRoomId(null), []);
+  const clearPendingAgent = useCallback(() => setPendingAgentId(null), []);
+
+  const openBrowser = useCallback(
+    (url: string) => {
+      setBrowserUrl(url);
+      try {
+        window.localStorage.setItem('nf.v2.browser_url', url);
+      } catch {
+        /* ignore */
+      }
+      setPage('browser');
+    },
+    [setPage],
+  );
 
   const value: StudioContextValue = {
     page,
@@ -273,8 +311,13 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     notify,
     dismissToast,
     pendingRoomId,
+    pendingAgentId,
     openRoom,
+    openAgent,
     clearPendingRoom,
+    clearPendingAgent,
+    browserUrl,
+    openBrowser,
     refreshCore,
   };
 

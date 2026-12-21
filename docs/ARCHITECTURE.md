@@ -145,3 +145,49 @@ licenses/              third-party license texts bundled with the app
 4. `scripts/verify.ps1` runs backend tests, lint, frontend build, installer
    silent install to a temporary folder, installed exe `--smoke` check, and
    writes evidence.
+
+## 0.2.0 additions: super agent, workspace, voice, references, infinity and mobile
+
+- **Karen (`agt_karen`)**: built-in super-agent record seeded by the
+  idempotent `_ensure_builtins()` migration. Her brain is an OpenCode provider
+  (`prov-opencode`, model `opencode-go/deepseek-v4.1-flash` by default), but
+  deterministic tools (file/project/agent/provider management, references,
+  connectors, Infinity control, reports, screenshots) run without any LLM.
+  Each turn receives a NF advisory; Karen can emit peer directives
+  (`[[to:Agent]]`) and clarification cards (`[[ask:...]]`, `[[login:...]]`).
+- **Runs and task lists**: `runs` and `run_tasks` persist a per-prompt task
+  list with progress percentage; `retry.py` applies bounded retries (up to 30
+  attempts, exponential backoff + jitter, ~10 min deadline). Interrupted runs
+  resume from persisted state.
+- **Context optimizer**: `context_optimizer.py` builds stable prompt prefixes,
+  rolling `room_summaries`, bounded history and token estimates; `provider_usage`,
+  `cli_sessions` and `app_settings` support usage/cache UX and session reuse.
+- **Voice**: `voice.py` runs local Vosk STT (fa/en models under
+  `%APPDATA%\neuroforge-studio\data\voice-models`, downloaded on demand) and
+  Edge neural TTS (selectable female voices, default `fa-IR-DilaraNeural`),
+  with browser speech synthesis as fallback. Audio endpoints:
+  `/api/voice/status`, `/tts`, `/transcribe`, `/voices`.
+- **References**: `references.py` extracts PDF/text/markdown/HTML/EPUB/DOCX
+  locally, chunks and indexes keywords, stores sources/chunks per agent or
+  shared, and injects only relevant passages on later turns.
+- **Infinity Learning**: `infinity_runs` store status, iteration, ideas, log
+  and output path; a background thread runs real NeuroForge plan/analyze/
+  security cycles plus optional model ideas, writes
+  `INFINITY_LEARNING_IDEAS.md` on pause/stop and checkpoints on pause. Startup
+  recovery converts crashed `running` runs to `paused`.
+- **Integrations**: `integrations.py` implements Telegram, Discord, LinkedIn,
+  Instagram Graph, cPanel UAPI, SSH/SFTP and Unity/Unreal/Godot file tools with
+  vaulted secrets and audit records.
+- **Vision/media**: `vision.py` detects vision-capable models and sends
+  multimodal content parts; text-only models receive deterministic local
+  visual analysis. Local Pillow PNG and ffmpeg MP4/GIF generation work without
+  external services; configured image models can be used instead.
+- **Mobile companion**: `remote.py` connects to `wss://broker.emqx.io:8084/mqtt`
+  as an untrusted transport and applies AES-256-GCM envelopes (`up`/`down`
+  directions) with pairing metadata. Pairing keys live only in the OS vault
+  and QR URL fragment. Device revocation is enforced for hello, snapshot and
+  command paths and is pushed to the target device. The PWA is built from
+  `desktop/mobile` and served from `/mobile/` when present.
+- **Browser**: Electron webview (`webviewTag`) with isolated partition, popup
+  containment and `studio:browser-capture` IPC; screenshots are posted to
+  `/api/browser/screenshots` and stored in the project evidence folder.

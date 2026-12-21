@@ -38,6 +38,26 @@ PACKAGES = [
     "mdurl",
     "pygments",
     "shellingham",
+    # v0.2: voice, mobile relay, connectors and visual generation
+    "vosk",
+    "edge_tts",
+    "aiohttp",
+    "aiohappyeyeballs",
+    "aiosignal",
+    "frozenlist",
+    "multidict",
+    "yarl",
+    "attrs",
+    "propcache",
+    "paho",
+    "certifi",
+    "qrcode",
+    "paramiko",
+    "bcrypt",
+    "nacl",
+    "cryptography",
+    "PIL",
+    "pypdf",
 ]
 for package in PACKAGES:
     try:

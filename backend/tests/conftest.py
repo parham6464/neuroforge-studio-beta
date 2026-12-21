@@ -12,6 +12,13 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
+# Keep the test suite offline and fast: no background model downloads or MQTT relay.
+os.environ.setdefault("STUDIO_VOICE_AUTO_DOWNLOAD", "0")
+os.environ.setdefault("STUDIO_REMOTE_DISABLE", "1")
+_SHARED_MODELS = Path.home() / "AppData" / "Roaming" / "neuroforge-studio" / "data" / "voice-models"
+if _SHARED_MODELS.is_dir():
+    os.environ.setdefault("STUDIO_VOSK_MODELS_DIR", str(_SHARED_MODELS))
+
 from studio_backend.app import create_app  # noqa: E402
 from studio_backend.config import Settings  # noqa: E402
 from studio_backend.store import StudioStore  # noqa: E402

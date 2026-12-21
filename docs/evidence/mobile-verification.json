@@ -1,0 +1,43 @@
+{
+  "ok": true,
+  "checks": {
+    "desktop_relay_connected": true,
+    "qr_code_generated": true,
+    "mobile_pwa_hosted": true,
+    "hosted_pwa_connected_via_qr_pairing": true,
+    "agents_visible_on_phone": true,
+    "remote_command_executed_and_reply_received": true,
+    "persistent_login_after_reload": true,
+    "fresh_phone_requires_qr_pairing": true,
+    "device_registered_on_desktop": true,
+    "revocation_reaches_phone": true,
+    "no_app_console_errors": true
+  },
+  "errors": [],
+  "steps": [],
+  "relay": {
+    "connected": true,
+    "broker": "wss://broker.emqx.io:8084/mqtt",
+    "error": "",
+    "mobile_url": "https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site"
+  },
+  "pairing": {
+    "pair": "pair_96a2ef02d60871b22e94",
+    "broker": "wss://broker.emqx.io:8084/mqtt",
+    "label": "NeuroForge Studio"
+  },
+  "mobile_agents": [
+    "♛ Karen",
+    "NeuroForge Core",
+    "NeuroForge Reviewer",
+    "NeuroForge Scout"
+  ],
+  "reply_preview": "فایل‌های پروژهٔ Mobile Verify (2 مورد):\n- README.md (31 bytes)\n- hello.py (34 bytes)",
+  "console_errors": [],
+  "hosting_worker_csp_notes": [
+    "Creating a worker from 'https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site/sw.js' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked.",
+    "Creating a worker from 'blob:https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site/978353ba-4c45-4392-9a00-e8c048246566' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked.",
+    "Creating a worker from 'https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site/sw.js' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked.",
+    "Creating a worker from 'blob:https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site/12a6067b-4227-4ef8-bdf7-25711c124bf5' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked."
+  ]
+}

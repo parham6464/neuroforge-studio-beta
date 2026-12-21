@@ -1,0 +1,34 @@
+{
+  "ok": true,
+  "checks": {
+    "voice_status_ok": true,
+    "tts_fa_audio": true,
+    "stt_fa_live": true,
+    "tts_en_audio": true,
+    "stt_en_live": true
+  },
+  "errors": [],
+  "transcripts": {
+    "fa": {
+      "text": "سلام من کار هستم وضعیت پروژه را بررسی می‌کنم",
+      "engine": "vosk-local",
+      "duration_ms": 3539,
+      "http_status": 200
+    },
+    "en": {
+      "text": "hello i am karen i am checking the project status",
+      "engine": "vosk-local",
+      "duration_ms": 3476,
+      "http_status": 200
+    }
+  },
+  "status": {
+    "stt_engine": "vosk-local",
+    "tts_engine": "edge-tts",
+    "ready_languages": [
+      "fa",
+      "en"
+    ],
+    "voices": 8
+  }
+}

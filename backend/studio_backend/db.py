@@ -189,6 +189,167 @@ CREATE TABLE IF NOT EXISTS audit_log (
     metadata_json TEXT NOT NULL DEFAULT '{}',
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS runs (
+    id TEXT PRIMARY KEY,
+    project_id TEXT,
+    room_id TEXT,
+    trigger_message_id TEXT,
+    title TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL DEFAULT 'chat',
+    status TEXT NOT NULL DEFAULT 'running',
+    progress INTEGER NOT NULL DEFAULT 0,
+    summary TEXT NOT NULL DEFAULT '',
+    meta_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    finished_at TEXT
+);
+CREATE TABLE IF NOT EXISTS run_tasks (
+    id TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL,
+    order_index INTEGER NOT NULL DEFAULT 0,
+    title TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'todo',
+    progress INTEGER NOT NULL DEFAULT 0,
+    owner_agent_id TEXT,
+    result TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS attachments (
+    id TEXT PRIMARY KEY,
+    room_id TEXT,
+    project_id TEXT,
+    message_id TEXT,
+    name TEXT NOT NULL,
+    mime TEXT NOT NULL DEFAULT 'application/octet-stream',
+    size INTEGER NOT NULL DEFAULT 0,
+    path TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'file',
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS room_summaries (
+    room_id TEXT PRIMARY KEY,
+    summary TEXT NOT NULL DEFAULT '',
+    message_count INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS cli_sessions (
+    provider_id TEXT NOT NULL,
+    agent_id TEXT NOT NULL,
+    room_id TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (provider_id, agent_id, room_id)
+);
+CREATE TABLE IF NOT EXISTS mobile_pairings (
+    id TEXT PRIMARY KEY,
+    broker TEXT NOT NULL DEFAULT 'wss://broker.emqx.io:8084/mqtt',
+    topic TEXT NOT NULL,
+    label TEXT NOT NULL DEFAULT 'NeuroForge Studio',
+    created_at TEXT NOT NULL,
+    rotated_at TEXT,
+    active INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS mobile_devices (
+    id TEXT PRIMARY KEY,
+    pairing_id TEXT NOT NULL,
+    name TEXT NOT NULL DEFAULT 'Phone',
+    user_agent TEXT NOT NULL DEFAULT '',
+    paired_at TEXT NOT NULL,
+    last_seen_at TEXT,
+    revoked INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS integrations (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    config_json TEXT NOT NULL DEFAULT '{}',
+    status TEXT NOT NULL DEFAULT 'unknown',
+    last_checked_at TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS provider_usage (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    provider_id TEXT NOT NULL,
+    model TEXT NOT NULL DEFAULT '',
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    cached_tokens INTEGER NOT NULL DEFAULT 0,
+    source TEXT NOT NULL DEFAULT 'studio',
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS interactions (
+    id TEXT PRIMARY KEY,
+    run_id TEXT,
+    room_id TEXT,
+    agent_id TEXT,
+    kind TEXT NOT NULL DEFAULT 'question',
+    title TEXT NOT NULL DEFAULT '',
+    prompt TEXT NOT NULL DEFAULT '',
+    url TEXT NOT NULL DEFAULT '',
+    options_json TEXT NOT NULL DEFAULT '[]',
+    action_json TEXT NOT NULL DEFAULT '{}',
+    status TEXT NOT NULL DEFAULT 'waiting',
+    response TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    resolved_at TEXT
+);
+CREATE TABLE IF NOT EXISTS app_settings (
+    key TEXT PRIMARY KEY,
+    value_json TEXT NOT NULL DEFAULT '{}',
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS infinity_runs (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    room_id TEXT,
+    status TEXT NOT NULL DEFAULT 'running',
+    iteration INTEGER NOT NULL DEFAULT 0,
+    interval_seconds REAL NOT NULL DEFAULT 45,
+    use_model INTEGER NOT NULL DEFAULT 1,
+    ideas_json TEXT NOT NULL DEFAULT '[]',
+    log_json TEXT NOT NULL DEFAULT '[]',
+    output_path TEXT NOT NULL DEFAULT '',
+    last_error TEXT NOT NULL DEFAULT '',
+    started_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    stopped_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_infinity_project ON infinity_runs(project_id, started_at);
+CREATE TABLE IF NOT EXISTS reference_sources (
+    id TEXT PRIMARY KEY,
+    project_id TEXT,
+    agent_id TEXT,
+    title TEXT NOT NULL,
+    filename TEXT NOT NULL DEFAULT '',
+    path TEXT NOT NULL DEFAULT '',
+    mime TEXT NOT NULL DEFAULT '',
+    size INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'processing',
+    chunks_count INTEGER NOT NULL DEFAULT 0,
+    summary TEXT NOT NULL DEFAULT '',
+    keywords_json TEXT NOT NULL DEFAULT '[]',
+    error TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS reference_chunks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source_id TEXT NOT NULL,
+    chunk_index INTEGER NOT NULL,
+    content TEXT NOT NULL,
+    keywords_json TEXT NOT NULL DEFAULT '[]'
+);
+CREATE INDEX IF NOT EXISTS idx_reference_chunks_source ON reference_chunks(source_id, chunk_index);
+CREATE INDEX IF NOT EXISTS idx_reference_sources_scope ON reference_sources(project_id, agent_id, status);
+CREATE INDEX IF NOT EXISTS idx_interactions_room ON interactions(room_id, status);
+CREATE INDEX IF NOT EXISTS idx_interactions_run ON interactions(run_id, status);
+CREATE INDEX IF NOT EXISTS idx_run_tasks_run ON run_tasks(run_id, order_index);
+CREATE INDEX IF NOT EXISTS idx_runs_room ON runs(room_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_attachments_message ON attachments(message_id);
+CREATE INDEX IF NOT EXISTS idx_usage_provider ON provider_usage(provider_id, created_at);
 """
 
 

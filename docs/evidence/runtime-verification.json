@@ -3,12 +3,15 @@
   "checks": {
     "version": true,
     "engine_identity": true,
+    "cli_plan_persian_json": true,
     "mcp_stdio_14_tools": true,
     "mcp_real_tool_call": true,
     "frozen_serve_health": true,
     "frozen_runtime_mode": true,
     "frozen_mcp_command": true,
-    "static_ui_served": true
+    "static_ui_served": true,
+    "static_mobile_pwa_served": true,
+    "voice_engines_loaded": true
   },
   "errors": [],
   "engine": {
@@ -33,7 +36,13 @@
       "tech_recommend",
       "verify"
     ],
-    "analyze_json_chars": 12449
+    "analyze_json_chars": 1809
+  },
+  "voice": {
+    "stt_engine": "vosk-local",
+    "stt_engine_installed": true,
+    "tts_engine": "edge-tts",
+    "voices": 8
   },
   "runtime_info": {
     "version": "0.4.1",

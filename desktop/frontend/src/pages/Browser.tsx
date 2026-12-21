@@ -1,0 +1,215 @@
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, Camera, ExternalLink, Globe, Home, Loader2, RefreshCw, Search, ShieldCheck } from 'lucide-react';
+import { formatError, post } from '../lib/api';
+import { useStudio } from '../state/StudioContext';
+import { Badge, Button, ErrorNotice, PageHeader } from '../components/ui';
+
+const START_HTML = `<!doctype html><html><head><meta charset="utf-8"><style>
+body{margin:0;font-family:Segoe UI,system-ui,sans-serif;background:#0a1220;color:#e7f1ff;display:grid;place-items:center;height:100vh;background-image:radial-gradient(circle at 30% 20%,rgba(75,166,255,.22),transparent 45%),radial-gradient(circle at 75% 80%,rgba(123,108,255,.18),transparent 45%);}
+main{max-width:560px;text-align:center;padding:32px}h1{font-size:28px;margin:12px 0 8px}p{color:#9db2cf;line-height:1.7;margin:0 0 18px}
+.badge{display:inline-block;border:1px solid rgba(92,220,255,.35);color:#7de3ff;border-radius:999px;padding:4px 12px;font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:18px}.card{border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);border-radius:12px;padding:12px;font-size:12px;color:#b9cbe5}
+</style></head><body><main><span class="badge">Studio Browser</span><h1>NeuroForge Studio · Built-in Browser</h1><p>Type any address above to browse, log in to a service for an agent, or run a visual test. Screenshots are saved to Studio evidence.</p><div class="grid"><div class="card">Persistent login cookies</div><div class="card">Visual test screenshots</div><div class="card">OAuth redirects stay inside</div></div></main></body></html>`;
+const START_URL = `data:text/html;charset=utf-8,${encodeURIComponent(START_HTML)}`;
+
+const QUICK_LINKS = [
+  { label: 'OpenCode docs', url: 'https://opencode.ai/docs' },
+  { label: 'DeepSeek Harness', url: 'https://github.com/deepseek-ai/deepseek-harness' },
+  { label: 'DeepSeek platform', url: 'https://platform.deepseek.com' },
+  { label: 'OpenBot source', url: 'https://github.com/openbot-hub/openbot' },
+];
+
+function normalizeUrl(input: string): string {
+  const raw = input.trim();
+  if (!raw) return '';
+  if (/^https?:\/\//i.test(raw)) return raw;
+  if (/^[\w-]+(\.[\w-]+)+(\/.*)?$/.test(raw)) return `https://${raw}`;
+  return `https://www.google.com/search?q=${encodeURIComponent(raw)}`;
+}
+
+export function BrowserPage() {
+  const { browserUrl, openBrowser, notify } = useStudio();
+  const [address, setAddress] = useState(browserUrl || '');
+  const [target, setTarget] = useState(browserUrl || START_URL);
+  const [currentUrl, setCurrentUrl] = useState(browserUrl || '');
+  const [title, setTitle] = useState('Studio Browser');
+  const [loading, setLoading] = useState(false);
+  const [shotBusy, setShotBusy] = useState(false);
+  const [savedPath, setSavedPath] = useState('');
+  const [error, setError] = useState('');
+  const webviewRef = useRef<any>(null);
+  const electron = typeof window !== 'undefined' && Boolean((window as any).studio?.isElectron && (window as any).studio?.captureBrowser);
+
+  useEffect(() => {
+    if (browserUrl) {
+      setAddress(browserUrl);
+      setTarget(browserUrl);
+    }
+  }, [browserUrl]);
+
+  useEffect(() => {
+    const node = webviewRef.current;
+    if (!electron || !node || typeof node.addEventListener !== 'function') return;
+    const onStart = () => setLoading(true);
+    const onStop = () => {
+      setLoading(false);
+      try {
+        const url = node.getURL?.();
+        if (url && !String(url).startsWith('data:')) {
+          setCurrentUrl(url);
+          setAddress(url);
+        }
+        const pageTitle = node.getTitle?.();
+        if (pageTitle) setTitle(pageTitle);
+      } catch {
+        /* ignore */
+      }
+    };
+    const onNavigate = (event: any) => {
+      const url = event?.url || '';
+      if (url && !String(url).startsWith('data:')) {
+        setCurrentUrl(url);
+        setAddress(url);
+      }
+    };
+    const onTitle = (event: any) => setTitle(event?.title || 'Studio Browser');
+    node.addEventListener('did-start-loading', onStart);
+    node.addEventListener('did-stop-loading', onStop);
+    node.addEventListener('did-navigate', onNavigate);
+    node.addEventListener('did-navigate-in-page', onNavigate);
+    node.addEventListener('page-title-updated', onTitle);
+    return () => {
+      node.removeEventListener('did-start-loading', onStart);
+      node.removeEventListener('did-stop-loading', onStop);
+      node.removeEventListener('did-navigate', onNavigate);
+      node.removeEventListener('did-navigate-in-page', onNavigate);
+      node.removeEventListener('page-title-updated', onTitle);
+    };
+  }, [electron, target]);
+
+  const go = (raw?: string) => {
+    const normalized = normalizeUrl(raw ?? address);
+    if (!normalized) return;
+    setError('');
+    setSavedPath('');
+    setAddress(normalized);
+    setCurrentUrl(normalized);
+    if (normalized === target && webviewRef.current) {
+      webviewRef.current.reload?.();
+    } else {
+      setTarget(normalized);
+      openBrowser(normalized);
+    }
+  };
+
+  const goHome = () => {
+    setTarget(START_URL);
+    setCurrentUrl('');
+    setAddress('');
+    setTitle('Studio Browser');
+    setSavedPath('');
+  };
+
+  const nav = (direction: 'back' | 'forward') => {
+    const node = webviewRef.current;
+    if (!node) return;
+    try {
+      if (direction === 'back' && node.canGoBack?.()) node.goBack?.();
+      if (direction === 'forward' && node.canGoForward?.()) node.goForward?.();
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const screenshot = async () => {
+    setShotBusy(true);
+    setError('');
+    try {
+      const node = webviewRef.current;
+      if (!node) throw new Error('The embedded browser is not ready yet.');
+      const webContentsId = node.getWebContentsId?.();
+      const dataUrl = await (window as any).studio.captureBrowser(webContentsId);
+      if (!dataUrl || !String(dataUrl).startsWith('data:image/png;base64,')) throw new Error('Electron did not return a PNG screenshot.');
+      const saved = await post<{ ok: boolean; path: string; bytes: number }>('/api/browser/screenshots', { data_url: dataUrl, url: currentUrl || address || target });
+      setSavedPath(saved.path);
+      notify(`Screenshot saved to Studio evidence (${saved.bytes} bytes).`, 'ok');
+    } catch (err) {
+      setError(formatError(err));
+    } finally {
+      setShotBusy(false);
+    }
+  };
+
+  return (
+    <div className="page nf-browser-page">
+      <PageHeader
+        title="Studio Browser"
+        description="A real embedded browser inside the desktop app for visual tests, OAuth logins and pages an agent needs. Cookies persist between sessions; screenshots are saved in Studio evidence."
+        actions={
+          <>
+            <Badge tone={electron ? 'ok' : 'warn'}>{electron ? 'Embedded Chromium ready' : 'Desktop app only'}</Badge>
+            <Button onClick={() => void screenshot()} loading={shotBusy} disabled={!electron} title={electron ? 'Capture the current page as PNG evidence' : 'Screenshots require the NeuroForge Studio desktop app'}><Camera size={14} /> Save screenshot</Button>
+          </>
+        }
+      />
+      <ErrorNotice message={error} onDismiss={() => setError('')} />
+      {!electron && (
+        <div className="banner banner-warn">
+          <ShieldCheck size={15} />
+          <span>The embedded browser is available in the installed NeuroForge Studio desktop app. You are viewing the web preview now, so the page area below is a placeholder; all browser logic and screenshot saving work in Electron.</span>
+        </div>
+      )}
+      <div className="nf-browser-shell">
+        <form
+          className="nf-browser-bar"
+          onSubmit={(event) => {
+            event.preventDefault();
+            go();
+          }}
+        >
+          <button type="button" className="nf-icon-btn" onClick={() => nav('back')} aria-label="Back" disabled={!electron}><ArrowLeft size={16} /></button>
+          <button type="button" className="nf-icon-btn" onClick={() => nav('forward')} aria-label="Forward" disabled={!electron}><ArrowRight size={16} /></button>
+          <button type="button" className="nf-icon-btn" onClick={() => webviewRef.current?.reload?.()} aria-label="Reload" disabled={!electron}><RefreshCw size={15} /></button>
+          <button type="button" className="nf-icon-btn" onClick={goHome} aria-label="Browser home"><Home size={15} /></button>
+          <div className="nf-browser-url">
+            <Globe size={14} />
+            <input
+              id="browser-url"
+              value={address}
+              onChange={(event) => setAddress(event.target.value)}
+              placeholder="Enter a URL or search…"
+              aria-label="Browser address"
+              spellCheck={false}
+            />
+            {loading && <Loader2 size={14} className="spin" />}
+          </div>
+          <Button size="sm" variant="primary" type="submit" aria-label="Open address"><Search size={13} /> Go</Button>
+        </form>
+        <div className="nf-browser-meta">
+          <span>{loading ? 'Loading…' : (title || 'Studio Browser')}</span>
+          <span className="mono truncate">{currentUrl || 'start page'}</span>
+          {savedPath && <span className="nf-browser-saved" title={savedPath}>Saved: {savedPath}</span>}
+        </div>
+        <div className="nf-browser-quick">
+          {QUICK_LINKS.map((item) => (
+            <button type="button" key={item.url} className="nf-browser-chip" onClick={() => go(item.url)}>{item.label}</button>
+          ))}
+          <button type="button" className="nf-browser-chip" onClick={() => { if (/^https?:\/\//i.test(currentUrl)) (window as any).studio?.openExternal?.(currentUrl); else window.open(normalizeUrl(address), '_blank', 'noopener'); }}><ExternalLink size={12} /> Open externally</button>
+        </div>
+        <div className="nf-browser-viewport">
+          {electron ? (
+            // @ts-expect-error Electron webview custom element
+            <webview ref={webviewRef} src={target} partition="persist:studio-browser" allowpopups="true" style={{ width: '100%', height: '100%', border: 0, background: '#0a1220' }} />
+          ) : (
+            <div className="nf-browser-placeholder">
+              <div className="nf-browser-placeholder-orb"><Globe size={30} /></div>
+              <h2>Embedded Chromium browser</h2>
+              <p>The desktop app opens web pages in an isolated persistent Chromium view. Log in to a provider or site there once, and the session stays available for agents and visual tests. Press “Save screenshot” to attach visual evidence to the Studio data folder.</p>
+              <div className="nf-browser-placeholder-card mono">{currentUrl || 'about:blank'}</div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

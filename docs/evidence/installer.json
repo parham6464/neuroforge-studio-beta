@@ -1,30 +1,66 @@
 {
-  "installer": {
-    "file": "release/NeuroForge-Studio-Setup-0.1.0.exe",
-    "size_bytes": 128477031,
-    "sha256": "8469337c22573d472b4da28fa4a84543923f6889da59ae783044b84a4f8fdca5"
-  },
-  "frozen_runtime": {
+  "file": "release/NeuroForge-Studio-Setup-0.2.0.exe",
+  "size_bytes": 159893400,
+  "sha256": "05f9fc122665ce54faccd5d1bb1fa075dd9d5a9eb9a9c5819fadd507e0e1f96d",
+  "runtime": {
     "file": "runtime-dist/neuroforge-studio-runtime.exe",
-    "size_bytes": 26746517,
-    "sha256": "f894fa117bc0483472f657fb25ffc35bb3cc357b88984024c972068c6343c20e"
+    "size_bytes": 58215373,
+    "sha256": "f363676699665119e54f286a72dad596ee686b9dc01a9b2e9b6dbd949d51e1f9"
   },
-  "installed_runtime_matches_frozen": true,
-  "installed_smoke": {
-    "ok": true,
-    "title": "NeuroForge Studio",
-    "heading": "Command center",
-    "runtime": {
-      "mode": "bundled-runtime",
-      "port": 52051,
-      "url": "http://127.0.0.1:52051",
-      "data_dir": "C:\\Users\\10\\AppData\\Roaming\\neuroforge-studio\\data",
-      "log_file": "C:\\Users\\10\\AppData\\Roaming\\neuroforge-studio\\logs\\backend.log",
-      "static_dir": "D:\\NeuroForge-Studio\\build\\installed-test\\resources\\renderer",
-      "neuroforge_version": "0.4.1",
-      "studio_version": "0.1.0"
+  "silent_install": {
+    "target": "build/installed-test",
+    "exit_code": 0,
+    "smoke_ok": true,
+    "smoke": {
+      "ok": true,
+      "title": "NeuroForge Studio",
+      "heading": "NeuroForge Studio",
+      "runtime": {
+        "mode": "bundled-runtime",
+        "port": 49568,
+        "url": "http://127.0.0.1:49568",
+        "data_dir": "C:\\Users\\10\\AppData\\Roaming\\neuroforge-studio\\data",
+        "log_file": "C:\\Users\\10\\AppData\\Roaming\\neuroforge-studio\\logs\\backend.log",
+        "static_dir": "D:\\NeuroForge-Studio\\build\\installed-test\\resources\\renderer",
+        "neuroforge_version": "0.4.1",
+        "studio_version": "0.2.0"
+      },
+      "electron": "38.8.6",
+      "platform": "win32"
+    }
+  },
+  "live_install": {
+    "target": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio",
+    "registry_display_version": "0.2.0",
+    "installed_exe_bytes": 210149888,
+    "installed_runtime_sha256_matches": true,
+    "live_health_status": "ok",
+    "live_neuroforge_version": "0.4.1",
+    "live_provider_opencode": {
+      "status": "available",
+      "auto_command": true,
+      "has_manual_command_array": false
     },
-    "electron": "38.8.6",
-    "platform": "win32"
-  }
+    "live_karen_agent": {
+      "id": "agt_karen",
+      "name": "Karen",
+      "role": "Super Agent",
+      "model": "opencode-go/deepseek-v4.1-flash"
+    },
+    "removed_legacy_agent": "agt_81af854c0d32",
+    "preserved_project": {
+      "name": "trading-bot",
+      "path": "E:\\neuroForge-[projects]\\trading-bot"
+    },
+    "preserved_startup_room": "room_b12c7c35f4ec",
+    "preserved_message_count": 11,
+    "mobile_public_url_configured": true
+  },
+  "code_signed": false,
+  "installer_contains": [
+    "app.asar (Electron main/preload)",
+    "runtime/neuroforge-studio-runtime.exe",
+    "renderer/ (React build + /mobile PWA)",
+    "licenses/"
+  ]
 }

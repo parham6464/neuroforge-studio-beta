@@ -175,23 +175,42 @@ export function Modal({
   footer?: ReactNode;
   wide?: boolean;
 }) {
+  const panelRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  // Only react to open/close. Pages pass a new inline onClose on every keystroke;
+  // depending on it here used to move focus to the X button after each key.
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') onCloseRef.current();
     };
     window.addEventListener('keydown', onKey);
-    window.setTimeout(() => closeRef.current?.focus(), 0);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+    const timer = window.setTimeout(() => {
+      const panel = panelRef.current;
+      if (!panel) return;
+      const active = document.activeElement as HTMLElement | null;
+      if (active && panel.contains(active) && active.matches('input, textarea, select, [contenteditable="true"]')) return;
+      const preferred =
+        panel.querySelector<HTMLElement>('input[autofocus], textarea[autofocus], select[autofocus]') ||
+        panel.querySelector<HTMLElement>('.modal-body input:not([type="hidden"]):not([disabled]), .modal-body textarea:not([disabled]), .modal-body select:not([disabled])') ||
+        closeRef.current ||
+        panel;
+      preferred?.focus({ preventScroll: true });
+    }, 0);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.clearTimeout(timer);
+    };
+  }, [open]);
   if (!open) return null;
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <div className={`modal-panel ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
+    <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onCloseRef.current()}>
+      <div ref={panelRef} tabIndex={-1} className={`modal-panel ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
         <div className="modal-head">
           <h2 className="modal-title">{title}</h2>
-          <button ref={closeRef} className="btn btn-sm btn-ghost btn-icon" onClick={onClose} aria-label="Close dialog">
+          <button ref={closeRef} type="button" className="btn btn-sm btn-ghost btn-icon" onClick={() => onCloseRef.current()} aria-label="Close dialog">
             <X size={16} />
           </button>
         </div>

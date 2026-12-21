@@ -48,11 +48,26 @@ def main() -> int:
     proc: subprocess.Popen | None = None
     try:
         version = run_cli("version", timeout=60)
-        report["checks"]["version"] = version.returncode == 0 and version.stdout.decode("utf-8", "replace").strip() == "0.1.0"
+        report["checks"]["version"] = version.returncode == 0 and version.stdout.decode("utf-8", "replace").strip() == "0.2.0"
         assist_proc = run_cli("cli", "assist", "--json", timeout=120)
         assist = json.loads(assist_proc.stdout.decode("utf-8", "replace")) if assist_proc.returncode == 0 else {}
         report["checks"]["engine_identity"] = assist.get("identity") == "AI-First, NeuroForge-Assisted" and assist.get("cognitive_sovereignty") == "COGNITIVE_SOVEREIGNTY"
         report["engine"] = {"identity": assist.get("identity"), "version": assist.get("engine_version") or assist.get("version"), "decision_authority": assist.get("decision_authority")}
+
+        persian_request = "سلام، این پروژه را بررسی کن و نقشه راه بده"
+        persian_plan = run_cli("cli", "plan", "--json", "--project", str(project), "--", persian_request, timeout=180)
+        persian_data = {}
+        if persian_plan.returncode == 0:
+            try:
+                persian_data = json.loads(persian_plan.stdout.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                persian_data = {}
+        persian_goal = str((persian_data.get("blueprint") or {}).get("goal") or persian_data.get("request") or "")
+        report["checks"]["cli_plan_persian_json"] = (
+            persian_plan.returncode == 0
+            and "charmap" not in persian_plan.stderr.decode("utf-8", "replace")
+            and persian_goal.startswith("سلام")
+        )
 
         messages = [
             {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "runtime-verify", "version": "1.0"}}},
@@ -95,6 +110,14 @@ def main() -> int:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5) as response:
                 html = response.read().decode("utf-8", "replace")
             report["checks"]["static_ui_served"] = response.status == 200 and "NeuroForge Studio" in html
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/mobile/", timeout=5) as response:
+                mobile_html = response.read().decode("utf-8", "replace")
+            report["checks"]["static_mobile_pwa_served"] = response.status == 200 and "NeuroForge Mobile" in mobile_html
+            voice_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/voice/status", headers={"X-Studio-Token": "runtime-verify"})
+            with urllib.request.urlopen(voice_req, timeout=10) as response:
+                voice = json.loads(response.read().decode("utf-8"))
+            report["checks"]["voice_engines_loaded"] = voice["stt"]["engine"] == "vosk-local" and voice["stt"]["engine_installed"] is True and voice["tts"]["engine"] == "edge-tts" and len(voice["tts"]["voices"]) >= 6
+            report["voice"] = {"stt_engine": voice["stt"]["engine"], "stt_engine_installed": voice["stt"]["engine_installed"], "tts_engine": voice["tts"]["engine"], "voices": len(voice["tts"]["voices"])}
             report["runtime_info"] = {"version": info["neuroforge"]["version"], "source": info["neuroforge"]["source"], "tools": info["integrations"]["tool_count"]}
         log.close()
         report["ok"] = all(report["checks"].values()) and not report["errors"]

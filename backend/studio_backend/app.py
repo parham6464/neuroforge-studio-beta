@@ -3,18 +3,23 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import mimetypes
+import time
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
 from .config import Settings
 from .store import StudioStore
+from .voice import VoiceUnavailable
 
 # Windows registries sometimes map .js to text/plain, which breaks ES modules.
 mimetypes.add_type("application/javascript", ".js")
@@ -119,6 +124,42 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.delete("/api/projects/{project_id}")
     def delete_project(project_id: str) -> dict[str, Any]:
         return store.delete_project(project_id)
+
+    @app.get("/api/projects/{project_id}/files")
+    def list_project_files(project_id: str, limit: int = 250) -> dict[str, Any]:
+        project = store.get_project(project_id)
+        files = store._list_project_files(project, limit=max(1, min(int(limit), 600)))
+        return {"project_id": project_id, "count": len(files), "files": files}
+
+    @app.get("/api/projects/{project_id}/file")
+    def read_project_file(project_id: str, path: str) -> dict[str, Any]:
+        project, full, rel = store._karen_safe_path(project_id, path)
+        if not full.is_file():
+            raise HTTPException(status_code=404, detail=f"File not found: {rel}")
+        raw = full.read_bytes()
+        truncated = len(raw) > 200_000
+        text = raw[:200_000].decode("utf-8", "replace")
+        return {"project_id": project_id, "path": rel, "size": len(raw), "truncated": truncated, "content": text}
+
+    @app.get("/api/projects/{project_id}/infinity")
+    def get_infinity(project_id: str) -> dict[str, Any]:
+        return {"run": store.get_infinity(project_id)}
+
+    @app.post("/api/projects/{project_id}/infinity/start")
+    def start_infinity(project_id: str, payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+        return store.start_infinity(project_id, payload)
+
+    @app.post("/api/projects/{project_id}/infinity/stop")
+    def stop_infinity(project_id: str) -> dict[str, Any]:
+        return {"run": store.stop_infinity(project_id=project_id)}
+
+    @app.post("/api/projects/{project_id}/infinity/pause")
+    def pause_infinity(project_id: str) -> dict[str, Any]:
+        return {"run": store.pause_infinity(project_id)}
+
+    @app.post("/api/projects/{project_id}/infinity/resume")
+    def resume_infinity(project_id: str) -> dict[str, Any]:
+        return store.resume_infinity(project_id)
 
     @app.get("/api/projects/{project_id}/rooms")
     def list_rooms(project_id: str) -> list[dict[str, Any]]:
@@ -268,6 +309,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def agent_message(agent_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
         return store.agent_message(agent_id, str(payload.get("content") or ""), payload.get("project_id"), payload.get("room_id"))
 
+    @app.post("/api/agents/{agent_id}/room")
+    def ensure_agent_room(agent_id: str, payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+        return store.ensure_direct_room(agent_id, payload.get("project_id"))
+
     @app.get("/api/agents/{agent_id}/subagents")
     def agent_subagents(agent_id: str) -> dict[str, Any]:
         return store.list_subagents(agent_id)
@@ -388,15 +433,220 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         audio = await file.read()
         if not audio:
             raise HTTPException(status_code=400, detail="Empty audio upload.")
-        if not provider_id:
-            usable = [item for item in store.voice_status()["server_transcription"]["providers"] if item["usable"]]
-            if not usable:
-                return JSONResponse({"ok": False, "status": "unavailable", "error": "No usable audio transcription provider is configured. Save a provider key and set audio_transcription=true or select a provider explicitly."}, status_code=503)
-            provider_id = usable[0]["id"]
-        result = store.transcribe(provider_id, audio, file.filename or "recording.webm", language)
-        if not result.get("ok") and result.get("status") == "unavailable":
-            return JSONResponse(result, status_code=503)
+        if provider_id:
+            result = store.transcribe(provider_id, audio, file.filename or "recording.webm", language)
+            if not result.get("ok") and result.get("status") == "unavailable":
+                return JSONResponse(result, status_code=503)
+            return result
+        # Default path: local offline Vosk STT (no browser speech network dependency).
+        try:
+            result = store.transcribe_local(audio, filename=file.filename or "recording.wav", language=language or "fa")
+        except VoiceUnavailable as exc:
+            return JSONResponse({"ok": False, "status": "unavailable", "error": str(exc), "engine": "vosk-local"}, status_code=503)
         return result
+
+    @app.post("/api/voice/tts")
+    def voice_tts(payload: dict[str, Any] = Body(...)) -> Any:
+        text = str(payload.get("text") or "").strip()
+        if not text:
+            raise HTTPException(status_code=400, detail="Text is required for speech synthesis.")
+        language = str(payload.get("language") or "fa")
+        voice = str(payload.get("voice") or "")
+        try:
+            audio, selected = store.synthesize_speech(text, language=language, voice=voice)
+        except VoiceUnavailable as exc:
+            return JSONResponse({"ok": False, "status": "unavailable", "error": str(exc), "fallback": "browser-speechSynthesis"}, status_code=503)
+        return Response(content=audio, media_type="audio/mpeg", headers={"X-Voice-Id": selected, "Cache-Control": "no-store"})
+
+    @app.post("/api/voice/prepare")
+    def voice_prepare(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+        language = str(payload.get("language") or "fa")
+        try:
+            return store.prepare_voice_model(language)
+        except VoiceUnavailable as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=503)  # type: ignore[return-value]
+
+    @app.get("/api/voice/voices")
+    def voice_voices() -> dict[str, Any]:
+        return {"voices": store.voice_status().get("tts", {}).get("voices", []), "defaults": store.voice_status().get("tts", {}).get("default_voices", {})}
+
+    # ------------------------------------------------------ runs & execution
+    @app.get("/api/runs")
+    def list_runs(room_id: str | None = None, project_id: str | None = None, status: str | None = None, limit: int = 30) -> list[dict[str, Any]]:
+        return store.list_runs(room_id=room_id, project_id=project_id, status=status, limit=limit)
+
+    @app.get("/api/runs/{run_id}")
+    def get_run(run_id: str) -> dict[str, Any]:
+        return store.get_run(run_id)
+
+    @app.get("/api/interactions")
+    def list_interactions(room_id: str | None = None, status: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+        return store.list_interactions(room_id=room_id, status=status, limit=limit)
+
+    @app.get("/api/interactions/{interaction_id}")
+    def get_interaction(interaction_id: str) -> dict[str, Any]:
+        return store._get_interaction(interaction_id)
+
+    @app.post("/api/interactions/{interaction_id}/respond")
+    def respond_interaction(interaction_id: str, payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+        return store.respond_interaction(interaction_id, response=str(payload.get("response") or ""), decision=str(payload.get("decision") or ""))
+
+    # ------------------------------------------------------------ attachments
+    @app.post("/api/rooms/{room_id}/attachments")
+    async def upload_attachment(room_id: str, file: UploadFile = File(...)) -> dict[str, Any]:
+        data = await file.read()
+        if not data:
+            raise HTTPException(status_code=400, detail="Empty attachment upload.")
+        return store.save_upload(room_id, file.filename or "file", file.content_type or "", data)
+
+    @app.get("/api/attachments/{attachment_id}")
+    def get_attachment(attachment_id: str, download: int = 0) -> Any:
+        record = store.get_attachment(attachment_id)
+        path = Path(record["path"])
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail="Attachment file is missing on disk.")
+        if download:
+            return FileResponse(str(path), media_type=record["mime"], filename=record["name"])
+        return FileResponse(str(path), media_type=record["mime"])
+
+    # -------------------------------------------- providers, Karen & usage
+    @app.post("/api/providers/connect")
+    def connect_provider(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        return store.connect_provider_auto(payload, use_for_self=bool(payload.get("use_for_self")))
+
+    @app.post("/api/providers/{provider_id}/set-karen")
+    def set_provider_as_karen_brain(provider_id: str, payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+        return store.set_karen_brain(provider_id, str(payload.get("model") or ""))
+
+    @app.get("/api/karen")
+    def karen_status() -> dict[str, Any]:
+        agent = store._get_agent("agt_karen")
+        provider, model, reason = store._karen_brain(agent)
+        return {"agent": agent, "brain": {"provider_id": (provider or {}).get("id") or "", "provider_name": (provider or {}).get("name") or "", "kind": (provider or {}).get("kind") or "", "model": model, "ready": bool(provider and not reason), "reason": reason}}
+    @app.post("/api/karen/brain")
+    def set_karen_brain(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        return store.set_karen_brain(str(payload.get("provider_id") or ""), str(payload.get("model") or ""))
+
+    @app.get("/api/usage")
+    def usage(provider_id: str | None = None) -> dict[str, Any]:
+        return store.usage_summary(provider_id)
+
+    @app.get("/api/context/usage")
+    def context_usage(room_id: str | None = None, provider_id: str | None = None, model: str | None = None) -> dict[str, Any]:
+        return store.context_usage(room_id=room_id, provider_id=provider_id, model=model)
+
+    # ------------------------------------------- integrations / connectors
+    @app.get("/api/connectors")
+    def connectors_catalog() -> dict[str, Any]:
+        return store.integration_catalog()
+
+    @app.post("/api/connectors")
+    def create_connector(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        return store.create_integration(payload)
+
+    @app.patch("/api/connectors/{integration_id}")
+    def update_connector(integration_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        return store.update_integration(integration_id, payload)
+
+    @app.delete("/api/connectors/{integration_id}")
+    def delete_connector(integration_id: str) -> dict[str, Any]:
+        return store.delete_integration(integration_id)
+
+    @app.post("/api/connectors/{integration_id}/test")
+    def test_connector(integration_id: str) -> dict[str, Any]:
+        return store.test_integration(integration_id)
+
+    @app.post("/api/connectors/{integration_id}/action")
+    def connector_action(integration_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        return store.integration_action(integration_id, str(payload.get("action") or ""), payload.get("params") or {})
+
+    # ---------------------------------------------------- reference learning
+    @app.get("/api/references")
+    def list_references(project_id: str | None = None, agent_id: str | None = None) -> list[dict[str, Any]]:
+        return store.list_references(project_id=project_id, agent_id=agent_id)
+
+    @app.post("/api/references")
+    async def create_reference(file: UploadFile = File(...), title: str = Form(""), agent_id: str = Form(""), project_id: str = Form("")) -> dict[str, Any]:
+        data = await file.read()
+        if not data:
+            raise HTTPException(status_code=400, detail="Reference file is empty.")
+        return store.create_reference(project_id=project_id or None, agent_id=agent_id or None, title=title, filename=file.filename or "reference.txt", mime=file.content_type or "", data=data)
+
+    @app.get("/api/references/{source_id}")
+    def get_reference(source_id: str, chunk_limit: int = 40) -> dict[str, Any]:
+        return store.get_reference(source_id, chunk_limit=chunk_limit)
+
+    @app.post("/api/references/{source_id}/reindex")
+    def reindex_reference(source_id: str) -> dict[str, Any]:
+        return store.reindex_reference(source_id)
+
+    @app.delete("/api/references/{source_id}")
+    def delete_reference(source_id: str) -> dict[str, Any]:
+        return store.delete_reference(source_id)
+
+    @app.post("/api/references/{source_id}/search")
+    def search_reference(source_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        return {"results": store.search_reference_chunks(source_id, str(payload.get("query") or ""), int(payload.get("limit") or 5))}
+
+    # ------------------------------------------------------------ mobile PWA
+    @app.get("/api/mobile")
+    def mobile_info() -> dict[str, Any]:
+        return store.mobile_pairing_info()
+
+    @app.post("/api/mobile/pairing")
+    def mobile_pairing() -> dict[str, Any]:
+        return store.mobile_pairing_info()
+
+    @app.post("/api/mobile/reset")
+    def mobile_reset() -> dict[str, Any]:
+        return store.rotate_mobile_pairing()
+
+    @app.put("/api/mobile/public-url")
+    def mobile_public_url(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        return store.set_mobile_public_url(str(payload.get("url") or ""))
+
+    @app.delete("/api/mobile/devices/{device_id}")
+    def mobile_revoke(device_id: str) -> dict[str, Any]:
+        return store.revoke_mobile_device(device_id)
+
+    # ------------------------------------------------------- settings & browser
+    @app.get("/api/settings")
+    def get_settings() -> dict[str, Any]:
+        settings_payload = store.list_settings()
+        settings_payload.setdefault("memory_mode", True)
+        settings_payload.setdefault("mobile_public_url", "")
+        settings_payload.setdefault("workspace_root", "")
+        return settings_payload
+
+    @app.patch("/api/settings")
+    def patch_settings(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        if "mobile_public_url" in payload:
+            store.set_mobile_public_url(str(payload.get("mobile_public_url") or ""))
+        if "memory_mode" in payload:
+            store.set_setting("memory_mode", bool(payload["memory_mode"]))
+            store.emit("settings.changed", {"memory_mode": bool(payload["memory_mode"])})
+        if "workspace_root" in payload:
+            store.set_setting("workspace_root", str(payload.get("workspace_root") or ""))
+        if "faith_love_layer" in payload:
+            store.set_setting("faith_love_layer", bool(payload["faith_love_layer"]))
+        return get_settings()
+
+    @app.post("/api/browser/screenshots")
+    def save_browser_screenshot(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        data_url = str(payload.get("data_url") or "")
+        if not data_url.startswith("data:image/png;base64,"):
+            raise HTTPException(status_code=400, detail="A PNG data URL is required.")
+        try:
+            raw = base64.b64decode(data_url.split(",", 1)[1], validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise HTTPException(status_code=400, detail="Invalid screenshot data.") from exc
+        target_dir = settings.data_dir / "browser-screenshots"
+        target_dir.mkdir(parents=True, exist_ok=True)
+        name = f"browser-{int(time.time())}.png"
+        target = target_dir / name
+        target.write_bytes(raw)
+        store._audit(provider_id=None, provider_name="studio-browser", metadata={"kind": "browser_screenshot", "bytes": len(raw), "url": str(payload.get("url") or "")[:300], "path": str(target)})
+        return {"ok": True, "path": str(target), "bytes": len(raw), "name": name}
 
     # --------------------------------------------------------------- websocket
     @app.websocket("/ws")
@@ -431,6 +681,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         def serve_spa(full_path: str) -> Any:
             if full_path.startswith("api/") or full_path == "api" or full_path == "ws":
                 raise HTTPException(status_code=404, detail="Not found")
+            if full_path == "mobile" or full_path.startswith("mobile/"):
+                mobile_dir = (static_dir / "mobile").resolve()
+                rel = full_path[len("mobile"):].lstrip("/")
+                if mobile_dir.is_dir():
+                    target = (mobile_dir / rel).resolve() if rel else mobile_dir / "index.html"
+                    if target.is_dir():
+                        target = target / "index.html"
+                    if target.is_file() and (mobile_dir in target.parents or target == mobile_dir):
+                        return FileResponse(target)
+                    raise HTTPException(status_code=404, detail="Mobile asset not found")
             candidate = (static_dir / full_path).resolve()
             if candidate.is_file() and (static_dir in candidate.parents or candidate == static_dir):
                 return FileResponse(candidate)

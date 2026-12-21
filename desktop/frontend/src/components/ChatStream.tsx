@@ -1,0 +1,223 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Bot, Crown, RefreshCw, Sparkles, Square, Volume2 } from 'lucide-react';
+import { get } from '../lib/api';
+import { formatWhen, initials } from '../lib/format';
+import type { Agent, Interaction, Message, Run } from '../lib/types';
+import { useStudioEvent } from '../state/StudioContext';
+import { AttachmentList } from './Attachments';
+import { InteractionCard } from './InteractionCard';
+import { MarkdownView } from './MarkdownView';
+import { TaskPanel } from './TaskPanel';
+
+const AVATAR_TONES = ['blue', 'violet', 'teal', 'amber', 'rose', 'cyan', 'slate'];
+
+function toneFor(name: string): string {
+  let hash = 0;
+  for (let i = 0; i < name.length; i += 1) hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
+  return AVATAR_TONES[hash % AVATAR_TONES.length];
+}
+
+function agentLabel(agents: Agent[], id?: string | null): string {
+  if (!id || id === 'all') return '';
+  return agents.find((agent) => agent.id === id)?.name || id;
+}
+
+export function ThinkingIndicator({ label, run, dark = false }: { label: string; run?: Run | null; dark?: boolean }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div className={`nf-thinking ${dark ? 'dark' : ''}`}>
+      <button type="button" className="nf-thinking-pill" onClick={() => setExpanded((value) => !value)} aria-expanded={expanded} aria-label="Show what the agent is doing">
+        <span className="nf-thinking-spark"><Sparkles size={14} /></span>
+        <span className="nf-shimmer-text">{label}</span>
+        {run && <span className="nf-thinking-pct">{run.progress}%</span>}
+        <span className="nf-thinking-lines" aria-hidden="true"><i /><i /><i /></span>
+      </button>
+      <div className="nf-thinking-bar" aria-hidden="true"><span /></div>
+      {expanded && (
+        <div className="nf-thinking-panel">
+          {run ? <TaskPanel run={run} dense dark={dark} title="What is happening now" /> : <div className="nf-tasks-empty dark">Waiting for the first status update…</div>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function ChatStream({
+  messages,
+  agents,
+  runs = [],
+  roomId,
+  speakingId = null,
+  onSpeak,
+  onStopSpeak,
+  dark = false,
+  busy = false,
+  busyLabel = 'Thinking…',
+  compact = false,
+}: {
+  messages: Message[];
+  agents: Agent[];
+  runs?: Run[];
+  roomId?: string;
+  speakingId?: string | null;
+  onSpeak?: (message: Message) => void;
+  onStopSpeak?: () => void;
+  dark?: boolean;
+  busy?: boolean;
+  busyLabel?: string;
+  compact?: boolean;
+}) {
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const [interactions, setInteractions] = useState<Record<string, Interaction>>({});
+  const messageSignature = useMemo(() => messages.map((item) => item.id).join('|'), [messages]);
+  const activeRun = useMemo(() => runs.find((run) => run.status === 'running' || run.status === 'waiting_input') || runs[0] || null, [runs]);
+
+  useEffect(() => {
+    if (!roomId) {
+      setInteractions({});
+      return;
+    }
+    let cancelled = false;
+    get<Interaction[]>(`/api/interactions?room_id=${encodeURIComponent(roomId)}&limit=80`)
+      .then((list) => {
+        if (cancelled) return;
+        const next: Record<string, Interaction> = {};
+        for (const item of list) next[item.id] = item;
+        setInteractions(next);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [roomId, messageSignature]);
+
+  useStudioEvent((event) => {
+    if (!['interaction.created', 'interaction.updated'].includes(event.type) || !roomId) return;
+    const updated = event.payload?.interaction as Interaction | undefined;
+    if (!updated || updated.room_id !== roomId) return;
+    setInteractions((current) => ({ ...current, [updated.id]: updated }));
+    if (updated.status !== 'waiting') {
+      get<Interaction[]>(`/api/interactions?room_id=${encodeURIComponent(roomId)}&limit=80`).then((list) => {
+        const next: Record<string, Interaction> = {};
+        for (const item of list) next[item.id] = item;
+        setInteractions(next);
+      }).catch(() => undefined);
+    }
+  });
+
+  useEffect(() => {
+    const node = scrollerRef.current;
+    if (!node) return;
+    node.scrollTop = node.scrollHeight;
+  }, [messageSignature, busy, interactions]);
+
+  const renderedInteractions = new Set<string>();
+
+  return (
+    <div ref={scrollerRef} className={`nf-chatstream ${dark ? 'dark' : ''} ${compact ? 'compact' : ''}`} role="log" aria-live="polite" aria-label="Conversation">
+      {messages.length === 0 && !busy && (
+        <div className="nf-chat-empty">
+          <div className="nf-chat-empty-orb"><Bot size={22} /></div>
+          <strong>Start the conversation</strong>
+          <span>Karen and the NeuroForge team are ready. Write a message or use the microphone.</span>
+        </div>
+      )}
+      {messages.map((message) => {
+        const isUser = message.sender_type === 'user';
+        const agent = agents.find((item) => item.id === message.sender_id);
+        const isKaren = Boolean(agent?.super_agent) || message.sender_id === 'agt_karen';
+        const isPeer = message.kind === 'peer_message' || message.kind === 'handoff';
+        const artifact = message.artifact || {};
+        const evidence = artifact.evidence || {};
+        const ok = artifact.ok !== false;
+        const recipient = agentLabel(agents, message.recipient_id);
+        const embeddedInteractions: Interaction[] = [];
+        const evidenceInteractions = Array.isArray(evidence.interactions) ? evidence.interactions : [];
+        for (const stub of evidenceInteractions) {
+          const id = stub?.id;
+          if (!id || renderedInteractions.has(id)) continue;
+          const full = interactions[id];
+          if (full) {
+            embeddedInteractions.push(full);
+            continue;
+          }
+          if (stub.kind || stub.prompt) {
+            embeddedInteractions.push({
+              id,
+              run_id: null,
+              room_id: roomId || null,
+              agent_id: message.sender_id || null,
+              kind: stub.kind || 'question',
+              title: stub.title || 'Question',
+              prompt: stub.prompt || '',
+              url: stub.url || '',
+              options: [],
+              action: {},
+              status: stub.status || 'waiting',
+              response: '',
+              created_at: message.created_at,
+            });
+            renderedInteractions.add(id);
+          }
+        }
+        for (const item of embeddedInteractions) renderedInteractions.add(item.id);
+        const speakerActive = speakingId === message.id;
+        const isCode = /^```/.test(message.content || '');
+        return (
+          <div key={message.id} className={`nf-msg-row ${isUser ? 'user' : 'agent'} ${isKaren ? 'karen' : ''} ${isPeer ? 'peer' : ''} ${ok ? '' : 'failed'}`} data-message-id={message.id} data-message-kind={message.kind}>
+            {!isUser && (
+              <div className={`nf-avatar tone-${isKaren ? 'karen' : toneFor(message.sender_name)}`} aria-hidden="true">
+                {isKaren ? <Crown size={15} /> : initials(message.sender_name)}
+              </div>
+            )}
+            <div className={`nf-msg ${isUser ? 'user' : 'agent'}`}>
+              {!isUser && (
+                <div className="nf-msg-head">
+                  <strong>{message.sender_name}</strong>
+                  {isKaren && <span className="nf-msg-role super">Super Agent</span>}
+                  {agent && !isKaren && <span className="nf-msg-role">{agent.role}</span>}
+                  {recipient && <span className="nf-msg-route">→ {recipient}</span>}
+                  {isPeer && <span className={`nf-msg-kind ${message.kind}`}>{message.kind === 'handoff' ? 'handoff' : 'agent chat'}</span>}
+                  {message.kind === 'report' && <span className="nf-msg-kind report">report</span>}
+                  {!ok && <span className="nf-msg-kind failed">failed</span>}
+                  <time className="nf-msg-time">{formatWhen(message.created_at)}</time>
+                </div>
+              )}
+              <div className={`nf-msg-body ${isCode ? 'code' : ''}`}>
+                {isCode ? <pre className="nf-msg-pre mono">{message.content}</pre> : <MarkdownView text={message.content} />}
+              </div>
+              <AttachmentList attachments={message.attachments} tone={dark ? 'dark' : 'light'} />
+              {!isUser && evidence?.neuroforge_advisory?.ok && (
+                <div className="nf-msg-meta">
+                  <span className="nf-pill-soft">NeuroForge ✓ {evidence.neuroforge_advisory.mode || 'advisory'}</span>
+                  {evidence.attempts > 1 && <span className="nf-pill-soft">retried {evidence.attempts}×</span>}
+                  {evidence.context_metrics?.tokens_estimate && <span className="nf-pill-soft">~{evidence.context_metrics.tokens_estimate} ctx tok</span>}
+                </div>
+              )}
+              {!isUser && onSpeak && String(message.content || '').trim() && (
+                <div className="nf-msg-actions">
+                  {speakerActive ? (
+                    <button type="button" className="nf-msg-action" onClick={onStopSpeak} aria-label="Stop speaking this message"><Square size={12} /> Stop</button>
+                  ) : (
+                    <button type="button" className="nf-msg-action" onClick={() => onSpeak(message)} aria-label="Read this message aloud"><Volume2 size={12} /> Listen</button>
+                  )}
+                </div>
+              )}
+              {embeddedInteractions.map((item) => (
+                <InteractionCard key={item.id} initial={item} dark={dark} />
+              ))}
+            </div>
+            {isUser && <div className="nf-avatar user" aria-hidden="true">You</div>}
+          </div>
+        );
+      })}
+      {Object.values(interactions).filter((item) => item.status === 'waiting' && !renderedInteractions.has(item.id)).map((item) => (
+        <div className="nf-msg-row agent" key={`waiting-${item.id}`}>
+          <div className="nf-avatar tone-amber" aria-hidden="true"><RefreshCw size={14} /></div>
+          <div className="nf-msg agent"><InteractionCard initial={item} dark={dark} /></div>
+        </div>
+      ))}
+      {busy && <ThinkingIndicator label={busyLabel} run={activeRun} dark={dark} />}
+    </div>
+  );
+}

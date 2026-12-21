@@ -1,21 +1,29 @@
+import { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
-  Bot,
   BookMarked,
+  BookOpen,
+  Bot,
+  Cable,
   CheckCircle2,
   ClipboardList,
+  Crown,
   FileDiff,
   FlaskConical,
   FolderKanban,
   GitBranch,
+  Globe,
   Info,
   LayoutDashboard,
+  LayoutGrid,
   MessagesSquare,
   Mic,
   PlugZap,
   Plus,
   ShieldCheck,
+  Smartphone,
+  Terminal,
   Workflow,
   X,
 } from 'lucide-react';
@@ -33,47 +41,85 @@ import { BenchmarksPage } from './pages/Benchmarks';
 import { MemoryPage } from './pages/Memory';
 import { VoicePage } from './pages/Voice';
 import { PrivacyPage } from './pages/Privacy';
+import { WorkspacePage } from './pages/Workspace';
+import { KarenPage } from './pages/Karen';
+import { OperationsPage } from './pages/Operations';
+import { ConnectorsPage } from './pages/Connectors';
+import { ReferencesPage } from './pages/References';
+import { BrowserPage } from './pages/Browser';
+import { MobilePage } from './pages/Mobile';
+import { Logo } from './components/Logo';
 import { useStudio } from './state/StudioContext';
 import type { PageId } from './lib/types';
 
-const NAV_GROUPS: Array<{ title: string; items: Array<{ id: PageId; label: string; icon: typeof LayoutDashboard }> }> = [
-  {
-    title: 'Workspace',
-    items: [
-      { id: 'dashboard', label: 'Command center', icon: LayoutDashboard },
-      { id: 'projects', label: 'Projects', icon: FolderKanban },
-      { id: 'chat', label: 'Shared chat', icon: MessagesSquare },
-      { id: 'agents', label: 'Agent Control', icon: Bot },
-      { id: 'subagents', label: 'Subagent Explorer', icon: GitBranch },
-      { id: 'hub', label: 'Universal AI Hub', icon: PlugZap },
-    ],
-  },
-  {
-    title: 'Build & measure',
-    items: [
-      { id: 'timeline', label: 'Engineering Timeline', icon: Activity },
-      { id: 'changes', label: 'Change Intelligence', icon: FileDiff },
-      { id: 'tasks', label: 'Task Board', icon: ClipboardList },
-      { id: 'workflows', label: 'Workflows', icon: Workflow },
-      { id: 'benchmarks', label: 'Benchmark Lab', icon: FlaskConical },
-    ],
-  },
-  {
-    title: 'Intelligence & trust',
-    items: [
-      { id: 'memory', label: 'Memory Vault', icon: BookMarked },
-      { id: 'voice', label: 'Voice Studio', icon: Mic },
-      { id: 'privacy', label: 'Privacy Center', icon: ShieldCheck },
-    ],
-  },
+type RailItem = { id: PageId; label: string; short: string; icon: typeof LayoutDashboard };
+
+const PRIMARY_RAIL: RailItem[] = [
+  { id: 'workspace', label: 'Workspace · chat, voice, files', short: 'Chat', icon: MessagesSquare },
+  { id: 'karen', label: 'Karen · Super Agent HUD', short: 'Karen', icon: Crown },
+  { id: 'operations', label: 'Operations · terminal grid', short: 'Ops', icon: Terminal },
+  { id: 'agents', label: 'Agents', short: 'Agents', icon: Bot },
+  { id: 'hub', label: 'Universal AI Hub · model backends', short: 'AI Hub', icon: PlugZap },
+  { id: 'connectors', label: 'Integrations & coworker tools', short: 'Tools', icon: Cable },
+  { id: 'references', label: 'Reference Learning · books & documents', short: 'Learn', icon: BookOpen },
+  { id: 'browser', label: 'Studio Browser', short: 'Browser', icon: Globe },
+  { id: 'mobile', label: 'Mobile companion · QR pairing', short: 'Mobile', icon: Smartphone },
 ];
 
-function PageBody({ page }: { page: PageId }) {
+const LEGACY_PAGES: Array<{ id: PageId; label: string; description: string; icon: typeof LayoutDashboard; group: string }> = [
+  { id: 'projects', label: 'Projects', description: 'Open folders, create projects, export/import .nfproject bundles.', icon: FolderKanban, group: 'Workspace' },
+  { id: 'chat', label: 'Classic room controls', description: 'Detailed room management, linked files and agent assignments.', icon: MessagesSquare, group: 'Workspace' },
+  { id: 'dashboard', label: 'Command center', description: 'Counts, pending approvals, recent timeline and quick actions.', icon: LayoutDashboard, group: 'Workspace' },
+  { id: 'subagents', label: 'Subagent Explorer', description: 'Inspect subagent lineage and automatic workflow huddles.', icon: GitBranch, group: 'Team' },
+  { id: 'tasks', label: 'Task Board', description: 'Project task board with owners, status and evidence.', icon: ClipboardList, group: 'Team' },
+  { id: 'workflows', label: 'Workflows', description: 'Sequential multi-agent workflows with shared huddles.', icon: Workflow, group: 'Team' },
+  { id: 'timeline', label: 'Engineering Timeline', description: 'Audited events across projects, rooms and agents.', icon: Activity, group: 'Intelligence' },
+  { id: 'changes', label: 'Change Intelligence', description: 'Git changes, NeuroForge impact, snapshots and approval-gated restore.', icon: FileDiff, group: 'Intelligence' },
+  { id: 'benchmarks', label: 'Benchmark Lab', description: 'Deterministic NeuroForge AI-first benchmark runs.', icon: FlaskConical, group: 'Intelligence' },
+  { id: 'memory', label: 'Memory Vault', description: 'Long-term project memories, decisions and Infinity ideas.', icon: BookMarked, group: 'Intelligence' },
+  { id: 'voice', label: 'Voice Studio', description: 'Test local Vosk STT and neural Edge voices.', icon: Mic, group: 'Trust & voice' },
+  { id: 'privacy', label: 'Privacy Center', description: 'OS vault status, approvals, audit log and redaction previews.', icon: ShieldCheck, group: 'Trust & voice' },
+];
+
+const PAGE_TITLES: Record<string, string> = Object.fromEntries([...PRIMARY_RAIL.map((item) => [item.id, item.label]), ...LEGACY_PAGES.map((item) => [item.id, item.label]), ['more', 'All tools']]);
+
+function MorePage() {
+  const { setPage } = useStudio();
+  const groups = Array.from(new Set(LEGACY_PAGES.map((item) => item.group)));
+  return (
+    <div className="page nf-more-page">
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">All tools</h1>
+          <p className="page-desc">Advanced pages from the classic Studio workspace, restyled to match the new light interface. The primary workspace, Karen, Operations, AI Hub, Integrations, Browser and Mobile live in the side rail.</p>
+        </div>
+      </div>
+      {groups.map((group) => (
+        <section className="nf-more-group" key={group}>
+          <h2>{group}</h2>
+          <div className="nf-more-grid">
+            {LEGACY_PAGES.filter((item) => item.group === group).map((item) => {
+              const Icon = item.icon;
+              return (
+                <button type="button" className="nf-more-card" key={item.id} onClick={() => setPage(item.id)}>
+                  <span className="nf-more-icon"><Icon size={18} /></span>
+                  <strong>{item.label}</strong>
+                  <small>{item.description}</small>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function LegacyPageBody({ page }: { page: PageId }) {
   switch (page) {
     case 'dashboard': return <DashboardPage />;
     case 'projects': return <ProjectsPage />;
     case 'chat': return <SharedChatPage />;
-    case 'hub': return <AIHubPage />;
     case 'agents': return <AgentsPage />;
     case 'subagents': return <SubagentsPage />;
     case 'timeline': return <TimelinePage />;
@@ -101,92 +147,122 @@ export default function App() {
     toasts,
     dismissToast,
   } = useStudio();
+  const [hidden, setHidden] = useState(false);
 
-  const rootAgentCount = agents.filter((agent) => !agent.parent_agent_id).length;
+  useEffect(() => {
+    const onVisibility = () => setHidden(document.hidden);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
+
   const pendingApprovals = dashboard?.counts.pending_approvals || 0;
-  const activePage = NAV_GROUPS.flatMap((group) => group.items).find((item) => item.id === page);
+  const isPrimaryFullBleed = page === 'workspace' || page === 'karen' || page === 'operations';
+  const isLegacy = LEGACY_PAGES.some((item) => item.id === page);
+  const railActive = isLegacy ? 'more' : page;
+  const projectSwitch = useMemo(() => (
+    <div className="project-switch">
+      <label htmlFor="topbar-project" className="text-xs text-muted">Project</label>
+      <select
+        id="topbar-project"
+        className="select"
+        style={{ width: 'auto', padding: '4px 8px', fontSize: 12.5 }}
+        value={selectedProjectId}
+        onChange={(event) => setSelectedProjectId(event.target.value)}
+        disabled={!projects.length}
+      >
+        {!projects.length && <option value="">No project open</option>}
+        {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
+      </select>
+      <button type="button" className="btn btn-sm btn-ghost" onClick={() => setPage('projects')} title="Open or add a project folder" aria-label="Open or add a project folder">
+        <Plus size={14} />
+      </button>
+    </div>
+  ), [projects, selectedProjectId, setSelectedProjectId, setPage]);
 
   return (
-    <div className="app-shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-mark" aria-hidden="true">NF</div>
-          <div className="brand-text">
-            <div className="brand-name">NeuroForge Studio</div>
-            <div className="brand-sub">AI-First · NeuroForge-Assisted</div>
-          </div>
-        </div>
-        <nav className="nav-scroll" aria-label="Main navigation">
-          {NAV_GROUPS.map((group) => (
-            <div className="nav-group" key={group.title}>
-              <div className="nav-group-title">{group.title}</div>
-              {group.items.map((item) => {
-                const Icon = item.icon;
-                const active = page === item.id;
-                let count: number | null = null;
-                if (item.id === 'agents') count = rootAgentCount;
-                if (item.id === 'privacy' && pendingApprovals) count = pendingApprovals;
-                return (
-                  <button
-                    key={item.id}
-                    className={`nav-item ${active ? 'active' : ''}`}
-                    onClick={() => setPage(item.id)}
-                    aria-current={active ? 'page' : undefined}
-                    aria-label={item.label}
-                    title={item.label}
-                  >
-                    <Icon size={15} aria-hidden="true" />
-                    <span className="nav-label">{item.label}</span>
-                    {count !== null && count > 0 && <span className="nav-count">{count}</span>}
-                  </button>
-                );
-              })}
-            </div>
-          ))}
+    <div className={`nf-app ${isPrimaryFullBleed ? 'bleed' : ''}`} data-page={page} data-hidden={hidden ? 'true' : 'false'}>
+      <aside className="nf-rail" aria-label="Primary navigation">
+        <button type="button" className="nf-rail-logo" onClick={() => setPage('workspace')} aria-label="NeuroForge Studio home" title="NeuroForge Studio">
+          <Logo size={34} />
+        </button>
+        <nav className="nf-rail-nav">
+          {PRIMARY_RAIL.map((item) => {
+            const Icon = item.icon;
+            const active = railActive === item.id;
+            return (
+              <button
+                type="button"
+                key={item.id}
+                className={`nf-rail-item ${active ? 'active' : ''} ${item.id === 'karen' ? 'karen' : ''}`}
+                onClick={() => setPage(item.id)}
+                aria-current={active ? 'page' : undefined}
+                aria-label={item.label}
+                title={item.label}
+              >
+                <Icon size={18} aria-hidden="true" />
+                <span>{item.short}</span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            className={`nf-rail-item ${railActive === 'more' ? 'active' : ''}`}
+            onClick={() => setPage('more')}
+            aria-current={railActive === 'more' ? 'page' : undefined}
+            aria-label="All tools"
+            title="All tools"
+          >
+            <LayoutGrid size={18} aria-hidden="true" />
+            <span>More</span>
+          </button>
         </nav>
-        <div className="sidebar-foot">
-          <div className="engine-pill" title={dashboard?.neuroforge.identity || 'AI-First, NeuroForge-Assisted'}>
-            <span className="engine-dot" />
-            <span className="engine-text">NeuroForge {dashboard?.neuroforge.version || '0.4.1'} embedded</span>
-          </div>
-          <div className="engine-text">
-            {dashboard?.vault.available ? 'OS vault ready' : 'Vault unavailable'} · local-first
+        <div className="nf-rail-bottom">
+          <button
+            type="button"
+            className={`nf-rail-item ${page === 'privacy' ? 'active' : ''}`}
+            onClick={() => setPage('privacy')}
+            aria-label={`Privacy Center${pendingApprovals ? `, ${pendingApprovals} pending` : ''}`}
+            title="Privacy Center"
+          >
+            <ShieldCheck size={18} aria-hidden="true" />
+            <span>Privacy</span>
+            {pendingApprovals > 0 && <span className="nf-rail-count">{pendingApprovals}</span>}
+          </button>
+          <div className="nf-rail-status" title={dashboard?.neuroforge.identity || 'AI-First, NeuroForge-Assisted'}>
+            <span className={`nf-live-dot ${connected ? '' : 'off'}`} />
+            <small>NF {dashboard?.neuroforge.version || '0.4.1'}</small>
           </div>
         </div>
       </aside>
 
-      <div className="main-col">
-        <header className="topbar">
-          <span className="topbar-title">{activePage?.label || 'NeuroForge Studio'}</span>
-          <span className="topbar-sep">/</span>
-          <div className="project-switch">
-            <label htmlFor="topbar-project" className="text-xs text-muted">Project</label>
-            <select
-              id="topbar-project"
-              className="select"
-              style={{ width: 'auto', padding: '4px 8px', fontSize: 12.5 }}
-              value={selectedProjectId}
-              onChange={(event) => setSelectedProjectId(event.target.value)}
-              disabled={!projects.length}
-            >
-              {!projects.length && <option value="">No project open</option>}
-              {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
-            </select>
-            <button className="btn btn-sm btn-ghost" onClick={() => setPage('projects')} title="Open or add a project folder" aria-label="Open or add a project folder">
-              <Plus size={14} />
-            </button>
+      <div className="nf-body">
+        {page === 'workspace' && <WorkspacePage />}
+        {page === 'karen' && <KarenPage />}
+        {page === 'operations' && <OperationsPage />}
+        {page !== 'workspace' && page !== 'karen' && page !== 'operations' && (
+          <div className="nf-light-shell">
+            <header className="nf-light-topbar">
+              <div className="nf-light-title">
+                <strong>{PAGE_TITLES[page] || 'NeuroForge Studio'}</strong>
+                <span className="nf-live-pill"><i className={connected ? '' : 'off'} /> {connected ? 'Live' : 'Reconnecting'}</span>
+                <span className="badge badge-accent" title="NeuroForge advisory layer is always on">NeuroForge always on</span>
+              </div>
+              <div className="nf-light-topbar-right">
+                {projectSwitch}
+                <button type="button" className="btn btn-sm" onClick={() => setPage('workspace')}><MessagesSquare size={13} /> Workspace</button>
+              </div>
+            </header>
+            <main className="page-scroll nf-legacy-scroll">
+              {page === 'hub' && <AIHubPage />}
+              {page === 'connectors' && <ConnectorsPage />}
+              {page === 'references' && <ReferencesPage />}
+              {page === 'browser' && <BrowserPage />}
+              {page === 'mobile' && <MobilePage />}
+              {page === 'more' && <MorePage />}
+              {isLegacy && <LegacyPageBody page={page} />}
+            </main>
           </div>
-          <div className="topbar-right">
-            <span className="conn" title={connected ? 'Live WebSocket connected' : 'Reconnecting to Studio backend'}>
-              <span className={`conn-dot ${connected ? '' : 'off'}`} />
-              {connected ? 'Live' : 'Reconnecting'}
-            </span>
-            <span className="badge badge-accent" title="The real NeuroForge engine is bundled locally">AI-First</span>
-          </div>
-        </header>
-        <main className="page-scroll">
-          <PageBody page={page} />
-        </main>
+        )}
       </div>
 
       <div className="toast-stack" aria-live="polite">
@@ -194,10 +270,13 @@ export default function App() {
           <div className={`toast ${toast.kind}`} key={toast.id} role={toast.kind === 'error' ? 'alert' : 'status'}>
             {toast.kind === 'error' ? <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 1 }} /> : toast.kind === 'ok' ? <CheckCircle2 size={15} style={{ flexShrink: 0, marginTop: 1 }} /> : <Info size={15} style={{ flexShrink: 0, marginTop: 1 }} />}
             <span className="grow">{toast.message}</span>
-            <button onClick={() => dismissToast(toast.id)} aria-label="Dismiss notification" style={{ background: 'transparent', border: 0, color: 'inherit', padding: 0, lineHeight: 1 }}><X size={14} /></button>
+            <button type="button" onClick={() => dismissToast(toast.id)} aria-label="Dismiss notification" style={{ background: 'transparent', border: 0, color: 'inherit', padding: 0, lineHeight: 1 }}><X size={14} /></button>
           </div>
         ))}
       </div>
+
+      {/* agents count is used by the dashboard; keep it referenced for live updates accessibility */}
+      <span className="nf-sr-only" aria-live="polite">{agents.length} agents registered</span>
     </div>
   );
 }

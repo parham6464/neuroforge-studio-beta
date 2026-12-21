@@ -18,7 +18,29 @@ from pathlib import Path
 from . import __version__
 
 
+def _configure_utf8_stdio(*, include_stdin: bool = False) -> None:
+    """Force UTF-8 on stdio for embedded engine commands.
+
+    PyInstaller's isolated bootloader ignores PYTHONUTF8 / PYTHONIOENCODING for
+    the frozen interpreter's stdio. On Windows, piped stdout then falls back to
+    the ANSI code page (for example cp1252) and NeuroForge CLI JSON containing
+    Persian text crashes with UnicodeEncodeError. Reconfiguring the streams here
+    keeps the unmodified engine deterministic for CLI and MCP calls.
+    """
+    streams = [sys.stdout, sys.stderr]
+    if include_stdin:
+        streams.insert(0, sys.stdin)
+    for stream in streams:
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
+
+
 def _run_neuroforge_cli(args: list[str]) -> int:
+    _configure_utf8_stdio()
     import neuroforge.cli as cli
 
     sys.argv = ["neuroforge", *args]
@@ -33,6 +55,7 @@ def _run_neuroforge_cli(args: list[str]) -> int:
 
 
 def _run_mcp(args: list[str]) -> int:
+    _configure_utf8_stdio(include_stdin=True)
     from neuroforge.mcp import main as mcp_main
 
     try:

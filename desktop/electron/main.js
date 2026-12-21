@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, shell, session, webContents } = require('electron');
 const { spawn, spawnSync } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -14,6 +14,19 @@ const PROJECT_ROOT = path.resolve(__dirname, '..', '..');
 const SMOKE = process.argv.includes('--smoke');
 const smokeArg = process.argv.find((arg) => arg.startsWith('--smoke-output='));
 const SMOKE_OUTPUT = smokeArg ? smokeArg.slice('--smoke-output='.length) : '';
+const browserVerifyArg = process.argv.find((arg) => arg.startsWith('--verify-browser='));
+const BROWSER_VERIFY_OUTPUT = browserVerifyArg ? browserVerifyArg.slice('--verify-browser='.length) : '';
+
+// Optional isolated profile folder (used by automated verification and portable setups).
+if (process.env.STUDIO_USER_DATA_DIR) {
+  try {
+    const customUserData = path.resolve(process.env.STUDIO_USER_DATA_DIR);
+    fs.mkdirSync(customUserData, { recursive: true });
+    app.setPath('userData', customUserData);
+  } catch (error) {
+    process.stderr.write(`Could not apply STUDIO_USER_DATA_DIR: ${error && error.message ? error.message : error}\n`);
+  }
+}
 
 let mainWindow = null;
 let backendProcess = null;
@@ -158,13 +171,13 @@ function stopBackend() {
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 1440,
-    height: 920,
-    minWidth: 1040,
-    minHeight: 680,
+    width: 1500,
+    height: 940,
+    minWidth: 900,
+    minHeight: 640,
     show: !SMOKE,
     title: APP_NAME,
-    backgroundColor: '#f4f1ea',
+    backgroundColor: '#f4f7fb',
     autoHideMenuBar: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -172,6 +185,8 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: false,
       spellcheck: false,
+      webviewTag: true,
+      backgroundThrottling: true,
     },
   });
   const devUrl = process.env.STUDIO_DEV_URL;
@@ -265,6 +280,46 @@ function registerIpc() {
     return true;
   });
   ipcMain.handle('studio:runtime-info', () => runtimeInfo || {});
+  ipcMain.handle('studio:browser-capture', async (_event, webContentsId) => {
+    const id = Number(webContentsId);
+    if (!Number.isInteger(id) || id <= 0) return null;
+    const contents = webContents.fromId(id);
+    if (!contents || contents.isDestroyed() || contents.getType() !== 'webview') return null;
+    try {
+      const image = await contents.capturePage();
+      return image.isEmpty() ? null : image.toDataURL();
+    } catch {
+      return null;
+    }
+  });
+}
+
+function configurePermissions() {
+  const localOrigins = new Set([`http://127.0.0.1:${backendPort}`, 'http://localhost:5173', 'http://127.0.0.1:5173']);
+  const devUrl = process.env.STUDIO_DEV_URL || '';
+  if (devUrl) {
+    try { localOrigins.add(new URL(devUrl).origin); } catch { /* ignore */ }
+  }
+  const allowed = new Set(['media', 'notifications', 'clipboard-sanitized-write', 'fullscreen', 'pointerLock']);
+  const check = (origin, permission) => allowed.has(permission) && (localOrigins.has(origin) || origin.startsWith(`http://127.0.0.1:${backendPort}`));
+  try {
+    session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback, details) => {
+      const origin = (details && details.requestingUrl) ? details.requestingUrl : '';
+      let originRoot = '';
+      try { originRoot = new URL(origin).origin; } catch { originRoot = ''; }
+      callback(check(originRoot, permission));
+    });
+    session.defaultSession.setPermissionCheckHandler((_webContents, permission, requestingOrigin) => check(requestingOrigin || '', permission));
+  } catch { /* permission hardening is best-effort */ }
+  app.on('web-contents-created', (_event, contents) => {
+    if (contents.getType() === 'webview') {
+      contents.setWindowOpenHandler(({ url }) => {
+        // OAuth/login popups stay inside the embedded browser view instead of spawning stray windows.
+        if (/^https?:\/\//i.test(url)) contents.loadURL(url).catch(() => undefined);
+        return { action: 'deny' };
+      });
+    }
+  });
 }
 
 async function runSmoke() {
@@ -303,6 +358,92 @@ async function runSmoke() {
   }
 }
 
+async function runBrowserVerify(outputPath) {
+  const report = { ok: false, checks: {}, errors: [], runtime: runtimeInfo, electron: process.versions.electron, platform: process.platform };
+  let win = null;
+  try {
+    const targetUrl = process.env.STUDIO_VERIFY_BROWSER_URL || '';
+    if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) throw new Error('STUDIO_VERIFY_BROWSER_URL must be an http(s) URL');
+    win = createWindow();
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Renderer did not finish loading within 25s')), 25000);
+      win.webContents.once('did-finish-load', () => { clearTimeout(timer); resolve(); });
+      win.webContents.once('did-fail-load', (_event, code, description) => { clearTimeout(timer); reject(new Error(`Load failed ${code}: ${description}`)); });
+    });
+    const script = `(async () => {
+      const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      const waitFor = async (fn, timeout, label) => {
+        const started = Date.now();
+        while (Date.now() - started < timeout) {
+          try { const value = fn(); if (value) return value; } catch (error) { /* keep polling */ }
+          await sleep(160);
+        }
+        throw new Error('Timed out waiting for: ' + label);
+      };
+      await waitFor(() => document.querySelector('.ws-welcome h1'), 30000, 'workspace welcome');
+      const rail = Array.from(document.querySelectorAll('.nf-rail button')).find((button) => (button.getAttribute('aria-label') || '').startsWith('Studio Browser'));
+      if (!rail) throw new Error('Studio Browser nav button not found');
+      rail.click();
+      await waitFor(() => {
+        const page = document.querySelector('.nf-browser-page');
+        return page && page.innerText.includes('Embedded Chromium ready') ? page : null;
+      }, 20000, 'embedded browser ready');
+      const input = document.querySelector('#browser-url');
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      setter.call(input, ${JSON.stringify(targetUrl)});
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await sleep(160);
+      const go = document.querySelector('.nf-browser-page button[aria-label="Open address"]');
+      if (!go) throw new Error('Open address button not found');
+      go.click();
+      const webview = document.querySelector('.nf-browser-page webview');
+      if (!webview) throw new Error('Embedded webview element was not rendered');
+      await waitFor(() => {
+        const meta = document.querySelector('.nf-browser-meta');
+        return meta && meta.innerText.includes('NF Browser Fixture') && meta.innerText.includes('browser-fixture') ? meta : null;
+      }, 45000, 'webview fixture page');
+      const webviewTitle = await webview.executeJavaScript('document.title');
+      const webviewHeading = await webview.executeJavaScript("(document.querySelector('h1') || {}).textContent || ''");
+      await sleep(700);
+      const save = Array.from(document.querySelectorAll('.nf-browser-page button')).find((button) => (button.innerText || '').includes('Save screenshot'));
+      if (!save) throw new Error('Save screenshot button not found');
+      save.click();
+      const saved = await waitFor(() => {
+        const el = document.querySelector('.nf-browser-saved');
+        return el && el.innerText.includes('Saved:') ? el : null;
+      }, 30000, 'screenshot saved notice');
+      return { webviewTitle, webviewHeading, savedText: saved.innerText, savedPath: saved.getAttribute('title') || '', browserBadge: (document.querySelector('.nf-browser-page') || {}).innerText || '' };
+    })()`;
+    const details = await win.webContents.executeJavaScript(script, true);
+    const savedPath = String(details.savedPath || '');
+    let pngOk = false;
+    let savedBytes = 0;
+    try {
+      const bytes = fs.readFileSync(savedPath);
+      savedBytes = bytes.length;
+      pngOk = savedBytes > 5000 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+    } catch (error) {
+      report.errors.push(`Could not read captured screenshot: ${error && error.message ? error.message : error}`);
+    }
+    report.checks.electron_host_browser_ready = String(details.browserBadge || '').includes('Embedded Chromium ready');
+    report.checks.webview_loaded_real_remote_page = details.webviewTitle === 'NF Browser Fixture';
+    report.checks.webview_dom_reports_fixture_title = String(details.webviewHeading || '').includes('NeuroForge Browser Fixture') && String(details.savedText || '').includes('Saved:');
+    report.checks.capture_saved_real_png_via_ipc_and_api = pngOk;
+    report.details = { webviewTitle: details.webviewTitle, webviewHeading: details.webviewHeading, savedText: details.savedText, savedPath };
+    report.saved_bytes = savedBytes;
+    try {
+      const shot = await win.webContents.capturePage();
+      if (!shot.isEmpty() && process.env.STUDIO_VERIFY_BROWSER_SHOT) fs.writeFileSync(process.env.STUDIO_VERIFY_BROWSER_SHOT, shot.toPNG());
+    } catch { /* the host screenshot is optional evidence */ }
+    report.ok = report.checks.electron_host_browser_ready && report.checks.webview_loaded_real_remote_page && report.checks.webview_dom_reports_fixture_title && report.checks.capture_saved_real_png_via_ipc_and_api && report.errors.length === 0;
+  } catch (error) {
+    report.errors.push(`${error && error.name ? error.name : 'Error'}: ${error && error.message ? error.message : String(error)}`);
+  }
+  try { fs.writeFileSync(outputPath, JSON.stringify(report, null, 2), 'utf8'); } catch { /* ignore report write error */ }
+  process.stdout.write(`STUDIO_BROWSER_VERIFY_RESULT ${JSON.stringify(report)}\n`);
+  return report.ok;
+}
+
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
@@ -317,6 +458,7 @@ if (!gotLock) {
   app.whenReady().then(async () => {
     app.setAppUserModelId('ai.neuroforge.studio');
     registerIpc();
+    configurePermissions();
     buildMenu();
     try {
       await startBackend();
@@ -337,6 +479,12 @@ if (!gotLock) {
     }
     if (SMOKE) {
       const ok = await runSmoke();
+      stopBackend();
+      app.exit(ok ? 0 : 1);
+      return;
+    }
+    if (BROWSER_VERIFY_OUTPUT) {
+      const ok = await runBrowserVerify(BROWSER_VERIFY_OUTPUT);
       stopBackend();
       app.exit(ok ? 0 : 1);
       return;

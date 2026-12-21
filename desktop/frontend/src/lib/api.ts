@@ -65,7 +65,23 @@ export const post = <T = any>(path: string, body: any = {}) =>
   api<T>(path, { method: 'POST', body: body instanceof FormData ? body : JSON.stringify(body) });
 export const patch = <T = any>(path: string, body: any = {}) =>
   api<T>(path, { method: 'PATCH', body: JSON.stringify(body) });
+export const put = <T = any>(path: string, body: any = {}) =>
+  api<T>(path, { method: 'PUT', body: JSON.stringify(body) });
 export const del = <T = any>(path: string) => api<T>(path, { method: 'DELETE' });
+
+export function withToken(url: string): string {
+  if (!url) return url;
+  if (url.startsWith('blob:') || url.startsWith('data:')) return url;
+  const separator = url.includes('?') ? '&' : '?';
+  return `${url}${separator}token=${encodeURIComponent(TOKEN)}`;
+}
+
+export async function fetchBlobUrl(path: string): Promise<string> {
+  const response = await fetch(path, { headers: { 'X-Studio-Token': TOKEN } });
+  if (!response.ok) throw new ApiError(`Download failed with HTTP ${response.status}`, response.status);
+  const blob = await response.blob();
+  return URL.createObjectURL(blob);
+}
 
 export function wsUrl(): string {
   const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';

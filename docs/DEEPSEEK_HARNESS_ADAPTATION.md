@@ -39,6 +39,20 @@ License: MIT, Copyright (c) 2026 DeepSeek (full text in
 | Session projection | `/api/rooms/{id}/projection` replays session events into messages, agent states and artifacts. |
 | Workflow / Agent Teams | Sequential workflow engine with persisted runs, a dedicated Automations room, task board, cross-agent review and shared rooms with a real communication bus. |
 | Human-readable auditability | Engineering Timeline with inspectable event payloads, Change Intelligence snapshots/diffs, Benchmark history. |
+| Structured agent loop / retry (0.2.0) | `backend/studio_backend/retry.py`: bounded retry policy (up to 30 attempts, exponential backoff + jitter, ~10 minute deadline, retryable-error classification), structured `run_tasks` events and automatic pause/resume of runs after connection loss or app restart. |
+| Task progress / planning surface (0.2.0) | Every dispatched prompt creates a persisted run with a task list and progress percentage; `TaskPanel` is clickable/expandable from the thinking shimmer; progress is recomputed from real task statuses. |
+| Stable prefix + context compaction (0.2.0) | `backend/studio_backend/context_optimizer.py`: stable system/prefix hashing for provider cache reuse, rolling room summaries (`room_summaries`), bounded history and token-budget estimates (`/api/rooms/{id}/context`, `UsageWidget`). |
+| Session continuity (0.2.0) | `cli_sessions` table stores engine session ids per room/agent; OpenCode CLI is re-invoked with `--session <id>` and its JSON event stream is parsed for real session/model/usage data. |
+| Tool-use policy and clarifications (0.2.0) | Karen asks structured clarification cards when a request is ambiguous, and permission-gated terminal commands / approvals surface as `interactions` (Done / Approve / Deny) with audit records. |
+
+## OpenBot reference (ideas only, no code)
+
+OpenBot (`https://github.com/openbot-hub/openbot`) is licensed under
+PolyForm Noncommercial 1.0.0 and was reviewed only for product/UX ideas:
+a local workspace shell, agent rooms with human-in-the-loop cards, visible
+task progress and setup/integration cards. No OpenBot source code, prompts or
+assets were copied into Studio, and Studio has no runtime dependency on it.
+See `THIRD_PARTY_NOTICES.md`.
 
 ## What was intentionally not adopted
 

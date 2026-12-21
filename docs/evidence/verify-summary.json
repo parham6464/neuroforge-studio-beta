@@ -1,46 +1,61 @@
 ﻿{
-    "started_at":  "2026-12-21T05:25:14Z",
+    "started_at":  "2026-12-21T10:02:09Z",
     "steps":  {
                   "backend_tests":  {
                                         "exit_code":  0,
-                                        "seconds":  57.5,
+                                        "seconds":  473.4,
                                         "log":  "build/verify-backend-tests.log"
                                     },
                   "python_lint":  {
                                       "exit_code":  0,
-                                      "seconds":  0.2,
+                                      "seconds":  0.3,
                                       "log":  "build/verify-ruff.log"
                                   },
                   "frontend_build":  {
                                          "exit_code":  0,
-                                         "seconds":  16.2,
+                                         "seconds":  31.3,
                                          "log":  "build/verify-frontend-build.log"
                                      },
                   "runtime_verify":  {
                                          "exit_code":  0,
-                                         "seconds":  60.4,
+                                         "seconds":  42.4,
                                          "log":  "build/verify-runtime-verify.log"
                                      },
+                  "voice_live_verify":  {
+                                            "exit_code":  0,
+                                            "seconds":  23.2,
+                                            "log":  "build/verify-voice-live-verify.log"
+                                        },
                   "ui_browser_verify":  {
                                             "exit_code":  0,
-                                            "seconds":  56.1,
+                                            "seconds":  88.4,
                                             "log":  "build/verify-ui-verify.log"
                                         },
+                  "mobile_live_verify":  {
+                                             "exit_code":  0,
+                                             "seconds":  100.9,
+                                             "log":  "build/verify-mobile-live-verify.log"
+                                         },
+                  "electron_browser_verify":  {
+                                                  "exit_code":  0,
+                                                  "seconds":  20.7,
+                                                  "log":  "build/verify-electron-browser-verify.log"
+                                              },
                   "installer_artifact":  {
                                              "exit_code":  0,
-                                             "file":  "release/NeuroForge-Studio-Setup-0.1.0.exe",
-                                             "size_bytes":  128477031,
-                                             "sha256":  "8469337c22573d472b4da28fa4a84543923f6889da59ae783044b84a4f8fdca5"
+                                             "file":  "release/NeuroForge-Studio-Setup-0.2.0.exe",
+                                             "size_bytes":  159893400,
+                                             "sha256":  "05f9fc122665ce54faccd5d1bb1fa075dd9d5a9eb9a9c5819fadd507e0e1f96d"
                                          },
                   "installer_silent_install_and_smoke":  {
                                                              "exit_code":  0,
-                                                             "seconds":  28.8,
+                                                             "seconds":  37.9,
                                                              "installed_exe":  "build/installed-test/NeuroForge Studio.exe",
                                                              "smoke_ok":  true
                                                          }
               },
     "ok":  true,
-    "finished_at":  "2026-12-21T05:28:55Z",
+    "finished_at":  "2026-12-21T10:15:49Z",
     "failed":  [
 
                ]

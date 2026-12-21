@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 
@@ -20,17 +21,33 @@ class AdapterReply:
     subagents: list[dict[str, Any]] = field(default_factory=list)
 
 
+def locate_executable(name: str) -> str:
+    """Resolve an executable from an absolute/relative path or PATH."""
+    if not name:
+        return ""
+    expanded = os.path.expandvars(os.path.expanduser(str(name).strip().strip('"')))
+    if os.path.isabs(expanded) or os.sep in expanded or (os.altsep and os.altsep in expanded):
+        candidate = Path(expanded)
+        return str(candidate) if candidate.is_file() else ""
+    return shutil.which(expanded) or ""
+
+
 def detect_executable(name: str) -> dict[str, Any]:
-    path = shutil.which(name)
+    path = locate_executable(name)
     if not path:
-        return {"available": False, "executable": "", "version": "", "detail": f"'{name}' was not found on PATH."}
+        return {"available": False, "executable": "", "version": "", "detail": f"'{name}' was not found on PATH or at the configured path."}
     version = ""
+    detail = "Executable found."
     try:
         completed = subprocess.run([path, "--version"], capture_output=True, timeout=8, env=os.environ.copy())
-        version = (completed.stdout or completed.stderr).decode("utf-8", errors="replace").strip().splitlines()[0]
+        raw = (completed.stdout or completed.stderr).decode("utf-8", errors="replace").strip()
+        version = raw.splitlines()[0].strip() if raw else ""
+        if completed.returncode != 0:
+            detail = "Executable found, but --version returned a non-zero exit code."
     except Exception as exc:
         version = f"version check failed: {type(exc).__name__}"
-    return {"available": True, "executable": path, "version": version, "detail": "Executable found on PATH."}
+        detail = version
+    return {"available": True, "executable": path, "version": version, "detail": detail}
 
 
 def run_configured_command(command: list[str], prompt: str, *, cwd: str | None = None, timeout: int = 120) -> dict[str, Any]:

@@ -1,0 +1,35 @@
+{
+  "ok": true,
+  "backend": "win-unpacked",
+  "errors": [],
+  "checks": {
+    "electron_host_browser_ready": true,
+    "webview_loaded_real_remote_page": true,
+    "webview_dom_reports_fixture_title": true,
+    "capture_saved_real_png_via_ipc_and_api": true,
+    "verification_used_isolated_user_data": true
+  },
+  "runtime": {
+    "mode": "bundled-runtime",
+    "port": 65511,
+    "url": "http://127.0.0.1:65511",
+    "data_dir": "C:\\Users\\10\\AppData\\Local\\Temp\\nf-electron-browser-appdata-0bgz1a3e\\user-data\\data",
+    "log_file": "C:\\Users\\10\\AppData\\Local\\Temp\\nf-electron-browser-appdata-0bgz1a3e\\user-data\\logs\\backend.log",
+    "static_dir": "D:\\NeuroForge-Studio\\release\\win-unpacked\\resources\\renderer",
+    "neuroforge_version": "0.4.1",
+    "studio_version": "0.2.0"
+  },
+  "electron": "38.8.6",
+  "platform": "win32",
+  "details": {
+    "webviewTitle": "NF Browser Fixture",
+    "webviewHeading": "NeuroForge Browser Fixture",
+    "savedText": "Saved: C:\\Users\\10\\AppData\\Local\\Temp\\nf-electron-browser-appdata-0bgz1a3e\\user-data\\data\\browser-screenshots\\browser-1797848108.png",
+    "savedPath": "C:\\Users\\10\\AppData\\Local\\Temp\\nf-electron-browser-appdata-0bgz1a3e\\user-data\\data\\browser-screenshots\\browser-1797848108.png"
+  },
+  "saved_bytes": 91418,
+  "exit_code": 0,
+  "fixture_url": "http://127.0.0.1:65510/browser-fixture.html",
+  "appdata_isolated": true,
+  "host_screenshot": "docs/screenshots/v2-16-electron-browser.png"
+}

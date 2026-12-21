@@ -1,16 +1,16 @@
 {
   "ok": true,
   "title": "NeuroForge Studio",
-  "heading": "Command center",
+  "heading": "NeuroForge Studio",
   "runtime": {
     "mode": "bundled-runtime",
-    "port": 52051,
-    "url": "http://127.0.0.1:52051",
+    "port": 49568,
+    "url": "http://127.0.0.1:49568",
     "data_dir": "C:\\Users\\10\\AppData\\Roaming\\neuroforge-studio\\data",
     "log_file": "C:\\Users\\10\\AppData\\Roaming\\neuroforge-studio\\logs\\backend.log",
     "static_dir": "D:\\NeuroForge-Studio\\build\\installed-test\\resources\\renderer",
     "neuroforge_version": "0.4.1",
-    "studio_version": "0.1.0"
+    "studio_version": "0.2.0"
   },
   "electron": "38.8.6",
   "platform": "win32"

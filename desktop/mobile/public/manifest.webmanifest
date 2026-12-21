@@ -1,0 +1,17 @@
+{
+  "name": "NeuroForge Mobile",
+  "short_name": "NeuroForge",
+  "description": "Encrypted mobile companion for NeuroForge Studio — command Karen and your agents from your phone.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#081120",
+  "theme_color": "#081120",
+  "lang": "fa",
+  "dir": "ltr",
+  "icons": [
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

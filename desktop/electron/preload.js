@@ -8,8 +8,9 @@ contextBridge.exposeInMainWorld('studio', {
   selectFolder: () => ipcRenderer.invoke('studio:select-folder'),
   selectFile: (filters) => ipcRenderer.invoke('studio:select-file', filters),
   openExternal: (url) => ipcRenderer.invoke('studio:open-external', url),
+  captureBrowser: (webContentsId) => ipcRenderer.invoke('studio:browser-capture', webContentsId),
   runtime: {
-    version: process.env.npm_package_version || '0.1.0',
+    version: process.env.npm_package_version || '0.2.0',
   },
   onProjectFolderPicked: (callback) => {
     const listener = (_event, folder) => callback(folder);

@@ -1,133 +1,128 @@
-# NeuroForge Studio
+# NeuroForge Studio 0.2.0
 
-**AI-First, NeuroForge-Assisted multi-agent engineering workspace for Windows.**
+**A complete Windows AI coworker workspace around the unchanged NeuroForge engine (0.4.1): Karen as super agent, multi-agent rooms, real voice, reference and infinity learning, connectors, and an encrypted mobile companion.**
 
-NeuroForge Studio packages the **entire, unmodified NeuroForge engine (0.4.1)**
-as the backend of a desktop application. Users install one Windows program,
-open a project folder, talk to built-in NeuroForge agents or connect their own
-models/agents (OpenAI-compatible APIs, Ollama/local endpoints, OpenCode, Claude
-Code, Codex), and share categorized rooms, tasks, workflows, timeline, change
-intelligence, benchmarks, memory and voice conversations. No Python, Git,
-repository checkout or dependency setup is required on the target machine.
+NeuroForge Studio packages the **entire, unmodified NeuroForge engine (0.4.1)** as the backend of a desktop application. Install one Windows program, open a project folder, and work with Karen (the built-in super agent) or connect your own models (OpenAI-compatible APIs, Ollama, OpenCode, Claude Code, Codex). No Python, Git, repository checkout or dependency setup is required on the target machine.
 
-> **The AI leads. NeuroForge assists. The user retains authority. Evidence
-> determines confidence.** Studio preserves NeuroForge's `COGNITIVE_SOVEREIGNTY`
-> and AI-First contract; it never rewrites NeuroForge's engineering logic.
+> **NeuroForge is built in and always on.** Every agent, room, workflow, and model call goes through NeuroForge's advisory analysis. External providers are model backends only; they never replace NeuroForge's engineering logic or `COGNITIVE_SOVEREIGNTY` contract.
+>
+> **ایمان · عشق · دقت — Faith · Love · Rigor.** Studio adds a gentle values layer to agent prompts (setting `faith_love_layer`, on by default): truthfulness, compassion, respect for the user's faith and beliefs. It never changes NeuroForge engine logic and can be switched off.
 
-![Command center](docs/screenshots/01-dashboard.png)
+![NeuroForge Studio 0.2 light Workspace](docs/screenshots/v2-04-workspace-chat.png)
 
-## What is included
+Screenshots (real captures from the verification runs):
+[Workspace](docs/screenshots/v2-04-workspace-chat.png) ·
+[Karen HUD](docs/screenshots/v2-05-karen-hud.png) ·
+[Operations](docs/screenshots/v2-06-operations.png) ·
+[AI Hub](docs/screenshots/v2-03-aihub.png) ·
+[Integrations](docs/screenshots/v2-07-connectors.png) ·
+[Reference Learning](docs/screenshots/v2-08-references.png) ·
+[Voice Studio](docs/screenshots/v2-11-voice-studio.png) ·
+[Infinity Learning](docs/screenshots/v2-12-infinity-modal.png) ·
+[Embedded Electron Browser](docs/screenshots/v2-16-electron-browser.png) ·
+[Mobile Companion](docs/screenshots/v2-09-mobile.png) ·
+[Mobile PWA paired](docs/screenshots/mobile-pwa-connected.png)
+
+## What is new in 0.2.0
 
 | Area | What it does |
 |---|---|
-| **Bundled NeuroForge 0.4.1 engine** | The real Python engine is installed from the live `D:\neuroforge` source at build time and frozen into `neuroforge-studio-runtime.exe` (25.5 MB). The repository stores only a lock file and build pipeline, never a separate engine copy. |
-| **Universal AI Hub** | Add/test providers with real connection checks and model discovery. Supports the built-in NeuroForge engine, OpenAI-compatible APIs, Ollama/local endpoints and honest detection of OpenCode / Claude Code / Codex CLIs. Generates MCP configs for those clients using the bundled runtime. |
-| **OS credential vault** | Provider API keys are stored in Windows Credential Manager (DPAPI) via `advapi32`; never in SQLite, logs, prompts or API responses. The API exposes only `has_key`. |
-| **Shared chat rooms + bus** | Project rooms categorized by team/area with Personal/Team/Task kinds, file-scoped context with SHA-256 staleness detection, messages carrying sender/recipient/kind/artifact, cross-agent review, session event log + projection, live WebSocket updates. |
-| **Built-in NeuroForge roles** | `NeuroForge Core` (plan/impact/verify/assist), `NeuroForge Reviewer` (security/deps/verify) and `NeuroForge Scout` (analyze/architecture/benchmark) run real NeuroForge commands and report real evidence. Deterministic tool-using roles, not fake LLM personas. |
-| **Agent Control Center** | Add agents from providers, see real status/usage, pause/resume/stop, direct messages; token usage is left blank when an engine does not report it. |
-| **Subagent Explorer** | Parent/child tree with the explicit contract `subagent_visibility = full｜partial｜unavailable`. Engines that expose nothing show unavailable and no fabricated children; workflow runs create real visible child agents. |
-| **Engineering Timeline** | Live event-sourced audit feed with project/type filters and inspectable event payloads. |
-| **Change Intelligence** | Git working-tree changes + diff preview, real NeuroForge `impact --json` blast radius, file snapshots with SHA-256 + commit, two-step approval-gated restore with a safety snapshot first and project-root path containment. |
-| **Shared Task Board** | Five-column Kanban with owners, priority and evidence. |
-| **Visual Workflow Builder** | Sequential multi-agent workflows with visual steps, real execution, an Automations room, run history and a visible runner/child agent tree. |
-| **Engineering Benchmark Lab** | Runs the real bundled NeuroForge AI-First deterministic benchmark on an isolated fixture, stores history and flags regressions between runs. |
-| **Project Intelligence Vault** | Independent engineering memory (decisions, architecture, failures, notes) + portable `.nfproject` manifest export/import (optional full chat/timeline bundle). |
-| **Voice Studio** | Persian/English voice or text conversation with any agent. Uses host Web Speech STT/TTS when available, supports voice selection, automatic spoken replies, stop-speaking, interim transcripts and optional server transcription through a configured OpenAI-compatible `/audio/transcriptions` provider. Text always works; availability is shown honestly. |
-| **Privacy & Control Center** | Vault status, key locations, approval queue/history, outbound metadata audit log, redacted "what would be sent?" room preview, protected-operation policy. |
-| **Plugin & tool registries** | Replaceable services/adapters/vault/tools inspired by DeepSeek Harness architecture (no source copied; MIT notice included). See [docs/DEEPSEEK_HARNESS_ADAPTATION.md](docs/DEEPSEEK_HARNESS_ADAPTATION.md). |
-
-Screenshots (real Chromium captures from `scripts/ui_verify.py`):
-[Shared chat](docs/screenshots/03-shared-chat.png) ·
-[AI Hub](docs/screenshots/04-ai-hub.png) ·
-[Workflow](docs/screenshots/06-workflow.png) ·
-[Changes](docs/screenshots/08-changes.png) ·
-[Privacy](docs/screenshots/09-privacy.png) ·
-[Benchmarks](docs/screenshots/11-benchmarks.png) ·
-[Voice](docs/screenshots/12-voice.png)
+| **Karen — Super Agent** | Built-in Persian/English chief of staff with a Jarvis-style HUD and a real female neural voice. She can inspect every project, room and agent; read and write files; create projects, folders, files, agents and reports; connect providers to her own brain; run Infinity Learning; use connected tools; ask you when uncertain; and intervene in other agents' work with peer directives. Default brain: OpenCode CLI (`opencode-go/deepseek-v4.1-flash`), with deterministic tools working even without a model. |
+| **Light 3-pane Workspace** | Projects/rooms tree, chat with live auto-collapsing thinking shimmer, task list, attachments, and an inspector for agents, tasks and files. Your prompt and the agent's answer are always visible; Karen's room and any team room live side by side. |
+| **Dark Operations grid** | Multi-terminal style grid of every live room/run with real streamed events, follow-up input, and a linked inspector (agents, tasks, timeline) for monitoring the whole workspace at a glance. |
+| **Task list on every prompt** | Each prompt creates a persisted run with concrete tasks and a real progress percentage (running/done/failed/skipped). Failed tasks show retry counts; the progress ring in the chat and inspector updates live. |
+| **Bounded auto-retry & resume** | Dropped model/CLI connections are retried with exponential backoff up to 30 times (~10 minutes), with structured events. If the connection or app dies, the run and task state persist; after reconnect or relaunch you can resume unfinished work without losing progress. |
+| **Automatic CLI/model discovery** | No manual execution-command fields. Studio finds installed CLIs (e.g. the official OpenCode CLI), discovers models with their real capabilities, and invokes each engine correctly (`opencode run --format json --session … --model … --file …`, etc.). |
+| **Voice that works beside chat** | Local offline speech recognition via Vosk for Persian and English (models auto-downloaded on demand), and natural neural text-to-speech via Edge voices (`fa-IR-DilaraNeural`, `en-US-AriaNeural`, and more) with browser speech synthesis as fallback. Spoken replies + written text, voice picker, stop-speaking, live transcript, female Karen voice by default. |
+| **Attachments & media** | Attach any file type in chat. Replies can include images, videos, voice and PDFs. Vision-capable models receive real multimodal image parts; text-only models get deterministic local visual analysis (dimensions, dominant colours, luminance layout, extracted video frames). Local procedural image (PNG) and video (MP4 via ffmpeg, GIF fallback) generation works without any external account; external OpenAI-compatible image generation is used when configured. |
+| **Reference Learning** | Give any agent books, manuals, docs, PDFs, HTML, source files… Studio extracts and chunks offline (zero model tokens), stores knowledge scoped to that agent or shared for all, and automatically injects only relevant passages into later prompts. You can also attach a document in chat and say “این را یاد بگیر”. |
+| **Infinity Learning** | One button per project (or ask Karen). Studio continuously inspects the project with real NeuroForge plan/analyze/security runs (and optionally Karen's model), accumulates non-duplicate ideas, and writes `INFINITY_LEARNING_IDEAS.md`, project memory and a chat report. Pause, resume from where it left off, and crash recovery are persisted. |
+| **Integrations** | Telegram Bot, Discord Bot, LinkedIn, Instagram Graph, cPanel UAPI, SSH/SFTP, and Unity/Unreal/Godot project connectors. Secrets live only in Windows Credential Manager; every action is audited; Karen can use connected tools from chat. |
+| **Studio Browser & Mobile Companion** | Built-in browser view for visual tests/logins/screenshots (Electron webview + capture). The phone PWA pairs once by QR with AES-256-GCM end-to-end encryption over a public MQTT-over-WSS relay; pairing survives desktop restarts and authorizes remote commands, agent replies, and notifications until revoked. |
+| **Context, memory & usage** | Memory modes, rolling room summaries, stable-prefix prompt caching, token/context-window meters and a subscription usage widget in chat. Token/cache optimisation is built into every prompt path. |
+| **Everything from 0.1.0** | Shared rooms, NeuroForge Core/Reviewer/Scout, workflow runner, task board, timeline, Change Intelligence with approval-gated restore, Benchmark Lab, Project Intelligence Vault, Privacy Center, plugin registries — all still present. |
 
 ## Install and run
 
-1. Run `release\NeuroForge-Studio-Setup-0.1.0.exe` (Windows 10/11 x64).
+1. Run `release\NeuroForge-Studio-Setup-0.2.0.exe` (Windows 10/11 x64).
 2. Choose an install folder (default per-user install, no admin required).
-3. Launch **NeuroForge Studio** from the Start menu or desktop shortcut.
-4. On **Projects**, click **Open project folder** and pick any local folder.
-5. On **Shared chat**, create a room and choose agents. Send a message such as
-   `Plan a safe fix for the calculation bug in calc.py.` — Core, Reviewer and
-   Scout answer with real NeuroForge output.
-6. To connect another model, open **Universal AI Hub**, add a provider, save
-   its key in the OS vault, click **Test connection**, then **Add agent**.
+3. Launch **NeuroForge Studio** from the Start menu or desktop shortcut. Existing Studio data and projects from 0.1.0 are migrated in place (Karen is added, old explicit command configs are upgraded).
+4. Open a project folder, or click **Karen** in the left rail and type (Persian or English), for example:
+   - `فایل‌های پروژه را نشان بده`
+   - `یک پوشه docs بساز و در آن REPORT.md بنویس`
+   - `Project status?`
+5. In **Universal AI Hub**, providers are auto-detected. Click **Test connection** then **Use for Karen** to bind her brain. No execution-command entry is needed.
 
-The installer built in this environment is **not code-signed** (no certificate
-was configured), so Windows SmartScreen may show an "Unknown publisher" prompt;
-use "More info → Run anyway" for this local build. Release notes and exact
-verification evidence: [docs/VERIFICATION.md](docs/VERIFICATION.md).
+The installer built in this environment is **not code-signed** (no certificate configured); Windows SmartScreen may show an "Unknown publisher" prompt — use "More info → Run anyway". Fresh verification evidence: [docs/VERIFICATION.md](docs/VERIFICATION.md).
 
-### Connect OpenCode / Claude Code / Codex
+## Voice
 
-In **AI Hub**, the integration section generates the exact MCP config for the
-installed runtime:
+- **Speech-to-text (local):** Vosk small models for Persian and English (`vosk-model-small-fa-0.42`, `vosk-model-small-en-us-0.15`), downloaded once into `%APPDATA%\neuroforge-studio\data\voice-models` when missing and then fully offline. WAV recordings are sent to the local runtime endpoint, so recognition works beside chat in any UI (no browser Web Speech dependency).
+- **Text-to-speech:** Edge neural voices (female Karen default `fa-IR-DilaraNeural`, `en-US-AriaNeural`, and others) with browser speech synthesis as fallback. Written replies always remain in the transcript.
+- **Controls:** mic button in Workspace/Karen/Voice Studio, language toggle, spoken-replies toggle, voice picker, stop-speaking, live transcript.
+- **Not verified:** a physical microphone in this headless build environment. The real TTS → WAV → Vosk STT pipeline was verified end-to-end against the frozen runtime (see `docs/evidence/voice-verification.json`).
+
+## Mobile Companion (PWA)
+
+- Published static PWA: <https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site> (hosting expires 2027-01-20; the QR pairing page can also be re-published to any HTTPS host).
+- In **Mobile Companion** (left rail), Studio shows a QR code and pair link. Scanning it once adds the phone to your devices; reloading later needs no QR code.
+- **Security:** pairing secrets are generated locally, stored in the OS vault, and shared only inside the QR URL fragment. Commands and replies are encrypted end-to-end with AES-256-GCM. The public MQTT relay (`broker.emqx.io` over WSS) only sees ciphertext. Revoking a device in Studio immediately locks the phone out.
+- **Requirement:** the desktop app must be running and online for remote commands (the relay is a transport, not a cloud copy of Studio).
+- **Not verified:** closed-app Firebase push notifications (optional, no project credentials supplied), physical phone camera/OS share sheet, and behavior after the 30-day hosting expiry.
+
+## Connect OpenCode / Claude Code / Codex
+
+Studio auto-detects installed CLIs and invokes them without any manual command field; model lists and capabilities are discovered live. The 14 NeuroForge tools remain available to MCP clients through the bundled runtime:
 
 ```text
 <install dir>\resources\runtime\neuroforge-studio-runtime.exe mcp --project <PROJECT_PATH>
 ```
 
-The unchanged 14 NeuroForge tools are served over stdio. The runtime also
-intercepts `python -m neuroforge ...` spawned by NeuroForge's own MCP server, so
-everything works from the single installed executable. Templates live in
-[`adapters/`](adapters/README.md).
+The unchanged 14 NeuroForge tools are served over stdio. Templates live in [`adapters/`](adapters/README.md).
 
 ## Architecture at a glance
 
 ```text
-Electron host (window, menu, folder picker, sidecar lifecycle)
-        │ loopback HTTP + WebSocket with per-session token
+Electron host (window, webview browser, folder picker, sidecar lifecycle)
+        │ loopback HTTP + WebSocket with per-session token (+ encrypted mobile relay)
         ▼
-neuroforge-studio-runtime.exe (PyInstaller, 25.5 MB)
+neuroforge-studio-runtime.exe (PyInstaller one-file)
   ├─ FastAPI + Uvicorn + SQLite + EventBus + PluginRegistry + OS vault
-  ├─ Studio services: projects/rooms/sessions/agents/tasks/workflows/
-  │  timeline/change snapshots+approvals/benchmark/memory/privacy/voice
-  ├─ Agent adapters: built-in NeuroForge roles, OpenAI-compatible/Ollama,
-  │  configured OpenCode/Claude Code/Codex CLI commands (no shell)
+  ├─ Studio services: projects/rooms/runs/tasks/agents/workflows/timeline/
+  │  changes/approvals/benchmark/memory/voice/references/infinity/connectors/
+  │  mobile pairing + AES-256-GCM relay + media/vision fallback
+  ├─ Karen super-agent tools + OpenAI-compatible/Ollama + auto OpenCode/Claude/Codex
   └─ Embedded unchanged NeuroForge 0.4.1 package + real CLI + 14-tool MCP
         │
-        ├─ local project folders (read-only analysis; restore after approval)
-        └─ opt-in external providers (network calls audited, keys in OS vault)
+        ├─ local project folders (files written only through tools/approval policy)
+        └─ opt-in external providers (calls audited, keys in OS vault)
 ```
 
-More: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) ·
-[docs/DESIGN.md](docs/DESIGN.md) ·
-[docs/DEEPSEEK_HARNESS_ADAPTATION.md](docs/DEEPSEEK_HARNESS_ADAPTATION.md) ·
-[runtime/runtime.lock.json](runtime/runtime.lock.json).
+More: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/DESIGN.md](docs/DESIGN.md) · [docs/DEEPSEEK_HARNESS_ADAPTATION.md](docs/DEEPSEEK_HARNESS_ADAPTATION.md) · [runtime/runtime.lock.json](runtime/runtime.lock.json).
 
 ### Stack decision
 
-The pasted proposal suggested Tauri 2 + Rust. This machine has no Rust/MSVC
-toolchain, so 0.1.0 uses **Electron 38 + React 19/TypeScript/Tailwind + Python
-FastAPI/SQLite + PyInstaller sidecar + NSIS**, the same desktop-shell approach
-the reviewed DeepSeek Harness desktop app uses. The backend/UI contract is
-host-agnostic; a future Tauri host can replace only `desktop/electron` without
-touching engine, backend or renderer.
+The original proposal suggested Tauri 2 + Rust. This machine has no Rust/MSVC toolchain, so Studio uses **Electron 38 + React 19/TypeScript/Tailwind + Python FastAPI/SQLite + PyInstaller sidecar + NSIS** — the same desktop-shell approach the reviewed DeepSeek Harness desktop app uses. C++ was not required; performance-critical local pieces (Vosk Kaldi engine, Pillow, cryptography) are native libraries, and idle UI work is kept to near-zero (event-driven WebSocket, no polling timers or idle CSS animations in the shell). A future Tauri host could replace only `desktop/electron` without touching engine, backend or renderer.
 
 ## Repository layout
 
 ```text
-desktop/electron/      Electron main + preload + smoke mode
-desktop/frontend/      React 19 + TypeScript + Vite 6 + Tailwind 4 UI
-backend/studio_backend FastAPI app, store, bridge, adapters, vault, plugins
-backend/tests/         16 pytest tests (real NeuroForge + MCP + WS + vault)
+desktop/electron/      Electron main + preload + webview browser/capture + smoke mode
+desktop/frontend/      React 19 + TypeScript + Vite 6 UI (Workspace, Karen, Operations, …)
+desktop/mobile/        Companion PWA source (Vite + mqtt.js); built dist copied into hosting
+backend/studio_backend FastAPI app, store, bridge, adapters, vault, voice, remote, references, infinity
+backend/tests/         pytest suite (real NeuroForge + MCP + WS + vault + v2 features)
 adapters/              MCP/API templates for OpenCode/Claude/Codex/API/local
 runtime/               runtime.lock.json only (no engine source copy)
 packaging/             PyInstaller spec + app icons
-scripts/               build_runtime, ui_verify, verify, make_icon
-docs/                  architecture, design, harness adaptation, verification, screenshots
+scripts/               build_runtime, ui_verify, verify_voice, verify_mobile, verify
+docs/                  architecture, design, verification, evidence, screenshots
 licenses/              bundled third-party license texts
 ```
 
 ## Development
 
-Prerequisites for building only: Python 3.11+ (3.13 used), Node.js 22+, npm,
-Git, and the NeuroForge checkout at `D:\neuroforge` (or `NEUROFORGE_SOURCE`).
+Prerequisites for building only: Python 3.11+ (3.13 used), Node.js 22+, npm, Git, and the NeuroForge checkout at `D:\neuroforge` (or `NEUROFORGE_SOURCE`). `ffmpeg` on `PATH` is optional (enables MP4 generation and video frame extraction; animated GIF fallback otherwise).
 
 ```powershell
 # 1. Backend dependencies + NeuroForge source install in a local venv (not copied)
@@ -135,9 +130,12 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r backend\requirements-dev.txt
 .\.venv\Scripts\python.exe -m pip install D:\neuroforge
 
-# 2. Frontend dependencies + production build
+# 2. Frontend + mobile PWA production builds
 npm --prefix desktop\frontend install
+npm --prefix desktop\mobile install
 npm --prefix desktop\frontend run build
+npm --prefix desktop\mobile run build
+Copy-Item -Recurse -Force desktop\mobile\dist desktop\frontend\dist\mobile
 
 # 3. Run backend serving the built UI (dev token shown in URL)
 $env:PYTHONPATH='backend'
@@ -145,54 +143,41 @@ $env:PYTHONPATH='backend'
 # open http://127.0.0.1:8765/?token=dev-token
 
 # 4. Or run the Electron host (uses runtime-dist exe when present, else source backend)
-npm install
 npm run start:electron -- --smoke --smoke-output=build\electron-smoke.json
 
 # 5. Build frozen runtime and NSIS installer
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build_runtime.ps1
 $env:CSC_IDENTITY_AUTO_DISCOVERY='false'
-npm run dist
+npx electron-builder --win nsis --x64 --publish never
 ```
 
 ## Verification
 
 ```powershell
-# backend tests + ruff
+# all gates: backend tests + ruff + frontend/mobile builds + runtime verify +
+# real voice loop + Chromium UI E2E + live mobile relay E2E + installer smoke
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\verify.ps1
+
+# individual checks
 .\.venv\Scripts\python.exe -m pytest backend/tests -q
 .\.venv\Scripts\python.exe -m ruff check backend scripts packaging
-
-# end-to-end UI in real Chromium against the frozen runtime
+.\.venv\Scripts\python.exe -X utf8 scripts\verify_runtime.py
+.\.venv\Scripts\python.exe -X utf8 scripts\verify_voice.py
 D:\neuroforge\.venv\Scripts\python.exe -X utf8 scripts\ui_verify.py
-
-# installer silent install + installed --smoke check
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\verify.ps1
+D:\neuroforge\.venv\Scripts\python.exe -X utf8 scripts\verify_mobile.py
 ```
 
-Latest evidence is recorded in [docs/VERIFICATION.md](docs/VERIFICATION.md) and
-`docs/evidence/ui-verification.json`.
+Latest evidence is recorded in [docs/VERIFICATION.md](docs/VERIFICATION.md), `docs/evidence/`, and screenshots in `docs/screenshots/`.
 
 ## Security and honest limits
 
-- Backend binds only `127.0.0.1`; every `/api/*` route except `/api/health` and
-  `/ws` require the per-session token. Electron runs with context isolation and
-  no Node integration; CSP restricts scripts/styles/connections.
-- API keys are stored only in the OS vault. Dummy test values are deleted after
-  tests; tests verify raw SQLite bytes never contain them.
-- Restore is approval-gated and creates a safety snapshot; paths cannot escape
-  the project root. External CLI commands are argv arrays, never a shell.
-- **Not verified / not bundled:** live paid LLM/API providers, paid model
-  comparisons, real microphone/audio transcription, non-Windows OS builds, code
-  signing certificate. The deterministic benchmark is a scripted fixture, not a
-  live LLM study. Workflows are sequential in 0.1.0. Automatic repairs remain
-  the limited provider set of the unchanged NeuroForge engine.
-- Audio synthesis uses system voices via Web Speech; no speech model is
-  bundled. Recording/transcription is optional and requires a configured
-  provider.
+- Backend binds only `127.0.0.1`; every `/api/*` route except `/api/health` requires the per-session token. Electron runs with context isolation; the built-in browser webview has no Node integration and only local/permission-checked access.
+- API keys, connector tokens, SSH passwords and the mobile pairing secret live only in Windows Credential Manager (DPAPI), never in SQLite, logs or API responses. Raw SQLite bytes are tested for secret leakage.
+- File writes and terminal commands from Karen/agents are path-contained or permission-gated; terminal commands require explicit Approve in a clarification card. Remote mobile commands are authenticated with the per-device key and replay-checked.
+- **Not verified with live third-party accounts or hardware:** paid LLM/image APIs, Telegram/Discord/LinkedIn/Instagram/cPanel/SSH real accounts, a physical microphone, phone camera/OS share sheet, Firebase closed-app push, and operation after the 30-day PWA hosting expiry. Connector code paths and the mobile relay/encryption were exercised with local mock servers and real fixtures. See `docs/VERIFICATION.md` for the exact tested/untested split.
+- **Not bundled:** Node/Python at runtime (the sidecar is frozen), Vosk models (downloaded on first use), Edge neural voices (online service), ffmpeg, OpenCode/Claude Code/Codex CLIs (detected if installed), or any paid provider keys.
+- External CLIs and providers changed by their vendors can behave differently; Studio reports honest availability and never fabricates model replies. The deterministic NeuroForge benchmark remains a scripted fixture, not a live LLM study.
 
 ## License and notices
 
-Studio code is MIT (`LICENSE`). Bundled NeuroForge is MIT
-(`licenses/NEUROFORGE_LICENSE.txt`). DeepSeek Harness is used as an
-architectural reference under MIT (full notice in `THIRD_PARTY_NOTICES.md`);
-no DeepSeek Harness source is copied or bundled. Other dependencies retain
-their licenses.
+Studio code is MIT (`LICENSE`). Bundled NeuroForge is MIT (`licenses/NEUROFORGE_LICENSE.txt`). DeepSeek Harness (MIT) and OpenCode (MIT) are references/integrations; OpenBot (PolyForm Noncommercial 1.0.0) was reviewed for ideas only — no OpenBot code is copied or bundled. Full third-party notices, including Vosk/Edge TTS/MQTT/Pillow/Paramiko/cryptography licenses, are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

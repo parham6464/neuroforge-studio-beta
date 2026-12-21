@@ -90,3 +90,27 @@ only `desktop/electron`).
 - **DeepSeek Harness:** used as architectural reference under MIT (license
   included); no code copied, no Cordis dependency, no developer-preview runtime
   dependency. See `docs/DEEPSEEK_HARNESS_ADAPTATION.md`.
+
+## 0.2.0 design evolution
+
+- **Workspace first**: the default screen is a light 3-pane workspace (project
+  and room tree, chat, inspector) modeled on the user's reference screenshot;
+  Karen has a dark Jarvis-style HUD; Operations is a dark multi-terminal grid.
+  Animations are limited to purposeful transitions (thinking shimmer,
+  progress ring, modal/hover motion) and idle work stays event-driven.
+- **No manual execution commands**: provider forms collect names, base URLs
+  and keys only. The adapters auto-detect executables and models, then compose
+  engine-specific invocations themselves.
+- **Forms keep focus**: modal focus is initialized only when the dialog opens;
+  typing never re-runs the focus effect (regression-tested in Chromium).
+- **Warm values layer**: optional `faith_love_layer` setting (default true)
+  adds truthfulness, compassion and respect for the user's faith to agent
+  prompts without changing NeuroForge's `COGNITIVE_SOVEREIGNTY` or engine code.
+- **Karen as super agent**: one built-in chief-of-staff instead of a separate
+  vendor-specific agent. The earlier OpenCode Engineer agent was removed in
+  this release; OpenCode remains available as a model backend and auto-invoked
+  CLI.
+- **Industrialized verification**: `scripts/verify.ps1` chains pytest, ruff,
+  frontend/mobile builds, frozen-runtime checks, live TTS->STT voice loop,
+  Chromium UI E2E, live encrypted mobile relay E2E, installer hash and silent
+  install smoke.

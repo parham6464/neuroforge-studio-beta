@@ -46,7 +46,10 @@ def test_health_auth_and_runtime_identity(client: TestClient) -> None:
     assert payload["neuroforge"]["decision_authority"] == "AI"
     assert payload["vault"]["available"] is True
     assert payload["counts"]["projects"] == 0
-    assert payload["counts"]["agents"] == 3
+    assert payload["counts"]["agents"] == 4  # Karen super agent + 3 NeuroForge built-ins
+    karen = next(agent for agent in payload["agents"] if agent["id"] == "agt_karen")
+    assert karen["super_agent"] is True and karen["name"] == "Karen"
+    assert karen["neuroforge_assisted"] is True
 
     runtime = client.get("/api/runtime/info").json()
     assert runtime["neuroforge"]["version"] == "0.4.1"
@@ -133,15 +136,25 @@ def test_shared_chat_dispatches_real_neuroforge_agents(store, sample_project: Pa
     room = store.create_room(project["id"], {"name": "Team", "kind": "team", "category": "Engineering", "agent_ids": ["agt_core", "agt_reviewer", "agt_scout"]})
     message = store.post_message(room["id"], {"content": "Plan a safe fix for the calculation bug in calc.py.", "recipient_id": "all", "dispatch": False})
     replies = store.dispatch_message(message["id"])
-    assert len(replies) == 3
-    by_name = {item["sender_name"]: item for item in replies}
+    peer_messages = [item for item in replies if item["kind"] in {"peer_message", "handoff"}]
+    initial = [item for item in replies if item["kind"] not in {"peer_message", "handoff"}]
+    assert len(initial) == 3
+    by_name = {item["sender_name"]: item for item in initial}
     assert by_name["NeuroForge Core"]["artifact"]["action"] == "plan"
     assert by_name["NeuroForge Reviewer"]["artifact"]["action"] == "security"
     assert by_name["NeuroForge Scout"]["artifact"]["action"] == "analyze"
-    assert all(item["artifact"]["ok"] is True for item in replies)
+    assert all(item["artifact"]["ok"] is True for item in initial)
+    assert all(item["artifact"]["evidence"]["neuroforge_assisted"] is True for item in initial)
     assert "Acceptance criteria" in by_name["NeuroForge Core"]["content"]
     assert "architecture analysis" in by_name["NeuroForge Scout"]["content"].lower()
     assert "security scan" in by_name["NeuroForge Reviewer"]["content"].lower()
+    # Agents actually talk to each other automatically (Core -> Reviewer, Reviewer -> Core, Scout -> Core).
+    assert len(peer_messages) == 3
+    pairs = {(item["sender_id"], item["recipient_id"]) for item in peer_messages}
+    assert ("agt_core", "agt_reviewer") in pairs
+    assert ("agt_reviewer", "agt_core") in pairs
+    assert ("agt_scout", "agt_core") in pairs
+    assert any("Handoff to Reviewer" in item["content"] for item in peer_messages)
 
     for agent in store.list_agents():
         assert agent["status"] == "idle"
@@ -151,7 +164,13 @@ def test_shared_chat_dispatches_real_neuroforge_agents(store, sample_project: Pa
     timeline = store.list_timeline(project_id=project["id"])
     types = {event["type"] for event in timeline}
     assert {"project.created", "room.created", "message.created", "agent.reply"}.issubset(types)
-    assert len(store.list_messages(room["id"])) == 4
+    assert len(store.list_messages(room["id"])) == 7
+    run = store.list_runs(room_id=room["id"])[0]
+    assert run["status"] == "completed" and run["progress"] == 100
+    titles = [task["title"] for task in run["tasks"]]
+    assert any("NeuroForge advisory" in title for title in titles)
+    assert any("Peer message: NeuroForge Core" in title for title in titles)
+    assert run["meta"]["context"]["prefix_cache_friendly"] is True
 
 
 def test_cross_agent_review(store, sample_project: Path) -> None:
@@ -346,18 +365,25 @@ def test_external_cli_honest_detection_and_configured_command(client: TestClient
     msg = client.post(f"/api/rooms/{room['id']}/messages", json={"content": "hello", "recipient_id": unconfigured["id"], "dispatch": False}).json()
     replies = client.app.state.store.dispatch_message(msg["id"])
     assert replies[0]["artifact"]["ok"] is False
-    assert "No execution command is configured" in replies[0]["content"]
-    assert "nothing was run" in replies[0]["content"]
+    assert replies[0]["artifact"]["evidence"]["reason"] == "not_installed"
+    assert "not installed" in replies[0]["content"].lower()
+    assert "Install the CLI" in replies[0]["content"]
+    # The missing CLI still received mandatory NeuroForge advisory evidence in the run.
+    run = client.app.state.store.list_runs(room_id=room["id"])[0]
+    assert run["meta"]["context"]["tokens_estimate"] > 0
 
     # A configured command is executed without a shell and its real output is returned.
-    script = "import os; print('COMMAND_OK:' + os.environ.get('STUDIO_AGENT_PROMPT', '')[:24])"
+    script = (
+        "import os; p = os.environ.get('STUDIO_AGENT_PROMPT', ''); "
+        "print('COMMAND_OK:' + str('CLI room' in p) + ':' + str('NeuroForge advisory analysis' in p) + ':' + str('run the configured command' in p))"
+    )
     configured = client.post("/api/providers", json={"name": "Configured CLI", "kind": "codex", "config": {"executable": "definitely-missing-studio-cli", "command": [sys.executable, "-c", script], "subagent_visibility": "partial"}}).json()
     agent = client.post("/api/agents", json={"name": "Configured CLI Agent", "provider_id": configured["id"], "engine": "codex", "role": "Developer"}).json()
     client.post(f"/api/rooms/{room['id']}/agents", json={"agent_ids": [agent["id"]]})
     msg2 = client.post(f"/api/rooms/{room['id']}/messages", json={"content": "run the configured command", "recipient_id": agent["id"], "dispatch": False}).json()
     replies2 = client.app.state.store.dispatch_message(msg2["id"])
     assert replies2[0]["artifact"]["ok"] is True
-    assert replies2[0]["content"].startswith("COMMAND_OK:Room: CLI room")
+    assert replies2[0]["content"].strip() == "COMMAND_OK:True:True:True"
     assert replies2[0]["artifact"]["evidence"]["status"] == "executed"
 
 
@@ -395,17 +421,29 @@ def test_tasks_workflows_and_subagent_tree(client: TestClient, sample_project: P
     room_id = run["result"]["room_id"]
     assert client.get(f"/api/rooms/{room_id}").json()["category"] == "Automations"
     messages = client.get(f"/api/rooms/{room_id}/messages").json()
-    assert len(messages) == 2
+    # Two step reports plus two automatic subagent peer messages (handoff and report back).
+    assert len(messages) == 4
+    peer = [item for item in messages if item["kind"] in {"handoff", "peer_message"}]
+    assert len(peer) == 2
     subagents = client.get(f"/api/agents/{runner_id}/subagents").json()
     assert subagents["visibility"] == "full"
     assert len(subagents["subagents"]) == 2
+    child_ids = {child["id"] for child in subagents["subagents"]}
+    assert {item["sender_id"] for item in peer} == child_ids
+    assert {item["recipient_id"] for item in peer} == child_ids
     assert all(child["status"] == "done" for child in subagents["subagents"])
+    room_agent_ids = {item["id"] for item in client.get(f"/api/rooms/{room_id}").json()["agents"]}
+    assert child_ids.issubset(room_agent_ids)  # Studio added subagents to the huddle automatically
     tree = client.get("/api/agents/tree").json()
     runner_node = next(node for node in tree["roots"] if node["id"] == runner_id)
     assert len(runner_node["children"]) == 2
     timeline = client.get("/api/timeline", params={"project_id": project["id"]}).json()
     assert any(event["type"] == "workflow.completed" for event in timeline)
     assert any(event["type"] == "subagent.registered" for event in timeline)
+    studio_run = client.get(f"/api/runs/{run['result']['studio_run_id']}").json()
+    assert studio_run["status"] == "completed" and studio_run["progress"] == 100
+    assert any("Step 1:" in task["title"] for task in studio_run["tasks"])
+    assert run["result"]["subagent_peer_message_ids"]
 
 
 # ------------------------------------------- changes, approvals, snapshots
@@ -523,6 +561,32 @@ def test_plugins_and_tool_call_api(client: TestClient, tmp_path: Path) -> None:
     plugins = client.get("/api/plugins").json()
     assert any(item["kind"] == "store" for item in plugins)
     assert any(item["kind"] == "vault" for item in plugins)
+
+
+# ------------------------------------------------------- Unicode/CLI bridge
+def test_cli_dispatch_handles_persian_json_without_utf8_env(sample_project: Path) -> None:
+    """Frozen PyInstaller builds ignore PYTHONUTF8/PYTHONIOENCODING for stdio.
+
+    The runtime entry must force UTF-8 itself so NeuroForge CLI JSON with
+    Persian text never crashes with UnicodeEncodeError on a Windows pipe.
+    """
+    env = os.environ.copy()
+    for name in ("PYTHONUTF8", "PYTHONIOENCODING"):
+        env.pop(name, None)
+    env["PYTHONPATH"] = str(Path(__file__).resolve().parents[1])
+    request = "سلام، این پروژه را بررسی کن و نقشه راه بده"
+    completed = subprocess.run(
+        [sys.executable, "-m", "studio_backend", "cli", "plan", "--json", "--project", str(sample_project), "--", request],
+        capture_output=True,
+        env=env,
+        timeout=120,
+        cwd=str(sample_project),
+    )
+    stderr = completed.stderr.decode("utf-8", errors="replace")
+    assert completed.returncode == 0, stderr[-1200:]
+    data = json.loads(completed.stdout.decode("utf-8"))
+    goal = str((data.get("blueprint") or {}).get("goal") or data.get("request") or "")
+    assert goal.startswith("سلام")
 
 
 # ---------------------------------------------------------------- MCP bridge

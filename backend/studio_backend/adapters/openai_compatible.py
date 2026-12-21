@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 from typing import Any
@@ -10,10 +11,11 @@ from urllib.parse import urlparse
 import httpx
 
 from .. import vault
-from .base import detect_executable
+from . import cli_agents
 
 CLI_DEFAULTS = {"opencode": "opencode", "claude-code": "claude", "codex": "codex"}
 OPENAI_KINDS = {"openai-compatible", "ollama-local"}
+TRANSIENT_STATUSES = {408, 409, 425, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524}
 
 
 def _base_url(provider: dict[str, Any]) -> str:
@@ -21,6 +23,45 @@ def _base_url(provider: dict[str, Any]) -> str:
     if not url and provider.get("kind") == "ollama-local":
         return "http://127.0.0.1:11434/v1"
     return url
+
+
+def _catalog_entry(item: dict[str, Any]) -> dict[str, Any]:
+    price = ((item.get("cost") or {}).get("text") or {}) if isinstance(item.get("cost"), dict) else {}
+    input_price = (price.get("input") or {}).get("price") if isinstance(price.get("input"), dict) else None
+    output_price = (price.get("output") or {}).get("price") if isinstance(price.get("output"), dict) else None
+    limit = item.get("limit") if isinstance(item.get("limit"), dict) else {}
+    entry: dict[str, Any] = {"id": str(item.get("id") or item.get("name") or "")}
+    if item.get("name"):
+        entry["name"] = str(item["name"])
+    if limit.get("context"):
+        entry["context_limit"] = int(limit["context"])
+    if input_price is not None or output_price is not None:
+        entry["input_price"] = input_price
+        entry["output_price"] = output_price
+        entry["free"] = (input_price in (0, 0.0, None)) and (output_price in (0, 0.0, None))
+    lowered = entry["id"].lower()
+    if any(word in lowered for word in ("reason", "thinking", "r1", "o1", "o3", "o4")):
+        entry["reasoning"] = True
+    return entry
+
+
+def extract_models(payload: Any) -> tuple[list[str], dict[str, dict[str, Any]]]:
+    models: list[str] = []
+    catalog: dict[str, dict[str, Any]] = {}
+    if not isinstance(payload, dict):
+        return models, catalog
+    items = payload.get("data") or payload.get("models") or []
+    for item in items:
+        if isinstance(item, dict):
+            model_id = item.get("id") or item.get("name") or item.get("model")
+            if model_id:
+                model_id = str(model_id)
+                models.append(model_id)
+                catalog[model_id] = _catalog_entry({**item, "id": model_id})
+        elif isinstance(item, str):
+            models.append(item)
+    unique = sorted(set(models))
+    return unique[:300], {key: catalog[key] for key in unique[:300] if key in catalog}
 
 
 def test_provider(provider: dict[str, Any], api_key: str | None = None) -> dict[str, Any]:
@@ -42,31 +83,43 @@ def test_provider(provider: dict[str, Any], api_key: str | None = None) -> dict[
             "latency_ms": int((time.perf_counter() - started) * 1000),
         }
     if kind in CLI_DEFAULTS:
-        executable = str(config.get("executable") or CLI_DEFAULTS[kind])
-        detection = detect_executable(executable)
+        detection = cli_agents.detect(provider)
+        availability = bool(detection.get("available"))
+        models: list[str] = []
+        discovery_error = ""
+        if availability and config.get("discover_models", True):
+            try:
+                models = cli_agents.discover_models(provider)
+            except Exception as exc:
+                discovery_error = f"{type(exc).__name__}: {exc}"
+        invocation = cli_agents.build_invocation(provider, model=str(config.get("default_model") or "")) if availability else []
         visibility = config.get("subagent_visibility")
         if visibility not in {"full", "partial", "unavailable"}:
             visibility = "unavailable"
         return {
-            "ok": bool(detection["available"]),
-            "status": "available" if detection["available"] else "unavailable",
+            "ok": availability,
+            "status": "available" if availability else "unavailable",
             "executable": detection["executable"],
             "version": detection["version"],
-            "detail": detection["detail"],
+            "detail": detection["detail"] + (" Models discovered automatically." if models else ""),
+            "models": models,
+            "model_discovery": "ok" if models else ("unavailable" if availability and not discovery_error else "failed" if discovery_error else "not_supported"),
+            "invocation_preview": invocation,
             "capabilities": {
-                "chat": bool(detection["available"]),
-                "tools": bool(detection["available"]),
-                "voice": bool(config.get("native_audio")) if detection["available"] else False,
+                "chat": availability,
+                "tools": availability,
+                "voice": bool(config.get("native_audio")) if availability else False,
                 "subagent_visibility": visibility,
                 "local": True,
-                "command_configured": bool(config.get("command")),
+                "command_configured": availability and bool(invocation),
+                "auto_command": True,
             },
             "latency_ms": int((time.perf_counter() - started) * 1000),
         }
     if kind in OPENAI_KINDS:
         base = _base_url(provider)
         if not base:
-            return {"ok": False, "status": "unavailable", "error": "base_url is empty", "latency_ms": 0}
+            return {"ok": False, "status": "unavailable", "error": "base_url is empty", "latency_ms": 0, "retryable": False}
         key = api_key or vault.get_secret(str(provider.get("id") or ""))
         headers = {"Accept": "application/json"}
         if key:
@@ -80,25 +133,18 @@ def test_provider(provider: dict[str, Any], api_key: str | None = None) -> dict[
                     "ok": False,
                     "status": "unavailable",
                     "http_status": response.status_code,
+                    "retryable": response.status_code in TRANSIENT_STATUSES or response.status_code >= 500,
                     "error": f"Endpoint returned HTTP {response.status_code}",
                     "latency_ms": latency,
                     "host": urlparse(base).netloc,
                 }
             payload = response.json()
-            models = []
-            if isinstance(payload, dict):
-                for item in payload.get("data") or []:
-                    if isinstance(item, dict) and item.get("id"):
-                        models.append(str(item["id"]))
-                for item in payload.get("models") or []:
-                    if isinstance(item, dict) and (item.get("name") or item.get("id") or item.get("model")):
-                        models.append(str(item.get("name") or item.get("id") or item.get("model")))
-                    elif isinstance(item, str):
-                        models.append(item)
+            models, catalog = extract_models(payload)
             return {
                 "ok": True,
                 "status": "available",
-                "models": sorted(set(models))[:200],
+                "models": models,
+                "model_catalog": catalog,
                 "host": urlparse(base).netloc,
                 "latency_ms": latency,
                 "capabilities": {
@@ -107,6 +153,8 @@ def test_provider(provider: dict[str, Any], api_key: str | None = None) -> dict[
                     "voice": bool(config.get("audio", True)) and "audio" in config.get("modalities", ["text", "audio"]),
                     "local": provider.get("kind") == "ollama-local" or urlparse(base).hostname in {"127.0.0.1", "localhost", "::1"},
                     "subagent_visibility": config.get("subagent_visibility") or "unavailable",
+                    "auto_detect": True,
+                    "invocation": "openai-chat-completions",
                 },
             }
         except Exception as exc:
@@ -114,10 +162,21 @@ def test_provider(provider: dict[str, Any], api_key: str | None = None) -> dict[
                 "ok": False,
                 "status": "unavailable",
                 "error": f"{type(exc).__name__}: {exc}",
+                "retryable": True,
                 "latency_ms": int((time.perf_counter() - started) * 1000),
                 "host": urlparse(base).netloc,
             }
-    return {"ok": False, "status": "unavailable", "error": f"Unsupported provider kind: {kind}", "latency_ms": 0}
+    return {"ok": False, "status": "unavailable", "error": f"Unsupported provider kind: {kind}", "latency_ms": 0, "retryable": False}
+
+
+def _session_for(provider: dict[str, Any], session_id: str | None) -> str:
+    if session_id:
+        return session_id
+    existing = str((provider.get("config") or {}).get("studio_session_id") or "")
+    if existing:
+        return existing
+    digest = hashlib.sha256(str(provider.get("id") or "studio").encode("utf-8")).hexdigest()[:24]
+    return f"ses_studio_{digest}"
 
 
 def chat_completion(
@@ -127,17 +186,30 @@ def chat_completion(
     messages: list[dict[str, str]],
     api_key: str | None = None,
     timeout: int = 90,
+    max_tokens: int | None = None,
+    session_id: str | None = None,
 ) -> dict[str, Any]:
     base = _base_url(provider)
     if not base:
-        return {"ok": False, "error": "Provider base_url is not configured.", "status": "not_executed"}
+        return {"ok": False, "error": "Provider base_url is not configured.", "status": "not_executed", "retryable": False}
+    config = provider.get("config") or {}
     key = api_key or vault.get_secret(str(provider.get("id") or ""))
-    if not key and provider.get("kind") == "openai-compatible" and not provider.get("config", {}).get("key_optional"):
-        return {"ok": False, "error": "No API key stored in the OS vault for this provider.", "status": "not_executed"}
+    if not key and provider.get("kind") == "openai-compatible" and not config.get("key_optional"):
+        return {"ok": False, "error": "No API key stored in the OS vault for this provider.", "status": "not_executed", "retryable": False}
     headers = {"Content-Type": "application/json", "Accept": "application/json"}
     if key:
         headers["Authorization"] = f"Bearer {key}"
-    body = {"model": model, "messages": messages, "stream": False}
+    parsed = urlparse(base)
+    if parsed.hostname and parsed.hostname.endswith("opencode.ai") and "/inference" in (parsed.path or ""):
+        # OpenCode Go / Console gateways route efficiently with a stable session header.
+        headers["x-opencode-session"] = _session_for(provider, session_id)
+    body: dict[str, Any] = {"model": model, "messages": messages, "stream": False}
+    token_cap = max_tokens if max_tokens is not None else config.get("max_tokens")
+    if token_cap:
+        try:
+            body["max_tokens"] = max(32, min(int(token_cap), 8192))
+        except (TypeError, ValueError):
+            pass
     started = time.perf_counter()
     try:
         with httpx.Client(timeout=timeout) as client:
@@ -148,8 +220,10 @@ def chat_completion(
                 "ok": False,
                 "error": f"Provider returned HTTP {response.status_code}",
                 "status_code": response.status_code,
+                "http_status": response.status_code,
+                "retryable": response.status_code in TRANSIENT_STATUSES or response.status_code >= 500,
                 "latency_ms": latency,
-                "host": urlparse(base).netloc,
+                "host": parsed.netloc,
             }
         payload = response.json()
         choices = payload.get("choices") or []
@@ -157,21 +231,28 @@ def chat_completion(
         if choices and isinstance(choices[0], dict):
             message = choices[0].get("message") or {}
             content = str(message.get("content") or "")
+            if not content and message.get("reasoning_content"):
+                content = ""
+        usage = payload.get("usage") or {}
+        cache_hit = int(usage.get("prompt_cache_hit_tokens") or ((usage.get("prompt_tokens_details") or {}).get("cached_tokens") or 0) or 0)
         return {
             "ok": bool(content),
+            "retryable": not bool(content),
             "text": content,
             "model": payload.get("model") or model,
-            "usage": payload.get("usage") or {},
+            "usage": usage,
+            "cache_hit_tokens": cache_hit,
             "latency_ms": latency,
-            "host": urlparse(base).netloc,
+            "host": parsed.netloc,
             "error": "" if content else "Provider returned an empty response.",
         }
     except Exception as exc:
         return {
             "ok": False,
             "error": f"{type(exc).__name__}: {exc}",
+            "retryable": True,
             "latency_ms": int((time.perf_counter() - started) * 1000),
-            "host": urlparse(base).netloc,
+            "host": parsed.netloc,
         }
 
 

@@ -1,4 +1,12 @@
 export type PageId =
+  | 'workspace'
+  | 'karen'
+  | 'operations'
+  | 'connectors'
+  | 'references'
+  | 'browser'
+  | 'mobile'
+  | 'more'
   | 'dashboard'
   | 'projects'
   | 'chat'
@@ -59,6 +67,151 @@ export interface Agent {
   created_at?: string;
   last_active_at?: string | null;
   children?: Agent[];
+  super_agent?: boolean;
+  builtin?: boolean;
+  neuroforge_assisted?: boolean;
+  brain_provider_id?: string;
+  brain_model?: string;
+  brain_provider_name?: string;
+  brain_provider_kind?: string;
+  brain_status?: string;
+}
+
+export interface Attachment {
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+  url: string;
+  download_url: string;
+  kind: 'image' | 'video' | 'audio' | 'pdf' | 'file' | string;
+  path?: string;
+  exists?: boolean;
+  created_at?: string;
+}
+
+export interface RunTask {
+  id: string;
+  run_id: string;
+  order_index: number;
+  title: string;
+  detail: string;
+  status: 'todo' | 'in_progress' | 'done' | 'failed' | string;
+  progress: number;
+  owner_agent_id?: string | null;
+  result: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Run {
+  id: string;
+  project_id?: string | null;
+  room_id?: string | null;
+  trigger_message_id?: string | null;
+  title: string;
+  kind: string;
+  status: string;
+  progress: number;
+  summary: string;
+  meta: Record<string, any>;
+  tasks: RunTask[];
+  task_counts?: { total: number; done: number; in_progress: number; failed: number };
+  created_at: string;
+  updated_at: string;
+  finished_at?: string | null;
+}
+
+export interface Interaction {
+  id: string;
+  run_id?: string | null;
+  room_id?: string | null;
+  agent_id?: string | null;
+  kind: 'question' | 'login' | 'approval' | string;
+  title: string;
+  prompt: string;
+  url: string;
+  options: any[];
+  action: Record<string, any>;
+  status: 'waiting' | 'answered' | 'done' | 'approved' | 'denied' | 'cancelled' | string;
+  response: string;
+  created_at: string;
+  resolved_at?: string | null;
+}
+
+export interface ConnectorField {
+  key: string;
+  label: string;
+  secret?: boolean;
+  required?: boolean;
+  placeholder?: string;
+}
+
+export interface ConnectorKind {
+  label: string;
+  description: string;
+  fields: ConnectorField[];
+  actions: string[];
+}
+
+export interface Connector {
+  id: string;
+  name: string;
+  kind: string;
+  label: string;
+  description: string;
+  config: Record<string, any>;
+  fields: ConnectorField[];
+  actions: string[];
+  has_secret: Record<string, boolean>;
+  configured: boolean;
+  status: string;
+  last_checked_at?: string | null;
+  created_at: string;
+}
+
+export interface UsageSummary {
+  providers: Array<{
+    provider_id: string;
+    provider_name: string;
+    input_tokens: number;
+    output_tokens: number;
+    total_tokens: number;
+    cached_tokens: number;
+    requests: number;
+    last_used_at?: string | null;
+  }>;
+  input_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+  cached_tokens: number;
+  subscription?: Record<string, any> | null;
+  note: string;
+}
+
+export interface ContextUsage {
+  used_tokens: number;
+  context_window: number;
+  percent: number;
+  model: string;
+  provider_id: string;
+  provider_name: string;
+  estimated: boolean;
+  context_tokens_budget: number;
+  selection: Record<string, any>;
+  usage: UsageSummary;
+}
+
+export interface KarenInfo {
+  agent: Agent;
+  brain: {
+    provider_id: string;
+    provider_name: string;
+    kind: string;
+    model: string;
+    ready: boolean;
+    reason: string;
+  };
 }
 
 export interface Room {
@@ -92,6 +245,7 @@ export interface Message {
   artifact?: any;
   requires_response?: boolean;
   created_at: string;
+  attachments?: Attachment[];
 }
 
 export interface TimelineEvent {
@@ -288,6 +442,22 @@ export interface VoiceStatus {
   };
   languages: string[];
   native_provider_audio: string;
+  stt?: {
+    engine: string;
+    available: boolean;
+    engine_installed: boolean;
+    ready_languages: string[];
+    models: Record<string, { installed: boolean; path: string; downloading: boolean; progress: number; error: string }>;
+    note: string;
+  };
+  tts?: {
+    engine: string;
+    available: boolean;
+    default_voices: Record<string, string>;
+    voices: Array<{ id: string; label: string; language: string; gender: string }>;
+    fallback: string;
+    note: string;
+  };
 }
 
 export interface PrivacyOverview {
