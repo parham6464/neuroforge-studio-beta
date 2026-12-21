@@ -68,15 +68,15 @@ if (-not $SkipUi) {
 }
 
 if (-not $SkipInstaller) {
-    $installer = Join-Path $root 'release\NeuroForge-Studio-Setup-0.2.0.exe'
+    $installer = Join-Path $root 'release\NeuroForge-Studio-Setup-0.2.1.exe'
     if (-not (Test-Path $installer)) {
         $summary.steps['installer'] = [ordered]@{ exit_code = 1; error = "Installer not found: $installer" }
         $failed += 'installer'
     } else {
         $hash = (Get-FileHash -Algorithm SHA256 $installer).Hash.ToLower()
         $size = (Get-Item $installer).Length
-        @("$hash  NeuroForge-Studio-Setup-0.2.0.exe") | Set-Content -Encoding ascii (Join-Path $root 'release\SHA256SUMS.txt')
-        $summary.steps['installer_artifact'] = [ordered]@{ exit_code = 0; file = 'release/NeuroForge-Studio-Setup-0.2.0.exe'; size_bytes = $size; sha256 = $hash }
+        @("$hash  NeuroForge-Studio-Setup-0.2.1.exe") | Set-Content -Encoding ascii (Join-Path $root 'release\SHA256SUMS.txt')
+        $summary.steps['installer_artifact'] = [ordered]@{ exit_code = 0; file = 'release/NeuroForge-Studio-Setup-0.2.1.exe'; size_bytes = $size; sha256 = $hash }
         $installDir = Join-Path $buildDir 'installed-test'
         if (Test-Path $installDir) { Remove-Item -Recurse -Force $installDir }
         $started = Get-Date
@@ -85,6 +85,15 @@ if (-not $SkipInstaller) {
         if (Test-Path $smokeOut) { Remove-Item -Force $smokeOut }
         $exe = Join-Path $installDir 'NeuroForge Studio.exe'
         $smokeOk = $false
+        if ($install.ExitCode -eq 0 -and -not (Test-Path $exe)) {
+            # NSIS upgrades an existing per-user install in place even when /D is
+            # supplied. Fall back to that registered install for the smoke test.
+            $uninstallEntry = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq 'NeuroForge Studio' -and $_.UninstallString } | Select-Object -First 1
+            if ($uninstallEntry -and $uninstallEntry.UninstallString -match '^"([^"]+)"') {
+                $candidateExe = Join-Path (Split-Path $Matches[1] -Parent) 'NeuroForge Studio.exe'
+                if (Test-Path $candidateExe) { $exe = $candidateExe }
+            }
+        }
         if ($install.ExitCode -eq 0 -and (Test-Path $exe)) {
             $smoke = Start-Process -FilePath $exe -ArgumentList '--smoke', "--smoke-output=$smokeOut" -PassThru -Wait
             if ($smoke.ExitCode -eq 0 -and (Test-Path $smokeOut)) {
@@ -92,8 +101,9 @@ if (-not $SkipInstaller) {
                 $smokeOk = [bool]$json.ok -and $json.runtime.mode -eq 'bundled-runtime'
             }
         }
+        $reportedExe = if ($exe.StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase)) { $exe.Substring($root.Length).TrimStart('\').Replace('\', '/') } else { $exe }
         $code = if ($install.ExitCode -eq 0 -and $smokeOk) { 0 } else { 1 }
-        $summary.steps['installer_silent_install_and_smoke'] = [ordered]@{ exit_code = $code; seconds = [math]::Round(((Get-Date) - $started).TotalSeconds, 1); installed_exe = 'build/installed-test/NeuroForge Studio.exe'; smoke_ok = $smokeOk }
+        $summary.steps['installer_silent_install_and_smoke'] = [ordered]@{ exit_code = $code; seconds = [math]::Round(((Get-Date) - $started).TotalSeconds, 1); installed_exe = $reportedExe; smoke_ok = $smokeOk }
         if ($code -ne 0) { $failed += 'installer_silent_install_and_smoke' }
     }
 }

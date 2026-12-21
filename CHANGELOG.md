@@ -4,6 +4,17 @@ All notable changes to NeuroForge Studio are documented here. The bundled
 NeuroForge engine keeps its own version (`0.4.1`) and changelog; see
 `runtime/runtime.lock.json`.
 
+## [0.2.1] - 2026-12-21
+
+- Hid internal NeuroForge Core/Reviewer/Scout agents from all user-facing APIs and UI; migrated legacy rooms to Karen, filtered old internal reports, and removed NeuroForge-agent defaults from room/workflow forms while keeping mandatory advisory analysis in the backend.
+- Voice input: added live streaming Vosk transcription (`/api/voice/stream`), interim typing in the composer, 4-second silence auto-stop, per-utterance routing to only the addressed agent, and context-aware Persian term correction (e.g. ترید vs تایید with project hints).
+- Voice output: backend concise spoken gist (no full-chat reading), expressive mood-based Edge TTS prosody, and no replay of room history when opening/switching chats; only fresh successful `message` replies from the addressed agent auto-speak.
+- Agents page: fixed the blank render, redesigned around simple creation with automatic provider model discovery and fast-model grouping, and added right-click/context model switching for any agent including Karen (`PATCH /api/agents/{id}` now updates provider/model safely).
+- Added fullscreen toggle for Studio Browser and Karen HUD; sanitized browser start-page `data:` URLs out of the address bar and metadata.
+- Mobile relay: switched to asynchronous MQTT connect with background reconnect, suppressed transient timeout errors, republished online status after subscription, and made the PWA re-announce/request a fresh encrypted snapshot when the desktop comes online.
+- Disk hygiene: Electron now redirects the one-file runtime's extraction temp directory away from the system drive to the install/app data folder and prunes stale `_MEI*` folders older than 5 minutes; verification scripts use `build/runtime-tmp` and remove it after each run.
+- Version bumped to `0.2.1` (backend, frontend, mobile PWA, frozen runtime, installer).
+
 ## [0.2.0] - 2026-12-21
 
 Major upgrade: from an AI hub around NeuroForge to a complete AI coworker workspace.

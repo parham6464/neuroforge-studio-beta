@@ -46,10 +46,15 @@ def test_health_auth_and_runtime_identity(client: TestClient) -> None:
     assert payload["neuroforge"]["decision_authority"] == "AI"
     assert payload["vault"]["available"] is True
     assert payload["counts"]["projects"] == 0
-    assert payload["counts"]["agents"] == 4  # Karen super agent + 3 NeuroForge built-ins
+    assert payload["counts"]["agents"] == 1  # Karen is the only user-facing agent; NeuroForge internals stay in the backend
     karen = next(agent for agent in payload["agents"] if agent["id"] == "agt_karen")
     assert karen["super_agent"] is True and karen["name"] == "Karen"
     assert karen["neuroforge_assisted"] is True
+    visible_ids = {agent["id"] for agent in payload["agents"]}
+    assert visible_ids == {"agt_karen"}
+    assert client.get("/api/agents").json()[0]["id"] == "agt_karen"
+    assert len(client.get("/api/agents").json()) == 1
+    assert len(client.get("/api/agents", params={"include_internal": True}).json()) == 4
 
     runtime = client.get("/api/runtime/info").json()
     assert runtime["neuroforge"]["version"] == "0.4.1"
@@ -421,8 +426,10 @@ def test_tasks_workflows_and_subagent_tree(client: TestClient, sample_project: P
     room_id = run["result"]["room_id"]
     assert client.get(f"/api/rooms/{room_id}").json()["category"] == "Automations"
     messages = client.get(f"/api/rooms/{room_id}/messages").json()
-    # Two step reports plus two automatic subagent peer messages (handoff and report back).
-    assert len(messages) == 4
+    # User-facing history hides internal NeuroForge step reports; subagent peer messages stay visible.
+    assert len(messages) == 2
+    store = client.app.state.store
+    assert len(store.list_messages(room_id)) == 4
     peer = [item for item in messages if item["kind"] in {"handoff", "peer_message"}]
     assert len(peer) == 2
     subagents = client.get(f"/api/agents/{runner_id}/subagents").json()

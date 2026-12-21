@@ -92,6 +92,8 @@ def _trim_event(event: dict[str, Any]) -> dict[str, Any] | None:
     if event_type not in allowed:
         return None
     payload = event.get("payload") or {}
+    if event_type in {"message.created", "agent.reply"} and isinstance(payload, dict) and "id" in payload and "room_id" in payload and "message" not in payload:
+        payload = {"message": payload}
     text = json.dumps(payload, ensure_ascii=False)
     if len(text) > 12000:
         # Trim oversized payloads while keeping routing fields.
@@ -193,15 +195,18 @@ class RemoteRelay:
             client.on_connect = self._on_connect
             client.on_disconnect = self._on_disconnect
             client.on_message = self._on_message
+            client.on_subscribe = self._on_subscribe
             host, port, _path = _broker_parts(self.broker)
-            client.connect(host, port, keepalive=30)
-            client.loop_start()
+            # Never block the app on a broker timeout: paho performs the TCP/TLS
+            # handshake in its own network loop and retries with backoff.
+            client.connect_async(host, port, keepalive=30)
             with self._lock:
                 self._client = client
                 self._started = True
                 self._error = ""
-        except Exception as exc:
-            self._error = f"Could not start mobile relay: {type(exc).__name__}: {exc}"
+            client.loop_start()
+        except Exception:
+            self._error = "Mobile relay is temporarily offline; retrying automatically in the background."
             self._client = None
 
     def stop(self) -> None:
@@ -235,10 +240,16 @@ class RemoteRelay:
         else:
             self._error = f"Relay connection refused: {reason_code}"
 
+    def _on_subscribe(self, _client: Any, _userdata: Any, _mid: Any, _reason_codes: Any, _properties: Any = None) -> None:
+        # Publish again once the uplink subscription is active so a phone that
+        # connected first always sees the retained online status immediately.
+        if self._connected:
+            self._publish_encrypted({"type": "desktop_status", "online": True, "label": (self._pairing or {}).get("label") or "NeuroForge Studio"}, retain=True)
+
     def _on_disconnect(self, _client: Any, _userdata: Any, _flags: Any, reason_code: Any, _properties: Any = None) -> None:
         self._connected = False
-        if str(reason_code) not in {"0", "Success", "Normal disconnection"}:
-            self._error = "Relay disconnected; retrying in the background."
+        # Transient broker/network loss is expected; paho retries automatically.
+        self._error = ""
 
     def _publish_encrypted(self, payload: dict[str, Any], *, retain: bool = False) -> bool:
         client = self._client

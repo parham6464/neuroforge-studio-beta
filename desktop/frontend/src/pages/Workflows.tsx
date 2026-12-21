@@ -11,7 +11,7 @@ interface StepForm extends WorkflowNode {
   key: string;
 }
 
-function newStep(agentId = 'agt_core'): StepForm {
+function newStep(agentId = ''): StepForm {
   return { key: Math.random().toString(36).slice(2), title: '', agent_id: agentId, instruction: '', stop_on_failure: false };
 }
 
@@ -141,7 +141,7 @@ export function WorkflowsPage() {
       <PageHeader
         title="Visual Workflow Builder"
         description="Compose a multi-agent workflow as a visual sequence. Each step dispatches to a real agent; Studio records one visible child agent per step, posts every reply to an Automations room and keeps the run history."
-        actions={<Button variant="primary" onClick={() => { setBuilderError(''); setBuilderForm({ name: '', description: '', steps: [newStep(rootAgents[0]?.id || 'agt_core')] }); setBuilderOpen(true); }}><Plus size={14} /> New workflow</Button>}
+        actions={<Button variant="primary" onClick={() => { setBuilderError(''); setBuilderForm({ name: '', description: '', steps: [newStep(rootAgents[0]?.id || 'agt_karen')] }); setBuilderOpen(true); }}><Plus size={14} /> New workflow</Button>}
       />
       {error && <ErrorNotice message={error} onDismiss={() => setError('')} />}
 
@@ -166,7 +166,7 @@ export function WorkflowsPage() {
               icon={<WorkflowIcon size={22} />}
               title="No workflow selected"
               description="Create a workflow such as: Scout analyzes architecture → Reviewer scans security → Core plans a fix. Then run it and watch the timeline and subagent tree."
-              action={<Button variant="accent" onClick={() => { setBuilderForm({ name: 'Analyze, review and plan', description: 'Three real NeuroForge steps', steps: [newStep('agt_scout'), newStep('agt_reviewer'), newStep('agt_core')] }); setBuilderOpen(true); }}>Build a starter workflow</Button>}
+              action={<Button variant="accent" onClick={() => { const first = rootAgents[0]?.id || 'agt_karen'; const second = rootAgents[1]?.id || first; setBuilderForm({ name: 'Analyze and review', description: 'Two real agent steps with NeuroForge advisory analysis', steps: [newStep(first), newStep(second)] }); setBuilderOpen(true); }}>Build a starter workflow</Button>}
             />
           ) : (
             <>
@@ -262,7 +262,7 @@ export function WorkflowsPage() {
         </div>
         <div className="section-head" style={{ marginTop: 4 }}>
           <h3 className="section-title">Steps ({builderForm.steps.length})</h3>
-          <Button size="sm" onClick={() => setBuilderForm({ ...builderForm, steps: [...builderForm.steps, newStep(rootAgents[0]?.id || 'agt_core')] })}><Plus size={13} /> Add step</Button>
+          <Button size="sm" onClick={() => setBuilderForm({ ...builderForm, steps: [...builderForm.steps, newStep(rootAgents[0]?.id || 'agt_karen')] })}><Plus size={13} /> Add step</Button>
         </div>
         {builderForm.steps.map((step, index) => (
           <div className="step-editor" key={step.key}>

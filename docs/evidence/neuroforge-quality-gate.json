@@ -36,19 +36,19 @@
       {
         "name": "no blocking findings",
         "status": "passed",
-        "reason": "37 finding(s), none critical/high",
+        "reason": "38 finding(s), none critical/high",
         "required": true
       }
     ],
     "summary": "all required checks passed with executed evidence"
   },
-  "gate_markdown": "## Quality Gate — PASS\n\nall required checks passed with executed evidence\n\n| Check | Required | Result | Detail |\n|---|---|---|---|\n| no failing evidence | yes | `passed` | all recorded evidence is non-failing |\n| tests executed and passed | yes | `passed` | 2 passed evidence item(s): tests: .venv\\Scripts\\python.exe -m pytest -o addopts= -q backend/tests/test_v2_features.py -k \"not infinity\", browser audit: http://127.0.0.1:8899/?token=qa-token |\n| real database verification | no | `not_applicable` | not required for this task |\n| real browser verification | yes | `passed` | 1 browser evidence item(s) passed |\n| static/security scan | yes | `passed` | 1 static evidence item(s) passed |\n| no blocking findings | yes | `passed` | 37 finding(s), none critical/high |\n",
+  "gate_markdown": "## Quality Gate — PASS\n\nall required checks passed with executed evidence\n\n| Check | Required | Result | Detail |\n|---|---|---|---|\n| no failing evidence | yes | `passed` | all recorded evidence is non-failing |\n| tests executed and passed | yes | `passed` | 2 passed evidence item(s): tests: .venv\\Scripts\\python.exe -m pytest -o addopts= -q backend/tests/test_v2_features.py -k \"not infinity\", browser audit: http://127.0.0.1:8899/?token=qa-token |\n| real database verification | no | `not_applicable` | not required for this task |\n| real browser verification | yes | `passed` | 1 browser evidence item(s) passed |\n| static/security scan | yes | `passed` | 1 static evidence item(s) passed |\n| no blocking findings | yes | `passed` | 38 finding(s), none critical/high |\n",
   "evidence": [
     {
       "kind": "command",
       "name": "tests: .venv\\Scripts\\python.exe -m pytest -o addopts= -q backend/tests/test_v2_features.py -k \"not infinity\"",
       "status": "passed",
-      "actual": "exit=0; passed=13, deselected=2",
+      "actual": "exit=0; passed=16, deselected=2",
       "expected": "exit code 0 and at least one executed test",
       "input_data": {
         "command": [
@@ -80,18 +80,18 @@
         "exit_code": 0,
         "timed_out": false,
         "counts": {
-          "passed": 13,
+          "passed": 16,
           "deselected": 2
         },
-        "stdout_tail": ".............                                                            [100%]\n============================== warnings summary ===============================\n.venv\\Lib\\site-packages\\fastapi\\testclient.py:1\n  D:\\NeuroForge-Studio\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n13 passed, 2 deselected, 1 warning in 172.04s (0:02:52)\n",
+        "stdout_tail": "................                                                         [100%]\n============================== warnings summary ===============================\n.venv\\Lib\\site-packages\\fastapi\\testclient.py:1\n  D:\\NeuroForge-Studio\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n16 passed, 2 deselected, 1 warning in 143.96s (0:02:23)\n",
         "stderr_tail": "",
-        "duration_ms": 176935
+        "duration_ms": 145916
       },
       "artifacts": [],
       "source_files": [],
-      "started_at": "2026-12-21T10:33:08Z",
-      "duration_ms": 176935,
-      "id": "ev-3b80372da4d5"
+      "started_at": "2026-12-21T19:24:54Z",
+      "duration_ms": 145916,
+      "id": "ev-149db665e5ff"
     },
     {
       "kind": "command",
@@ -127,20 +127,20 @@
         "counts": {},
         "stdout_tail": "All checks passed!\n",
         "stderr_tail": "",
-        "duration_ms": 203,
+        "duration_ms": 153,
         "role": "lint"
       },
       "artifacts": [],
       "source_files": [],
-      "started_at": "2026-12-21T10:33:08Z",
-      "duration_ms": 203,
-      "id": "ev-99ba9ffc2f11"
+      "started_at": "2026-12-21T19:24:54Z",
+      "duration_ms": 153,
+      "id": "ev-b9812e381ca1"
     },
     {
       "kind": "static",
       "name": "security static scan (secrets + dangerous patterns)",
       "status": "passed",
-      "actual": "37 finding(s): 0 high/critical, 37 medium/low",
+      "actual": "38 finding(s): 0 high/critical, 38 medium/low",
       "expected": "no critical/high secret or static-security findings",
       "input_data": null,
       "details": {
@@ -151,12 +151,12 @@
             "category": "static-security",
             "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
             "evidence": [
-              "backend/studio_backend/store.py:413: self.db.execute(f\"UPDATE projects SET {assignments} WHERE id = ?\", [*updates.values(), project_id])"
+              "backend/studio_backend/store.py:415: self.db.execute(f\"UPDATE projects SET {assignments} WHERE id = ?\", [*updates.values(), project_id])"
             ],
             "file": "backend/studio_backend/store.py",
-            "line": 413,
+            "line": 415,
             "blocks_completion": false,
-            "id": "fnd-586b4887fa34"
+            "id": "fnd-47f4ab4f27b8"
           },
           {
             "title": "SQL query built with string formatting; use parameterized queries",
@@ -164,12 +164,12 @@
             "category": "static-security",
             "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
             "evidence": [
-              "backend/studio_backend/store.py:429: self.db.execute(f\"DELETE FROM {table} WHERE project_id = ?\", (project_id,))"
+              "backend/studio_backend/store.py:431: self.db.execute(f\"DELETE FROM {table} WHERE project_id = ?\", (project_id,))"
             ],
             "file": "backend/studio_backend/store.py",
-            "line": 429,
+            "line": 431,
             "blocks_completion": false,
-            "id": "fnd-8b380baad0b2"
+            "id": "fnd-ee3ba4d4ba23"
           },
           {
             "title": "SQL query built with string formatting; use parameterized queries",
@@ -177,12 +177,12 @@
             "category": "static-security",
             "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
             "evidence": [
-              "backend/studio_backend/store.py:549: self.db.execute(f\"UPDATE projects_rooms SET {assignments} WHERE id = ?\", [*updates.values(), room_id])"
+              "backend/studio_backend/store.py:559: self.db.execute(f\"UPDATE projects_rooms SET {assignments} WHERE id = ?\", [*updates.values(), room_id])"
             ],
             "file": "backend/studio_backend/store.py",
-            "line": 549,
+            "line": 559,
             "blocks_completion": false,
-            "id": "fnd-45a6493d6998"
+            "id": "fnd-84f39f60f2c2"
           },
           {
             "title": "SQL query built with string formatting; use parameterized queries",
@@ -190,12 +190,12 @@
             "category": "static-security",
             "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
             "evidence": [
-              "backend/studio_backend/store.py:558: self.db.execute(f\"DELETE FROM {table} WHERE room_id = ?\", (room_id,))"
+              "backend/studio_backend/store.py:568: self.db.execute(f\"DELETE FROM {table} WHERE room_id = ?\", (room_id,))"
             ],
             "file": "backend/studio_backend/store.py",
-            "line": 558,
+            "line": 568,
             "blocks_completion": false,
-            "id": "fnd-016b962d51b7"
+            "id": "fnd-1dfbce67fde3"
           },
           {
             "title": "SQL query built with string formatting; use parameterized queries",
@@ -203,12 +203,12 @@
             "category": "static-security",
             "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
             "evidence": [
-              "backend/studio_backend/store.py:1314: self.db.execute(f\"UPDATE agents SET {assignments} WHERE id = ?\", [*updates.values(), agent_id])"
+              "backend/studio_backend/store.py:1290: self.db.execute(f\"DELETE FROM {table} WHERE room_id = ?\", (room_id,))"
             ],
             "file": "backend/studio_backend/store.py",
-            "line": 1314,
+            "line": 1290,
             "blocks_completion": false,
-            "id": "fnd-d26cf9c187eb"
+            "id": "fnd-a6413c7bb298"
           },
           {
             "title": "SQL query built with string formatting; use parameterized queries",
@@ -216,12 +216,12 @@
             "category": "static-security",
             "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
             "evidence": [
-              "backend/studio_backend/store.py:1495: self.db.execute(f\"UPDATE providers SET {assignments} WHERE id = ?\", [*updates.values(), provider_id])"
+              "backend/studio_backend/store.py:1410: self.db.execute(f\"UPDATE agents SET {assignments} WHERE id = ?\", [*updates.values(), agent_id])"
             ],
             "file": "backend/studio_backend/store.py",
-            "line": 1495,
+            "line": 1410,
             "blocks_completion": false,
-            "id": "fnd-c3b314cc2458"
+            "id": "fnd-bf8fd843db23"
           },
           {
             "title": "SQL query built with string formatting; use parameterized queries",
@@ -229,12 +229,12 @@
             "category": "static-security",
             "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
             "evidence": [
-              "backend/studio_backend/store.py:1547: self.db.execute(f\"UPDATE providers SET {assignments} WHERE id = ?\", [*updates.values(), provider_id])"
+              "backend/studio_backend/store.py:1591: self.db.execute(f\"UPDATE providers SET {assignments} WHERE id = ?\", [*updates.values(), provider_id])"
             ],
             "file": "backend/studio_backend/store.py",
-            "line": 1547,
+            "line": 1591,
             "blocks_completion": false,
-            "id": "fnd-3fa99ffa2d38"
+            "id": "fnd-fe0ed73ccfe7"
           },
           {
             "title": "SQL query built with string formatting; use parameterized queries",
@@ -242,12 +242,12 @@
             "category": "static-security",
             "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
             "evidence": [
-              "backend/studio_backend/store.py:1651: self.db.execute(f\"UPDATE tasks SET {assignments} WHERE id = ?\", [*updates.values(), task_id])"
+              "backend/studio_backend/store.py:1643: self.db.execute(f\"UPDATE providers SET {assignments} WHERE id = ?\", [*updates.values(), provider_id])"
             ],
             "file": "backend/studio_backend/store.py",
-            "line": 1651,
+            "line": 1643,
             "blocks_completion": false,
-            "id": "fnd-3fdc30b0eb7f"
+            "id": "fnd-9d21fb55d500"
           },
           {
             "title": "SQL query built with string formatting; use parameterized queries",
@@ -255,12 +255,12 @@
             "category": "static-security",
             "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
             "evidence": [
-              "backend/studio_backend/store.py:1726: self.db.execute(f\"UPDATE workflows SET {assignments} WHERE id = ?\", [*updates.values(), workflow_id])"
+              "backend/studio_backend/store.py:1747: self.db.execute(f\"UPDATE tasks SET {assignments} WHERE id = ?\", [*updates.values(), task_id])"
             ],
             "file": "backend/studio_backend/store.py",
-            "line": 1726,
+            "line": 1747,
             "blocks_completion": false,
-            "id": "fnd-6d6561a571d9"
+            "id": "fnd-11704602c340"
           },
           {
             "title": "SQL query built with string formatting; use parameterized queries",
@@ -268,12 +268,25 @@
             "category": "static-security",
             "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
             "evidence": [
-              "backend/studio_backend/store.py:4392: self.db.execute(f\"UPDATE run_tasks SET {assignments} WHERE id = ?\", [*updates.values(), task_id])"
+              "backend/studio_backend/store.py:1822: self.db.execute(f\"UPDATE workflows SET {assignments} WHERE id = ?\", [*updates.values(), workflow_id])"
             ],
             "file": "backend/studio_backend/store.py",
-            "line": 4392,
+            "line": 1822,
             "blocks_completion": false,
-            "id": "fnd-f108166b1a04"
+            "id": "fnd-b33c3f0d672f"
+          },
+          {
+            "title": "SQL query built with string formatting; use parameterized queries",
+            "severity": "medium",
+            "category": "static-security",
+            "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
+            "evidence": [
+              "backend/studio_backend/store.py:4489: self.db.execute(f\"UPDATE run_tasks SET {assignments} WHERE id = ?\", [*updates.values(), task_id])"
+            ],
+            "file": "backend/studio_backend/store.py",
+            "line": 4489,
+            "blocks_completion": false,
+            "id": "fnd-58547ecad383"
           },
           {
             "title": "raw HTML injection in React requires a sanitizer and justification",
@@ -286,7 +299,7 @@
             "file": "desktop/frontend/src/pages/Mobile.tsx",
             "line": 110,
             "blocks_completion": false,
-            "id": "fnd-1bcf161fdff3"
+            "id": "fnd-14ccbde3ac04"
           },
           {
             "title": "innerHTML assignment can introduce XSS; prefer textContent",
@@ -294,12 +307,12 @@
             "category": "static-security",
             "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
             "evidence": [
-              "desktop/mobile/src/main.js:525: root.innerHTML = `"
+              "desktop/mobile/src/main.js:535: root.innerHTML = `"
             ],
             "file": "desktop/mobile/src/main.js",
-            "line": 525,
+            "line": 535,
             "blocks_completion": false,
-            "id": "fnd-c448daf15cea"
+            "id": "fnd-7561e31a296e"
           },
           {
             "title": "innerHTML assignment can introduce XSS; prefer textContent",
@@ -307,207 +320,12 @@
             "category": "static-security",
             "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
             "evidence": [
-              "desktop/mobile/src/main.js:552: root.innerHTML = `"
+              "desktop/mobile/src/main.js:562: root.innerHTML = `"
             ],
             "file": "desktop/mobile/src/main.js",
-            "line": 552,
-            "blocks_completion": false,
-            "id": "fnd-f204818dd35c"
-          },
-          {
-            "title": "innerHTML assignment can introduce XSS; prefer textContent",
-            "severity": "medium",
-            "category": "static-security",
-            "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
-            "evidence": [
-              "desktop/mobile/src/main.js:568: root.innerHTML = `"
-            ],
-            "file": "desktop/mobile/src/main.js",
-            "line": 568,
-            "blocks_completion": false,
-            "id": "fnd-5aff1db42f1b"
-          },
-          {
-            "title": "innerHTML assignment can introduce XSS; prefer textContent",
-            "severity": "medium",
-            "category": "static-security",
-            "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
-            "evidence": [
-              "desktop/mobile/src/main.js:583: node.innerHTML = `"
-            ],
-            "file": "desktop/mobile/src/main.js",
-            "line": 583,
-            "blocks_completion": false,
-            "id": "fnd-5b5032410171"
-          },
-          {
-            "title": "innerHTML assignment can introduce XSS; prefer textContent",
-            "severity": "medium",
-            "category": "static-security",
-            "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
-            "evidence": [
-              "desktop/mobile/src/main.js:602: node.innerHTML = messages.length ? `<div class=\"m-status-strip\">${escapeHtml(messages[0])}<button type=\"button\" data-action=\"reconnect\" aria-label=\"Reconnect\">Retry</button></div>` : '';"
-            ],
-            "file": "desktop/mobile/src/main.js",
-            "line": 602,
-            "blocks_completion": false,
-            "id": "fnd-6f973f69b376"
-          },
-          {
-            "title": "innerHTML assignment can introduce XSS; prefer textContent",
-            "severity": "medium",
-            "category": "static-security",
-            "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
-            "evidence": [
-              "desktop/mobile/src/main.js:609: node.innerHTML = `"
-            ],
-            "file": "desktop/mobile/src/main.js",
-            "line": 609,
-            "blocks_completion": false,
-            "id": "fnd-436e9dbe9e8e"
-          },
-          {
-            "title": "innerHTML assignment can introduce XSS; prefer textContent",
-            "severity": "medium",
-            "category": "static-security",
-            "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
-            "evidence": [
-              "desktop/mobile/src/main.js:624: if (!run) { node.innerHTML = ''; return; }"
-            ],
-            "file": "desktop/mobile/src/main.js",
-            "line": 624,
-            "blocks_completion": false,
-            "id": "fnd-0ca320800a5a"
-          },
-          {
-            "title": "innerHTML assignment can introduce XSS; prefer textContent",
-            "severity": "medium",
-            "category": "static-security",
-            "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
-            "evidence": [
-              "desktop/mobile/src/main.js:628: node.innerHTML = `"
-            ],
-            "file": "desktop/mobile/src/main.js",
-            "line": 628,
-            "blocks_completion": false,
-            "id": "fnd-b2ecda5048c8"
-          },
-          {
-            "title": "innerHTML assignment can introduce XSS; prefer textContent",
-            "severity": "medium",
-            "category": "static-security",
-            "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
-            "evidence": [
-              "desktop/mobile/src/main.js:648: intro.innerHTML = messages.length === 0 && pending.length === 0 ? `"
-            ],
-            "file": "desktop/mobile/src/main.js",
-            "line": 648,
-            "blocks_completion": false,
-            "id": "fnd-6d6f83f90da2"
-          },
-          {
-            "title": "innerHTML assignment can introduce XSS; prefer textContent",
-            "severity": "medium",
-            "category": "static-security",
-            "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
-            "evidence": [
-              "desktop/mobile/src/main.js:677: node.innerHTML = rows + pending.map((item) => messageHtml({ ...item, pending: true })).join('') + cardsHtml.join('');"
-            ],
-            "file": "desktop/mobile/src/main.js",
-            "line": 677,
-            "blocks_completion": false,
-            "id": "fnd-328c21476a03"
-          },
-          {
-            "title": "innerHTML assignment can introduce XSS; prefer textContent",
-            "severity": "medium",
-            "category": "static-security",
-            "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
-            "evidence": [
-              "desktop/mobile/src/main.js:724: node.innerHTML = `"
-            ],
-            "file": "desktop/mobile/src/main.js",
-            "line": 724,
-            "blocks_completion": false,
-            "id": "fnd-ebf5720efbf7"
-          },
-          {
-            "title": "innerHTML assignment can introduce XSS; prefer textContent",
-            "severity": "medium",
-            "category": "static-security",
-            "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
-            "evidence": [
-              "desktop/mobile/src/main.js:759: if (!state.sheetOpen) { node.innerHTML = ''; return; }"
-            ],
-            "file": "desktop/mobile/src/main.js",
-            "line": 759,
-            "blocks_completion": false,
-            "id": "fnd-c71f1c6a403c"
-          },
-          {
-            "title": "innerHTML assignment can introduce XSS; prefer textContent",
-            "severity": "medium",
-            "category": "static-security",
-            "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
-            "evidence": [
-              "desktop/mobile/src/main.js:761: node.innerHTML = `"
-            ],
-            "file": "desktop/mobile/src/main.js",
-            "line": 761,
-            "blocks_completion": false,
-            "id": "fnd-268d7a71e7f6"
-          },
-          {
-            "title": "innerHTML assignment can introduce XSS; prefer textContent",
-            "severity": "medium",
-            "category": "static-security",
-            "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
-            "evidence": [
-              "release/win-unpacked/resources/renderer/assets/index-DkKH5oaM.js:48: `+s.stack}}function ga(e){switch(typeof e){case\"bigint\":case\"boolean\":case\"number\":case\"string\":case\"undefined\":return e;case\"object\":return e;default:return\"\"}}function vd(e){var t=e.type;return(e=e."
-            ],
-            "file": "release/win-unpacked/resources/renderer/assets/index-DkKH5oaM.js",
-            "line": 48,
-            "blocks_completion": false,
-            "id": "fnd-5612ea30dcdd"
-          },
-          {
-            "title": "innerHTML assignment can introduce XSS; prefer textContent",
-            "severity": "medium",
-            "category": "static-security",
-            "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
-            "evidence": [
-              "release/win-unpacked/resources/renderer/assets/index-DkKH5oaM.js:49: `).replace(hg,\"\")}function kf(e,t){return t=Nf(t),Nf(e)===t}function cc(){}function lt(e,t,s,n,l,i){switch(s){case\"children\":typeof n==\"string\"?t===\"body\"||t===\"textarea\"&&n===\"\"||xn(e,n):(typeof n==\""
-            ],
-            "file": "release/win-unpacked/resources/renderer/assets/index-DkKH5oaM.js",
-            "line": 49,
-            "blocks_completion": false,
-            "id": "fnd-1c5cba47a5b0"
-          },
-          {
-            "title": "raw HTML injection in React requires a sanitizer and justification",
-            "severity": "medium",
-            "category": "static-security",
-            "message": "raw HTML injection in React requires a sanitizer and justification (static.js-dangerous-html)",
-            "evidence": [
-              "release/win-unpacked/resources/renderer/assets/index-DkKH5oaM.js:49: `).replace(hg,\"\")}function kf(e,t){return t=Nf(t),Nf(e)===t}function cc(){}function lt(e,t,s,n,l,i){switch(s){case\"children\":typeof n==\"string\"?t===\"body\"||t===\"textarea\"&&n===\"\"||xn(e,n):(typeof n==\""
-            ],
-            "file": "release/win-unpacked/resources/renderer/assets/index-DkKH5oaM.js",
-            "line": 49,
-            "blocks_completion": false,
-            "id": "fnd-d94ac9426465"
-          },
-          {
-            "title": "raw HTML injection in React requires a sanitizer and justification",
-            "severity": "medium",
-            "category": "static-security",
-            "message": "raw HTML injection in React requires a sanitizer and justification (static.js-dangerous-html)",
-            "evidence": [
-              "release/win-unpacked/resources/renderer/assets/index-DkKH5oaM.js:562: </style></head><body><main><span class=\"badge\">Studio Browser</span><h1>NeuroForge Studio · Built-in Browser</h1><p>Type any address above to browse, log in to a service for an agent, or run a visual "
-            ],
-            "file": "release/win-unpacked/resources/renderer/assets/index-DkKH5oaM.js",
             "line": 562,
             "blocks_completion": false,
-            "id": "fnd-f2c0e632f6eb"
+            "id": "fnd-172c786e5ac5"
           },
           {
             "title": "innerHTML assignment can introduce XSS; prefer textContent",
@@ -515,12 +333,207 @@
             "category": "static-security",
             "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
             "evidence": [
-              "release/win-unpacked/resources/renderer/mobile/app.js:30: </div>`,ie.booted=!0,Fc()),dr(),ft(),xl(),vi(),Zt(),Yt(),Zr()}function Dc(i){ie.booted=!1,i.innerHTML=`"
+              "desktop/mobile/src/main.js:578: root.innerHTML = `"
+            ],
+            "file": "desktop/mobile/src/main.js",
+            "line": 578,
+            "blocks_completion": false,
+            "id": "fnd-457b3625f778"
+          },
+          {
+            "title": "innerHTML assignment can introduce XSS; prefer textContent",
+            "severity": "medium",
+            "category": "static-security",
+            "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
+            "evidence": [
+              "desktop/mobile/src/main.js:593: node.innerHTML = `"
+            ],
+            "file": "desktop/mobile/src/main.js",
+            "line": 593,
+            "blocks_completion": false,
+            "id": "fnd-a869d7390961"
+          },
+          {
+            "title": "innerHTML assignment can introduce XSS; prefer textContent",
+            "severity": "medium",
+            "category": "static-security",
+            "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
+            "evidence": [
+              "desktop/mobile/src/main.js:612: node.innerHTML = messages.length ? `<div class=\"m-status-strip\">${escapeHtml(messages[0])}<button type=\"button\" data-action=\"reconnect\" aria-label=\"Reconnect\">Retry</button></div>` : '';"
+            ],
+            "file": "desktop/mobile/src/main.js",
+            "line": 612,
+            "blocks_completion": false,
+            "id": "fnd-10423efe667c"
+          },
+          {
+            "title": "innerHTML assignment can introduce XSS; prefer textContent",
+            "severity": "medium",
+            "category": "static-security",
+            "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
+            "evidence": [
+              "desktop/mobile/src/main.js:619: node.innerHTML = `"
+            ],
+            "file": "desktop/mobile/src/main.js",
+            "line": 619,
+            "blocks_completion": false,
+            "id": "fnd-5ec98c5d04ad"
+          },
+          {
+            "title": "innerHTML assignment can introduce XSS; prefer textContent",
+            "severity": "medium",
+            "category": "static-security",
+            "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
+            "evidence": [
+              "desktop/mobile/src/main.js:634: if (!run) { node.innerHTML = ''; return; }"
+            ],
+            "file": "desktop/mobile/src/main.js",
+            "line": 634,
+            "blocks_completion": false,
+            "id": "fnd-113b7dae7e2c"
+          },
+          {
+            "title": "innerHTML assignment can introduce XSS; prefer textContent",
+            "severity": "medium",
+            "category": "static-security",
+            "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
+            "evidence": [
+              "desktop/mobile/src/main.js:638: node.innerHTML = `"
+            ],
+            "file": "desktop/mobile/src/main.js",
+            "line": 638,
+            "blocks_completion": false,
+            "id": "fnd-4f19a99500a2"
+          },
+          {
+            "title": "innerHTML assignment can introduce XSS; prefer textContent",
+            "severity": "medium",
+            "category": "static-security",
+            "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
+            "evidence": [
+              "desktop/mobile/src/main.js:658: intro.innerHTML = messages.length === 0 && pending.length === 0 ? `"
+            ],
+            "file": "desktop/mobile/src/main.js",
+            "line": 658,
+            "blocks_completion": false,
+            "id": "fnd-31f542d647ac"
+          },
+          {
+            "title": "innerHTML assignment can introduce XSS; prefer textContent",
+            "severity": "medium",
+            "category": "static-security",
+            "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
+            "evidence": [
+              "desktop/mobile/src/main.js:687: node.innerHTML = rows + pending.map((item) => messageHtml({ ...item, pending: true })).join('') + cardsHtml.join('');"
+            ],
+            "file": "desktop/mobile/src/main.js",
+            "line": 687,
+            "blocks_completion": false,
+            "id": "fnd-53cd4d12dfbd"
+          },
+          {
+            "title": "innerHTML assignment can introduce XSS; prefer textContent",
+            "severity": "medium",
+            "category": "static-security",
+            "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
+            "evidence": [
+              "desktop/mobile/src/main.js:737: node.innerHTML = `"
+            ],
+            "file": "desktop/mobile/src/main.js",
+            "line": 737,
+            "blocks_completion": false,
+            "id": "fnd-42a5a2fd5a81"
+          },
+          {
+            "title": "innerHTML assignment can introduce XSS; prefer textContent",
+            "severity": "medium",
+            "category": "static-security",
+            "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
+            "evidence": [
+              "desktop/mobile/src/main.js:783: if (!state.sheetOpen) { node.innerHTML = ''; return; }"
+            ],
+            "file": "desktop/mobile/src/main.js",
+            "line": 783,
+            "blocks_completion": false,
+            "id": "fnd-5b523b86bf37"
+          },
+          {
+            "title": "innerHTML assignment can introduce XSS; prefer textContent",
+            "severity": "medium",
+            "category": "static-security",
+            "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
+            "evidence": [
+              "desktop/mobile/src/main.js:785: node.innerHTML = `"
+            ],
+            "file": "desktop/mobile/src/main.js",
+            "line": 785,
+            "blocks_completion": false,
+            "id": "fnd-3fbc65a66098"
+          },
+          {
+            "title": "innerHTML assignment can introduce XSS; prefer textContent",
+            "severity": "medium",
+            "category": "static-security",
+            "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
+            "evidence": [
+              "release/win-unpacked/resources/renderer/assets/index-DHjg_7o1.js:48: `+n.stack}}function He(e){switch(typeof e){case\"bigint\":case\"boolean\":case\"number\":case\"string\":case\"undefined\":return e;case\"object\":return e;default:return\"\"}}function lt(e){var a=e.type;return(e=e."
+            ],
+            "file": "release/win-unpacked/resources/renderer/assets/index-DHjg_7o1.js",
+            "line": 48,
+            "blocks_completion": false,
+            "id": "fnd-0e792bc5014b"
+          },
+          {
+            "title": "innerHTML assignment can introduce XSS; prefer textContent",
+            "severity": "medium",
+            "category": "static-security",
+            "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
+            "evidence": [
+              "release/win-unpacked/resources/renderer/assets/index-DHjg_7o1.js:49: `).replace(_g,\"\")}function Th(e,a){return a=Ah(a),Ah(e)===a}function vr(){}function dt(e,a,n,s,l,i){switch(n){case\"children\":typeof s==\"string\"?a===\"body\"||a===\"textarea\"&&s===\"\"||ks(e,s):(typeof s==\""
+            ],
+            "file": "release/win-unpacked/resources/renderer/assets/index-DHjg_7o1.js",
+            "line": 49,
+            "blocks_completion": false,
+            "id": "fnd-983478b0a35e"
+          },
+          {
+            "title": "raw HTML injection in React requires a sanitizer and justification",
+            "severity": "medium",
+            "category": "static-security",
+            "message": "raw HTML injection in React requires a sanitizer and justification (static.js-dangerous-html)",
+            "evidence": [
+              "release/win-unpacked/resources/renderer/assets/index-DHjg_7o1.js:49: `).replace(_g,\"\")}function Th(e,a){return a=Ah(a),Ah(e)===a}function vr(){}function dt(e,a,n,s,l,i){switch(n){case\"children\":typeof s==\"string\"?a===\"body\"||a===\"textarea\"&&s===\"\"||ks(e,s):(typeof s==\""
+            ],
+            "file": "release/win-unpacked/resources/renderer/assets/index-DHjg_7o1.js",
+            "line": 49,
+            "blocks_completion": false,
+            "id": "fnd-cdbcaea114e0"
+          },
+          {
+            "title": "raw HTML injection in React requires a sanitizer and justification",
+            "severity": "medium",
+            "category": "static-security",
+            "message": "raw HTML injection in React requires a sanitizer and justification (static.js-dangerous-html)",
+            "evidence": [
+              "release/win-unpacked/resources/renderer/assets/index-DHjg_7o1.js:572: </style></head><body><main><span class=\"badge\">Studio Browser</span><h1>NeuroForge Studio · Built-in Browser</h1><p>Type any address above to browse, log in to a service for an agent, or run a visual "
+            ],
+            "file": "release/win-unpacked/resources/renderer/assets/index-DHjg_7o1.js",
+            "line": 572,
+            "blocks_completion": false,
+            "id": "fnd-cc78aff25e57"
+          },
+          {
+            "title": "innerHTML assignment can introduce XSS; prefer textContent",
+            "severity": "medium",
+            "category": "static-security",
+            "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
+            "evidence": [
+              "release/win-unpacked/resources/renderer/mobile/app.js:30: </div>`,oe.booted=!0,Fc()),dr(),ft(),xl(),_i(),Zt(),Yt(),en()}function Dc(i){oe.booted=!1,i.innerHTML=`"
             ],
             "file": "release/win-unpacked/resources/renderer/mobile/app.js",
             "line": 30,
             "blocks_completion": false,
-            "id": "fnd-54c09c8f658b"
+            "id": "fnd-2c3a2ae6dff9"
           },
           {
             "title": "innerHTML assignment can introduce XSS; prefer textContent",
@@ -528,12 +541,12 @@
             "category": "static-security",
             "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
             "evidence": [
-              "release/win-unpacked/resources/renderer/mobile/app.js:41: </div>`}function Uc(i){ie.booted=!1,i.innerHTML=`"
+              "release/win-unpacked/resources/renderer/mobile/app.js:41: </div>`}function Uc(i){oe.booted=!1,i.innerHTML=`"
             ],
             "file": "release/win-unpacked/resources/renderer/mobile/app.js",
             "line": 41,
             "blocks_completion": false,
-            "id": "fnd-73489424de50"
+            "id": "fnd-57ca627f0521"
           },
           {
             "title": "innerHTML assignment can introduce XSS; prefer textContent",
@@ -541,12 +554,12 @@
             "category": "static-security",
             "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
             "evidence": [
-              "release/win-unpacked/resources/renderer/mobile/app.js:47: </div>`}function dr(){const i=rt(\"mHeader\");if(!i)return;const n=ie.status===\"online\"&&ie.desktopOnline,r=n?\"Connected\":ie.status===\"connecting\"?\"Connecting…\":\"Offline\",l=\"Notification\"in window?Notif"
+              "release/win-unpacked/resources/renderer/mobile/app.js:47: </div>`}function dr(){const i=Je(\"mHeader\");if(!i)return;const n=oe.status===\"online\"&&oe.desktopOnline,r=n?\"Connected\":oe.status===\"connecting\"?\"Connecting…\":\"Offline\",a=\"Notification\"in window?Notif"
             ],
             "file": "release/win-unpacked/resources/renderer/mobile/app.js",
             "line": 47,
             "blocks_completion": false,
-            "id": "fnd-dc45b5c33598"
+            "id": "fnd-7345759c9e53"
           },
           {
             "title": "innerHTML assignment can introduce XSS; prefer textContent",
@@ -554,12 +567,12 @@
             "category": "static-security",
             "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
             "evidence": [
-              "release/win-unpacked/resources/renderer/mobile/app.js:56: </div>`}function ft(){const i=rt(\"mStatus\");if(!i)return;const n=[];ie.status!==\"online\"?n.push(\"Connecting to the encrypted relay…\"):ie.desktopOnline||n.push(\"Relay connected. Waiting for NeuroForge "
+              "release/win-unpacked/resources/renderer/mobile/app.js:56: </div>`}function ft(){const i=Je(\"mStatus\");if(!i)return;const n=[];oe.status!==\"online\"?n.push(\"Connecting to the encrypted relay…\"):oe.desktopOnline||n.push(\"Relay connected. Waiting for NeuroForge "
             ],
             "file": "release/win-unpacked/resources/renderer/mobile/app.js",
             "line": 56,
             "blocks_completion": false,
-            "id": "fnd-12890c4726ac"
+            "id": "fnd-c01c6bf07d11"
           },
           {
             "title": "innerHTML assignment can introduce XSS; prefer textContent",
@@ -567,12 +580,12 @@
             "category": "static-security",
             "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
             "evidence": [
-              "release/win-unpacked/resources/renderer/mobile/app.js:64: </div>`}function vi(){const i=rt(\"mTasks\");if(!i)return;const n=jc();if(!n){i.innerHTML=\"\";return}const r=n.task_counts||{total:n.tasks?.length||0,done:0},l=(n.tasks||[]).find(t=>t.status===\"in_progre"
+              "release/win-unpacked/resources/renderer/mobile/app.js:64: </div>`}function _i(){const i=Je(\"mTasks\");if(!i)return;const n=jc();if(!n){i.innerHTML=\"\";return}const r=n.task_counts||{total:n.tasks?.length||0,done:0},a=(n.tasks||[]).find(t=>t.status===\"in_progre"
             ],
             "file": "release/win-unpacked/resources/renderer/mobile/app.js",
             "line": 64,
             "blocks_completion": false,
-            "id": "fnd-7cb07f99056d"
+            "id": "fnd-a4b4899f513a"
           },
           {
             "title": "innerHTML assignment can introduce XSS; prefer textContent",
@@ -580,12 +593,12 @@
             "category": "static-security",
             "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
             "evidence": [
-              "release/win-unpacked/resources/renderer/mobile/app.js:72: </div>`}function Zt(){const i=rt(\"mMessages\"),n=rt(\"mIntro\");if(!i)return;const r=Il(),l=Xr(),c=r?[...r.messages||[]]:[],t=ie.pending.filter(u=>r?u.room_id===r.id:!0);n&&(n.innerHTML=c.length===0&&t.l"
+              "release/win-unpacked/resources/renderer/mobile/app.js:72: </div>`}function Zt(){const i=Je(\"mMessages\"),n=Je(\"mIntro\");if(!i)return;const r=Il(),a=Jr(),c=r?[...r.messages||[]]:[],t=oe.pending.filter(u=>r?u.room_id===r.id:!0);n&&(n.innerHTML=c.length===0&&t.l"
             ],
             "file": "release/win-unpacked/resources/renderer/mobile/app.js",
             "line": 72,
             "blocks_completion": false,
-            "id": "fnd-e1365bdd7f1a"
+            "id": "fnd-2c0a6a7699fe"
           },
           {
             "title": "innerHTML assignment can introduce XSS; prefer textContent",
@@ -593,12 +606,12 @@
             "category": "static-security",
             "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
             "evidence": [
-              "release/win-unpacked/resources/renderer/mobile/app.js:82: </div>`:\"\");const o=ie.interactions.filter(u=>u.status===\"waiting\"&&(!r||!u.room_id||u.room_id===r.id)),d=[];for(const u of c){const p=u.artifact?.evidence?.interactions||[];for(const y of p){const g="
+              "release/win-unpacked/resources/renderer/mobile/app.js:82: </div>`:\"\");const o=oe.interactions.filter(u=>u.status===\"waiting\"&&(!r||!u.room_id||u.room_id===r.id)),d=[];for(const u of c){const p=u.artifact?.evidence?.interactions||[];for(const y of p){const g="
             ],
             "file": "release/win-unpacked/resources/renderer/mobile/app.js",
             "line": 82,
             "blocks_completion": false,
-            "id": "fnd-906f1ca15eb9"
+            "id": "fnd-17f24221bf61"
           },
           {
             "title": "innerHTML assignment can introduce XSS; prefer textContent",
@@ -606,12 +619,12 @@
             "category": "static-security",
             "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
             "evidence": [
-              "release/win-unpacked/resources/renderer/mobile/app.js:92: </div>`}function Yt(){const i=rt(\"mComposer\");if(!i)return;const n=\"webkitSpeechRecognition\"in window||\"SpeechRecognition\"in window;i.innerHTML=`"
+              "release/win-unpacked/resources/renderer/mobile/app.js:92: </div>`}function Yt(){const i=Je(\"mComposer\");if(!i)return;const n=\"webkitSpeechRecognition\"in window||\"SpeechRecognition\"in window,r=`Message ${Jr()?.super_agent?\"Karen\":Jr()?.name||\"agent\"}…`;let a="
             ],
             "file": "release/win-unpacked/resources/renderer/mobile/app.js",
             "line": 92,
             "blocks_completion": false,
-            "id": "fnd-bb00b6aeaeae"
+            "id": "fnd-9931bb0a1fb5"
           },
           {
             "title": "innerHTML assignment can introduce XSS; prefer textContent",
@@ -619,20 +632,20 @@
             "category": "static-security",
             "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
             "evidence": [
-              "release/win-unpacked/resources/renderer/mobile/app.js:98: <div class=\"m-composer-hint\">NeuroForge always on · end-to-end encrypted · replies are text + task progress</div>`;const r=rt(\"mInput\");r&&(r.value=ie.draft,r.addEventListener(\"input\",()=>{ie.draft=r."
+              "release/win-unpacked/resources/renderer/mobile/app.js:98: <div class=\"m-composer-hint\">NeuroForge always on · end-to-end encrypted · replies are text + task progress</div>`,a=Je(\"mInput\"),a&&(a.addEventListener(\"input\",()=>{oe.draft=a.value,Zr(a),gr()}),a.ad"
             ],
             "file": "release/win-unpacked/resources/renderer/mobile/app.js",
             "line": 98,
             "blocks_completion": false,
-            "id": "fnd-e32f44546b01"
+            "id": "fnd-32b66a5571cb"
           }
         ]
       },
       "artifacts": [],
       "source_files": [],
-      "started_at": "2026-12-21T10:33:10Z",
+      "started_at": "2026-12-21T19:24:55Z",
       "duration_ms": 0,
-      "id": "ev-5e06d2701830"
+      "id": "ev-3ba09b39efb7"
     },
     {
       "kind": "browser",
@@ -649,8 +662,8 @@
           "url": "http://127.0.0.1:8899/?token=qa-token",
           "status": "passed",
           "error": null,
-          "started_at": "2026-12-21T10:33:10Z",
-          "duration_ms": 5595,
+          "started_at": "2026-12-21T19:24:55Z",
+          "duration_ms": 5992,
           "viewports": [
             {
               "name": "desktop-1440",
@@ -667,7 +680,7 @@
               "client_width": 1440,
               "overflow_elements": [],
               "a11y_issues": [],
-              "screenshot": "D:\\NeuroForge-Studio\\build\\qa-screenshots\\desktop-1440.png",
+              "screenshot": "D:\\NeuroForge-Studio\\build\\qa-gate-screenshots\\desktop-1440.png",
               "status": "passed",
               "error": null
             },
@@ -686,7 +699,7 @@
               "client_width": 1024,
               "overflow_elements": [],
               "a11y_issues": [],
-              "screenshot": "D:\\NeuroForge-Studio\\build\\qa-screenshots\\laptop-1024.png",
+              "screenshot": "D:\\NeuroForge-Studio\\build\\qa-gate-screenshots\\laptop-1024.png",
               "status": "passed",
               "error": null
             },
@@ -705,7 +718,7 @@
               "client_width": 768,
               "overflow_elements": [],
               "a11y_issues": [],
-              "screenshot": "D:\\NeuroForge-Studio\\build\\qa-screenshots\\tablet-768.png",
+              "screenshot": "D:\\NeuroForge-Studio\\build\\qa-gate-screenshots\\tablet-768.png",
               "status": "passed",
               "error": null
             },
@@ -724,7 +737,7 @@
               "client_width": 390,
               "overflow_elements": [],
               "a11y_issues": [],
-              "screenshot": "D:\\NeuroForge-Studio\\build\\qa-screenshots\\mobile-390.png",
+              "screenshot": "D:\\NeuroForge-Studio\\build\\qa-gate-screenshots\\mobile-390.png",
               "status": "passed",
               "error": null
             },
@@ -743,31 +756,31 @@
               "client_width": 320,
               "overflow_elements": [],
               "a11y_issues": [],
-              "screenshot": "D:\\NeuroForge-Studio\\build\\qa-screenshots\\small-320.png",
+              "screenshot": "D:\\NeuroForge-Studio\\build\\qa-gate-screenshots\\small-320.png",
               "status": "passed",
               "error": null
             }
           ],
           "artifacts": [
-            "D:\\NeuroForge-Studio\\build\\qa-screenshots\\desktop-1440.png",
-            "D:\\NeuroForge-Studio\\build\\qa-screenshots\\laptop-1024.png",
-            "D:\\NeuroForge-Studio\\build\\qa-screenshots\\tablet-768.png",
-            "D:\\NeuroForge-Studio\\build\\qa-screenshots\\mobile-390.png",
-            "D:\\NeuroForge-Studio\\build\\qa-screenshots\\small-320.png"
+            "D:\\NeuroForge-Studio\\build\\qa-gate-screenshots\\desktop-1440.png",
+            "D:\\NeuroForge-Studio\\build\\qa-gate-screenshots\\laptop-1024.png",
+            "D:\\NeuroForge-Studio\\build\\qa-gate-screenshots\\tablet-768.png",
+            "D:\\NeuroForge-Studio\\build\\qa-gate-screenshots\\mobile-390.png",
+            "D:\\NeuroForge-Studio\\build\\qa-gate-screenshots\\small-320.png"
           ]
         }
       },
       "artifacts": [
-        "D:\\NeuroForge-Studio\\build\\qa-screenshots\\desktop-1440.png",
-        "D:\\NeuroForge-Studio\\build\\qa-screenshots\\laptop-1024.png",
-        "D:\\NeuroForge-Studio\\build\\qa-screenshots\\tablet-768.png",
-        "D:\\NeuroForge-Studio\\build\\qa-screenshots\\mobile-390.png",
-        "D:\\NeuroForge-Studio\\build\\qa-screenshots\\small-320.png"
+        "D:\\NeuroForge-Studio\\build\\qa-gate-screenshots\\desktop-1440.png",
+        "D:\\NeuroForge-Studio\\build\\qa-gate-screenshots\\laptop-1024.png",
+        "D:\\NeuroForge-Studio\\build\\qa-gate-screenshots\\tablet-768.png",
+        "D:\\NeuroForge-Studio\\build\\qa-gate-screenshots\\mobile-390.png",
+        "D:\\NeuroForge-Studio\\build\\qa-gate-screenshots\\small-320.png"
       ],
       "source_files": [],
-      "started_at": "2026-12-21T10:33:10Z",
-      "duration_ms": 5595,
-      "id": "ev-2b6414428137"
+      "started_at": "2026-12-21T19:24:55Z",
+      "duration_ms": 5992,
+      "id": "ev-877c664c6df2"
     }
   ],
   "findings": [
@@ -777,12 +790,12 @@
       "category": "static-security",
       "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
       "evidence": [
-        "backend/studio_backend/store.py:413: self.db.execute(f\"UPDATE projects SET {assignments} WHERE id = ?\", [*updates.values(), project_id])"
+        "backend/studio_backend/store.py:415: self.db.execute(f\"UPDATE projects SET {assignments} WHERE id = ?\", [*updates.values(), project_id])"
       ],
       "file": "backend/studio_backend/store.py",
-      "line": 413,
+      "line": 415,
       "blocks_completion": false,
-      "id": "fnd-586b4887fa34"
+      "id": "fnd-47f4ab4f27b8"
     },
     {
       "title": "SQL query built with string formatting; use parameterized queries",
@@ -790,12 +803,12 @@
       "category": "static-security",
       "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
       "evidence": [
-        "backend/studio_backend/store.py:429: self.db.execute(f\"DELETE FROM {table} WHERE project_id = ?\", (project_id,))"
+        "backend/studio_backend/store.py:431: self.db.execute(f\"DELETE FROM {table} WHERE project_id = ?\", (project_id,))"
       ],
       "file": "backend/studio_backend/store.py",
-      "line": 429,
+      "line": 431,
       "blocks_completion": false,
-      "id": "fnd-8b380baad0b2"
+      "id": "fnd-ee3ba4d4ba23"
     },
     {
       "title": "SQL query built with string formatting; use parameterized queries",
@@ -803,12 +816,12 @@
       "category": "static-security",
       "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
       "evidence": [
-        "backend/studio_backend/store.py:549: self.db.execute(f\"UPDATE projects_rooms SET {assignments} WHERE id = ?\", [*updates.values(), room_id])"
+        "backend/studio_backend/store.py:559: self.db.execute(f\"UPDATE projects_rooms SET {assignments} WHERE id = ?\", [*updates.values(), room_id])"
       ],
       "file": "backend/studio_backend/store.py",
-      "line": 549,
+      "line": 559,
       "blocks_completion": false,
-      "id": "fnd-45a6493d6998"
+      "id": "fnd-84f39f60f2c2"
     },
     {
       "title": "SQL query built with string formatting; use parameterized queries",
@@ -816,12 +829,12 @@
       "category": "static-security",
       "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
       "evidence": [
-        "backend/studio_backend/store.py:558: self.db.execute(f\"DELETE FROM {table} WHERE room_id = ?\", (room_id,))"
+        "backend/studio_backend/store.py:568: self.db.execute(f\"DELETE FROM {table} WHERE room_id = ?\", (room_id,))"
       ],
       "file": "backend/studio_backend/store.py",
-      "line": 558,
+      "line": 568,
       "blocks_completion": false,
-      "id": "fnd-016b962d51b7"
+      "id": "fnd-1dfbce67fde3"
     },
     {
       "title": "SQL query built with string formatting; use parameterized queries",
@@ -829,12 +842,12 @@
       "category": "static-security",
       "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
       "evidence": [
-        "backend/studio_backend/store.py:1314: self.db.execute(f\"UPDATE agents SET {assignments} WHERE id = ?\", [*updates.values(), agent_id])"
+        "backend/studio_backend/store.py:1290: self.db.execute(f\"DELETE FROM {table} WHERE room_id = ?\", (room_id,))"
       ],
       "file": "backend/studio_backend/store.py",
-      "line": 1314,
+      "line": 1290,
       "blocks_completion": false,
-      "id": "fnd-d26cf9c187eb"
+      "id": "fnd-a6413c7bb298"
     },
     {
       "title": "SQL query built with string formatting; use parameterized queries",
@@ -842,12 +855,12 @@
       "category": "static-security",
       "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
       "evidence": [
-        "backend/studio_backend/store.py:1495: self.db.execute(f\"UPDATE providers SET {assignments} WHERE id = ?\", [*updates.values(), provider_id])"
+        "backend/studio_backend/store.py:1410: self.db.execute(f\"UPDATE agents SET {assignments} WHERE id = ?\", [*updates.values(), agent_id])"
       ],
       "file": "backend/studio_backend/store.py",
-      "line": 1495,
+      "line": 1410,
       "blocks_completion": false,
-      "id": "fnd-c3b314cc2458"
+      "id": "fnd-bf8fd843db23"
     },
     {
       "title": "SQL query built with string formatting; use parameterized queries",
@@ -855,12 +868,12 @@
       "category": "static-security",
       "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
       "evidence": [
-        "backend/studio_backend/store.py:1547: self.db.execute(f\"UPDATE providers SET {assignments} WHERE id = ?\", [*updates.values(), provider_id])"
+        "backend/studio_backend/store.py:1591: self.db.execute(f\"UPDATE providers SET {assignments} WHERE id = ?\", [*updates.values(), provider_id])"
       ],
       "file": "backend/studio_backend/store.py",
-      "line": 1547,
+      "line": 1591,
       "blocks_completion": false,
-      "id": "fnd-3fa99ffa2d38"
+      "id": "fnd-fe0ed73ccfe7"
     },
     {
       "title": "SQL query built with string formatting; use parameterized queries",
@@ -868,12 +881,12 @@
       "category": "static-security",
       "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
       "evidence": [
-        "backend/studio_backend/store.py:1651: self.db.execute(f\"UPDATE tasks SET {assignments} WHERE id = ?\", [*updates.values(), task_id])"
+        "backend/studio_backend/store.py:1643: self.db.execute(f\"UPDATE providers SET {assignments} WHERE id = ?\", [*updates.values(), provider_id])"
       ],
       "file": "backend/studio_backend/store.py",
-      "line": 1651,
+      "line": 1643,
       "blocks_completion": false,
-      "id": "fnd-3fdc30b0eb7f"
+      "id": "fnd-9d21fb55d500"
     },
     {
       "title": "SQL query built with string formatting; use parameterized queries",
@@ -881,12 +894,12 @@
       "category": "static-security",
       "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
       "evidence": [
-        "backend/studio_backend/store.py:1726: self.db.execute(f\"UPDATE workflows SET {assignments} WHERE id = ?\", [*updates.values(), workflow_id])"
+        "backend/studio_backend/store.py:1747: self.db.execute(f\"UPDATE tasks SET {assignments} WHERE id = ?\", [*updates.values(), task_id])"
       ],
       "file": "backend/studio_backend/store.py",
-      "line": 1726,
+      "line": 1747,
       "blocks_completion": false,
-      "id": "fnd-6d6561a571d9"
+      "id": "fnd-11704602c340"
     },
     {
       "title": "SQL query built with string formatting; use parameterized queries",
@@ -894,12 +907,25 @@
       "category": "static-security",
       "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
       "evidence": [
-        "backend/studio_backend/store.py:4392: self.db.execute(f\"UPDATE run_tasks SET {assignments} WHERE id = ?\", [*updates.values(), task_id])"
+        "backend/studio_backend/store.py:1822: self.db.execute(f\"UPDATE workflows SET {assignments} WHERE id = ?\", [*updates.values(), workflow_id])"
       ],
       "file": "backend/studio_backend/store.py",
-      "line": 4392,
+      "line": 1822,
       "blocks_completion": false,
-      "id": "fnd-f108166b1a04"
+      "id": "fnd-b33c3f0d672f"
+    },
+    {
+      "title": "SQL query built with string formatting; use parameterized queries",
+      "severity": "medium",
+      "category": "static-security",
+      "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
+      "evidence": [
+        "backend/studio_backend/store.py:4489: self.db.execute(f\"UPDATE run_tasks SET {assignments} WHERE id = ?\", [*updates.values(), task_id])"
+      ],
+      "file": "backend/studio_backend/store.py",
+      "line": 4489,
+      "blocks_completion": false,
+      "id": "fnd-58547ecad383"
     },
     {
       "title": "raw HTML injection in React requires a sanitizer and justification",
@@ -912,7 +938,7 @@
       "file": "desktop/frontend/src/pages/Mobile.tsx",
       "line": 110,
       "blocks_completion": false,
-      "id": "fnd-1bcf161fdff3"
+      "id": "fnd-14ccbde3ac04"
     },
     {
       "title": "innerHTML assignment can introduce XSS; prefer textContent",
@@ -920,12 +946,12 @@
       "category": "static-security",
       "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
       "evidence": [
-        "desktop/mobile/src/main.js:525: root.innerHTML = `"
+        "desktop/mobile/src/main.js:535: root.innerHTML = `"
       ],
       "file": "desktop/mobile/src/main.js",
-      "line": 525,
+      "line": 535,
       "blocks_completion": false,
-      "id": "fnd-c448daf15cea"
+      "id": "fnd-7561e31a296e"
     },
     {
       "title": "innerHTML assignment can introduce XSS; prefer textContent",
@@ -933,207 +959,12 @@
       "category": "static-security",
       "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
       "evidence": [
-        "desktop/mobile/src/main.js:552: root.innerHTML = `"
+        "desktop/mobile/src/main.js:562: root.innerHTML = `"
       ],
       "file": "desktop/mobile/src/main.js",
-      "line": 552,
-      "blocks_completion": false,
-      "id": "fnd-f204818dd35c"
-    },
-    {
-      "title": "innerHTML assignment can introduce XSS; prefer textContent",
-      "severity": "medium",
-      "category": "static-security",
-      "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
-      "evidence": [
-        "desktop/mobile/src/main.js:568: root.innerHTML = `"
-      ],
-      "file": "desktop/mobile/src/main.js",
-      "line": 568,
-      "blocks_completion": false,
-      "id": "fnd-5aff1db42f1b"
-    },
-    {
-      "title": "innerHTML assignment can introduce XSS; prefer textContent",
-      "severity": "medium",
-      "category": "static-security",
-      "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
-      "evidence": [
-        "desktop/mobile/src/main.js:583: node.innerHTML = `"
-      ],
-      "file": "desktop/mobile/src/main.js",
-      "line": 583,
-      "blocks_completion": false,
-      "id": "fnd-5b5032410171"
-    },
-    {
-      "title": "innerHTML assignment can introduce XSS; prefer textContent",
-      "severity": "medium",
-      "category": "static-security",
-      "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
-      "evidence": [
-        "desktop/mobile/src/main.js:602: node.innerHTML = messages.length ? `<div class=\"m-status-strip\">${escapeHtml(messages[0])}<button type=\"button\" data-action=\"reconnect\" aria-label=\"Reconnect\">Retry</button></div>` : '';"
-      ],
-      "file": "desktop/mobile/src/main.js",
-      "line": 602,
-      "blocks_completion": false,
-      "id": "fnd-6f973f69b376"
-    },
-    {
-      "title": "innerHTML assignment can introduce XSS; prefer textContent",
-      "severity": "medium",
-      "category": "static-security",
-      "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
-      "evidence": [
-        "desktop/mobile/src/main.js:609: node.innerHTML = `"
-      ],
-      "file": "desktop/mobile/src/main.js",
-      "line": 609,
-      "blocks_completion": false,
-      "id": "fnd-436e9dbe9e8e"
-    },
-    {
-      "title": "innerHTML assignment can introduce XSS; prefer textContent",
-      "severity": "medium",
-      "category": "static-security",
-      "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
-      "evidence": [
-        "desktop/mobile/src/main.js:624: if (!run) { node.innerHTML = ''; return; }"
-      ],
-      "file": "desktop/mobile/src/main.js",
-      "line": 624,
-      "blocks_completion": false,
-      "id": "fnd-0ca320800a5a"
-    },
-    {
-      "title": "innerHTML assignment can introduce XSS; prefer textContent",
-      "severity": "medium",
-      "category": "static-security",
-      "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
-      "evidence": [
-        "desktop/mobile/src/main.js:628: node.innerHTML = `"
-      ],
-      "file": "desktop/mobile/src/main.js",
-      "line": 628,
-      "blocks_completion": false,
-      "id": "fnd-b2ecda5048c8"
-    },
-    {
-      "title": "innerHTML assignment can introduce XSS; prefer textContent",
-      "severity": "medium",
-      "category": "static-security",
-      "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
-      "evidence": [
-        "desktop/mobile/src/main.js:648: intro.innerHTML = messages.length === 0 && pending.length === 0 ? `"
-      ],
-      "file": "desktop/mobile/src/main.js",
-      "line": 648,
-      "blocks_completion": false,
-      "id": "fnd-6d6f83f90da2"
-    },
-    {
-      "title": "innerHTML assignment can introduce XSS; prefer textContent",
-      "severity": "medium",
-      "category": "static-security",
-      "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
-      "evidence": [
-        "desktop/mobile/src/main.js:677: node.innerHTML = rows + pending.map((item) => messageHtml({ ...item, pending: true })).join('') + cardsHtml.join('');"
-      ],
-      "file": "desktop/mobile/src/main.js",
-      "line": 677,
-      "blocks_completion": false,
-      "id": "fnd-328c21476a03"
-    },
-    {
-      "title": "innerHTML assignment can introduce XSS; prefer textContent",
-      "severity": "medium",
-      "category": "static-security",
-      "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
-      "evidence": [
-        "desktop/mobile/src/main.js:724: node.innerHTML = `"
-      ],
-      "file": "desktop/mobile/src/main.js",
-      "line": 724,
-      "blocks_completion": false,
-      "id": "fnd-ebf5720efbf7"
-    },
-    {
-      "title": "innerHTML assignment can introduce XSS; prefer textContent",
-      "severity": "medium",
-      "category": "static-security",
-      "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
-      "evidence": [
-        "desktop/mobile/src/main.js:759: if (!state.sheetOpen) { node.innerHTML = ''; return; }"
-      ],
-      "file": "desktop/mobile/src/main.js",
-      "line": 759,
-      "blocks_completion": false,
-      "id": "fnd-c71f1c6a403c"
-    },
-    {
-      "title": "innerHTML assignment can introduce XSS; prefer textContent",
-      "severity": "medium",
-      "category": "static-security",
-      "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
-      "evidence": [
-        "desktop/mobile/src/main.js:761: node.innerHTML = `"
-      ],
-      "file": "desktop/mobile/src/main.js",
-      "line": 761,
-      "blocks_completion": false,
-      "id": "fnd-268d7a71e7f6"
-    },
-    {
-      "title": "innerHTML assignment can introduce XSS; prefer textContent",
-      "severity": "medium",
-      "category": "static-security",
-      "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
-      "evidence": [
-        "release/win-unpacked/resources/renderer/assets/index-DkKH5oaM.js:48: `+s.stack}}function ga(e){switch(typeof e){case\"bigint\":case\"boolean\":case\"number\":case\"string\":case\"undefined\":return e;case\"object\":return e;default:return\"\"}}function vd(e){var t=e.type;return(e=e."
-      ],
-      "file": "release/win-unpacked/resources/renderer/assets/index-DkKH5oaM.js",
-      "line": 48,
-      "blocks_completion": false,
-      "id": "fnd-5612ea30dcdd"
-    },
-    {
-      "title": "innerHTML assignment can introduce XSS; prefer textContent",
-      "severity": "medium",
-      "category": "static-security",
-      "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
-      "evidence": [
-        "release/win-unpacked/resources/renderer/assets/index-DkKH5oaM.js:49: `).replace(hg,\"\")}function kf(e,t){return t=Nf(t),Nf(e)===t}function cc(){}function lt(e,t,s,n,l,i){switch(s){case\"children\":typeof n==\"string\"?t===\"body\"||t===\"textarea\"&&n===\"\"||xn(e,n):(typeof n==\""
-      ],
-      "file": "release/win-unpacked/resources/renderer/assets/index-DkKH5oaM.js",
-      "line": 49,
-      "blocks_completion": false,
-      "id": "fnd-1c5cba47a5b0"
-    },
-    {
-      "title": "raw HTML injection in React requires a sanitizer and justification",
-      "severity": "medium",
-      "category": "static-security",
-      "message": "raw HTML injection in React requires a sanitizer and justification (static.js-dangerous-html)",
-      "evidence": [
-        "release/win-unpacked/resources/renderer/assets/index-DkKH5oaM.js:49: `).replace(hg,\"\")}function kf(e,t){return t=Nf(t),Nf(e)===t}function cc(){}function lt(e,t,s,n,l,i){switch(s){case\"children\":typeof n==\"string\"?t===\"body\"||t===\"textarea\"&&n===\"\"||xn(e,n):(typeof n==\""
-      ],
-      "file": "release/win-unpacked/resources/renderer/assets/index-DkKH5oaM.js",
-      "line": 49,
-      "blocks_completion": false,
-      "id": "fnd-d94ac9426465"
-    },
-    {
-      "title": "raw HTML injection in React requires a sanitizer and justification",
-      "severity": "medium",
-      "category": "static-security",
-      "message": "raw HTML injection in React requires a sanitizer and justification (static.js-dangerous-html)",
-      "evidence": [
-        "release/win-unpacked/resources/renderer/assets/index-DkKH5oaM.js:562: </style></head><body><main><span class=\"badge\">Studio Browser</span><h1>NeuroForge Studio · Built-in Browser</h1><p>Type any address above to browse, log in to a service for an agent, or run a visual "
-      ],
-      "file": "release/win-unpacked/resources/renderer/assets/index-DkKH5oaM.js",
       "line": 562,
       "blocks_completion": false,
-      "id": "fnd-f2c0e632f6eb"
+      "id": "fnd-172c786e5ac5"
     },
     {
       "title": "innerHTML assignment can introduce XSS; prefer textContent",
@@ -1141,12 +972,207 @@
       "category": "static-security",
       "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
       "evidence": [
-        "release/win-unpacked/resources/renderer/mobile/app.js:30: </div>`,ie.booted=!0,Fc()),dr(),ft(),xl(),vi(),Zt(),Yt(),Zr()}function Dc(i){ie.booted=!1,i.innerHTML=`"
+        "desktop/mobile/src/main.js:578: root.innerHTML = `"
+      ],
+      "file": "desktop/mobile/src/main.js",
+      "line": 578,
+      "blocks_completion": false,
+      "id": "fnd-457b3625f778"
+    },
+    {
+      "title": "innerHTML assignment can introduce XSS; prefer textContent",
+      "severity": "medium",
+      "category": "static-security",
+      "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
+      "evidence": [
+        "desktop/mobile/src/main.js:593: node.innerHTML = `"
+      ],
+      "file": "desktop/mobile/src/main.js",
+      "line": 593,
+      "blocks_completion": false,
+      "id": "fnd-a869d7390961"
+    },
+    {
+      "title": "innerHTML assignment can introduce XSS; prefer textContent",
+      "severity": "medium",
+      "category": "static-security",
+      "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
+      "evidence": [
+        "desktop/mobile/src/main.js:612: node.innerHTML = messages.length ? `<div class=\"m-status-strip\">${escapeHtml(messages[0])}<button type=\"button\" data-action=\"reconnect\" aria-label=\"Reconnect\">Retry</button></div>` : '';"
+      ],
+      "file": "desktop/mobile/src/main.js",
+      "line": 612,
+      "blocks_completion": false,
+      "id": "fnd-10423efe667c"
+    },
+    {
+      "title": "innerHTML assignment can introduce XSS; prefer textContent",
+      "severity": "medium",
+      "category": "static-security",
+      "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
+      "evidence": [
+        "desktop/mobile/src/main.js:619: node.innerHTML = `"
+      ],
+      "file": "desktop/mobile/src/main.js",
+      "line": 619,
+      "blocks_completion": false,
+      "id": "fnd-5ec98c5d04ad"
+    },
+    {
+      "title": "innerHTML assignment can introduce XSS; prefer textContent",
+      "severity": "medium",
+      "category": "static-security",
+      "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
+      "evidence": [
+        "desktop/mobile/src/main.js:634: if (!run) { node.innerHTML = ''; return; }"
+      ],
+      "file": "desktop/mobile/src/main.js",
+      "line": 634,
+      "blocks_completion": false,
+      "id": "fnd-113b7dae7e2c"
+    },
+    {
+      "title": "innerHTML assignment can introduce XSS; prefer textContent",
+      "severity": "medium",
+      "category": "static-security",
+      "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
+      "evidence": [
+        "desktop/mobile/src/main.js:638: node.innerHTML = `"
+      ],
+      "file": "desktop/mobile/src/main.js",
+      "line": 638,
+      "blocks_completion": false,
+      "id": "fnd-4f19a99500a2"
+    },
+    {
+      "title": "innerHTML assignment can introduce XSS; prefer textContent",
+      "severity": "medium",
+      "category": "static-security",
+      "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
+      "evidence": [
+        "desktop/mobile/src/main.js:658: intro.innerHTML = messages.length === 0 && pending.length === 0 ? `"
+      ],
+      "file": "desktop/mobile/src/main.js",
+      "line": 658,
+      "blocks_completion": false,
+      "id": "fnd-31f542d647ac"
+    },
+    {
+      "title": "innerHTML assignment can introduce XSS; prefer textContent",
+      "severity": "medium",
+      "category": "static-security",
+      "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
+      "evidence": [
+        "desktop/mobile/src/main.js:687: node.innerHTML = rows + pending.map((item) => messageHtml({ ...item, pending: true })).join('') + cardsHtml.join('');"
+      ],
+      "file": "desktop/mobile/src/main.js",
+      "line": 687,
+      "blocks_completion": false,
+      "id": "fnd-53cd4d12dfbd"
+    },
+    {
+      "title": "innerHTML assignment can introduce XSS; prefer textContent",
+      "severity": "medium",
+      "category": "static-security",
+      "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
+      "evidence": [
+        "desktop/mobile/src/main.js:737: node.innerHTML = `"
+      ],
+      "file": "desktop/mobile/src/main.js",
+      "line": 737,
+      "blocks_completion": false,
+      "id": "fnd-42a5a2fd5a81"
+    },
+    {
+      "title": "innerHTML assignment can introduce XSS; prefer textContent",
+      "severity": "medium",
+      "category": "static-security",
+      "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
+      "evidence": [
+        "desktop/mobile/src/main.js:783: if (!state.sheetOpen) { node.innerHTML = ''; return; }"
+      ],
+      "file": "desktop/mobile/src/main.js",
+      "line": 783,
+      "blocks_completion": false,
+      "id": "fnd-5b523b86bf37"
+    },
+    {
+      "title": "innerHTML assignment can introduce XSS; prefer textContent",
+      "severity": "medium",
+      "category": "static-security",
+      "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
+      "evidence": [
+        "desktop/mobile/src/main.js:785: node.innerHTML = `"
+      ],
+      "file": "desktop/mobile/src/main.js",
+      "line": 785,
+      "blocks_completion": false,
+      "id": "fnd-3fbc65a66098"
+    },
+    {
+      "title": "innerHTML assignment can introduce XSS; prefer textContent",
+      "severity": "medium",
+      "category": "static-security",
+      "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
+      "evidence": [
+        "release/win-unpacked/resources/renderer/assets/index-DHjg_7o1.js:48: `+n.stack}}function He(e){switch(typeof e){case\"bigint\":case\"boolean\":case\"number\":case\"string\":case\"undefined\":return e;case\"object\":return e;default:return\"\"}}function lt(e){var a=e.type;return(e=e."
+      ],
+      "file": "release/win-unpacked/resources/renderer/assets/index-DHjg_7o1.js",
+      "line": 48,
+      "blocks_completion": false,
+      "id": "fnd-0e792bc5014b"
+    },
+    {
+      "title": "innerHTML assignment can introduce XSS; prefer textContent",
+      "severity": "medium",
+      "category": "static-security",
+      "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
+      "evidence": [
+        "release/win-unpacked/resources/renderer/assets/index-DHjg_7o1.js:49: `).replace(_g,\"\")}function Th(e,a){return a=Ah(a),Ah(e)===a}function vr(){}function dt(e,a,n,s,l,i){switch(n){case\"children\":typeof s==\"string\"?a===\"body\"||a===\"textarea\"&&s===\"\"||ks(e,s):(typeof s==\""
+      ],
+      "file": "release/win-unpacked/resources/renderer/assets/index-DHjg_7o1.js",
+      "line": 49,
+      "blocks_completion": false,
+      "id": "fnd-983478b0a35e"
+    },
+    {
+      "title": "raw HTML injection in React requires a sanitizer and justification",
+      "severity": "medium",
+      "category": "static-security",
+      "message": "raw HTML injection in React requires a sanitizer and justification (static.js-dangerous-html)",
+      "evidence": [
+        "release/win-unpacked/resources/renderer/assets/index-DHjg_7o1.js:49: `).replace(_g,\"\")}function Th(e,a){return a=Ah(a),Ah(e)===a}function vr(){}function dt(e,a,n,s,l,i){switch(n){case\"children\":typeof s==\"string\"?a===\"body\"||a===\"textarea\"&&s===\"\"||ks(e,s):(typeof s==\""
+      ],
+      "file": "release/win-unpacked/resources/renderer/assets/index-DHjg_7o1.js",
+      "line": 49,
+      "blocks_completion": false,
+      "id": "fnd-cdbcaea114e0"
+    },
+    {
+      "title": "raw HTML injection in React requires a sanitizer and justification",
+      "severity": "medium",
+      "category": "static-security",
+      "message": "raw HTML injection in React requires a sanitizer and justification (static.js-dangerous-html)",
+      "evidence": [
+        "release/win-unpacked/resources/renderer/assets/index-DHjg_7o1.js:572: </style></head><body><main><span class=\"badge\">Studio Browser</span><h1>NeuroForge Studio · Built-in Browser</h1><p>Type any address above to browse, log in to a service for an agent, or run a visual "
+      ],
+      "file": "release/win-unpacked/resources/renderer/assets/index-DHjg_7o1.js",
+      "line": 572,
+      "blocks_completion": false,
+      "id": "fnd-cc78aff25e57"
+    },
+    {
+      "title": "innerHTML assignment can introduce XSS; prefer textContent",
+      "severity": "medium",
+      "category": "static-security",
+      "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
+      "evidence": [
+        "release/win-unpacked/resources/renderer/mobile/app.js:30: </div>`,oe.booted=!0,Fc()),dr(),ft(),xl(),_i(),Zt(),Yt(),en()}function Dc(i){oe.booted=!1,i.innerHTML=`"
       ],
       "file": "release/win-unpacked/resources/renderer/mobile/app.js",
       "line": 30,
       "blocks_completion": false,
-      "id": "fnd-54c09c8f658b"
+      "id": "fnd-2c3a2ae6dff9"
     },
     {
       "title": "innerHTML assignment can introduce XSS; prefer textContent",
@@ -1154,12 +1180,12 @@
       "category": "static-security",
       "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
       "evidence": [
-        "release/win-unpacked/resources/renderer/mobile/app.js:41: </div>`}function Uc(i){ie.booted=!1,i.innerHTML=`"
+        "release/win-unpacked/resources/renderer/mobile/app.js:41: </div>`}function Uc(i){oe.booted=!1,i.innerHTML=`"
       ],
       "file": "release/win-unpacked/resources/renderer/mobile/app.js",
       "line": 41,
       "blocks_completion": false,
-      "id": "fnd-73489424de50"
+      "id": "fnd-57ca627f0521"
     },
     {
       "title": "innerHTML assignment can introduce XSS; prefer textContent",
@@ -1167,12 +1193,12 @@
       "category": "static-security",
       "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
       "evidence": [
-        "release/win-unpacked/resources/renderer/mobile/app.js:47: </div>`}function dr(){const i=rt(\"mHeader\");if(!i)return;const n=ie.status===\"online\"&&ie.desktopOnline,r=n?\"Connected\":ie.status===\"connecting\"?\"Connecting…\":\"Offline\",l=\"Notification\"in window?Notif"
+        "release/win-unpacked/resources/renderer/mobile/app.js:47: </div>`}function dr(){const i=Je(\"mHeader\");if(!i)return;const n=oe.status===\"online\"&&oe.desktopOnline,r=n?\"Connected\":oe.status===\"connecting\"?\"Connecting…\":\"Offline\",a=\"Notification\"in window?Notif"
       ],
       "file": "release/win-unpacked/resources/renderer/mobile/app.js",
       "line": 47,
       "blocks_completion": false,
-      "id": "fnd-dc45b5c33598"
+      "id": "fnd-7345759c9e53"
     },
     {
       "title": "innerHTML assignment can introduce XSS; prefer textContent",
@@ -1180,12 +1206,12 @@
       "category": "static-security",
       "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
       "evidence": [
-        "release/win-unpacked/resources/renderer/mobile/app.js:56: </div>`}function ft(){const i=rt(\"mStatus\");if(!i)return;const n=[];ie.status!==\"online\"?n.push(\"Connecting to the encrypted relay…\"):ie.desktopOnline||n.push(\"Relay connected. Waiting for NeuroForge "
+        "release/win-unpacked/resources/renderer/mobile/app.js:56: </div>`}function ft(){const i=Je(\"mStatus\");if(!i)return;const n=[];oe.status!==\"online\"?n.push(\"Connecting to the encrypted relay…\"):oe.desktopOnline||n.push(\"Relay connected. Waiting for NeuroForge "
       ],
       "file": "release/win-unpacked/resources/renderer/mobile/app.js",
       "line": 56,
       "blocks_completion": false,
-      "id": "fnd-12890c4726ac"
+      "id": "fnd-c01c6bf07d11"
     },
     {
       "title": "innerHTML assignment can introduce XSS; prefer textContent",
@@ -1193,12 +1219,12 @@
       "category": "static-security",
       "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
       "evidence": [
-        "release/win-unpacked/resources/renderer/mobile/app.js:64: </div>`}function vi(){const i=rt(\"mTasks\");if(!i)return;const n=jc();if(!n){i.innerHTML=\"\";return}const r=n.task_counts||{total:n.tasks?.length||0,done:0},l=(n.tasks||[]).find(t=>t.status===\"in_progre"
+        "release/win-unpacked/resources/renderer/mobile/app.js:64: </div>`}function _i(){const i=Je(\"mTasks\");if(!i)return;const n=jc();if(!n){i.innerHTML=\"\";return}const r=n.task_counts||{total:n.tasks?.length||0,done:0},a=(n.tasks||[]).find(t=>t.status===\"in_progre"
       ],
       "file": "release/win-unpacked/resources/renderer/mobile/app.js",
       "line": 64,
       "blocks_completion": false,
-      "id": "fnd-7cb07f99056d"
+      "id": "fnd-a4b4899f513a"
     },
     {
       "title": "innerHTML assignment can introduce XSS; prefer textContent",
@@ -1206,12 +1232,12 @@
       "category": "static-security",
       "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
       "evidence": [
-        "release/win-unpacked/resources/renderer/mobile/app.js:72: </div>`}function Zt(){const i=rt(\"mMessages\"),n=rt(\"mIntro\");if(!i)return;const r=Il(),l=Xr(),c=r?[...r.messages||[]]:[],t=ie.pending.filter(u=>r?u.room_id===r.id:!0);n&&(n.innerHTML=c.length===0&&t.l"
+        "release/win-unpacked/resources/renderer/mobile/app.js:72: </div>`}function Zt(){const i=Je(\"mMessages\"),n=Je(\"mIntro\");if(!i)return;const r=Il(),a=Jr(),c=r?[...r.messages||[]]:[],t=oe.pending.filter(u=>r?u.room_id===r.id:!0);n&&(n.innerHTML=c.length===0&&t.l"
       ],
       "file": "release/win-unpacked/resources/renderer/mobile/app.js",
       "line": 72,
       "blocks_completion": false,
-      "id": "fnd-e1365bdd7f1a"
+      "id": "fnd-2c0a6a7699fe"
     },
     {
       "title": "innerHTML assignment can introduce XSS; prefer textContent",
@@ -1219,12 +1245,12 @@
       "category": "static-security",
       "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
       "evidence": [
-        "release/win-unpacked/resources/renderer/mobile/app.js:82: </div>`:\"\");const o=ie.interactions.filter(u=>u.status===\"waiting\"&&(!r||!u.room_id||u.room_id===r.id)),d=[];for(const u of c){const p=u.artifact?.evidence?.interactions||[];for(const y of p){const g="
+        "release/win-unpacked/resources/renderer/mobile/app.js:82: </div>`:\"\");const o=oe.interactions.filter(u=>u.status===\"waiting\"&&(!r||!u.room_id||u.room_id===r.id)),d=[];for(const u of c){const p=u.artifact?.evidence?.interactions||[];for(const y of p){const g="
       ],
       "file": "release/win-unpacked/resources/renderer/mobile/app.js",
       "line": 82,
       "blocks_completion": false,
-      "id": "fnd-906f1ca15eb9"
+      "id": "fnd-17f24221bf61"
     },
     {
       "title": "innerHTML assignment can introduce XSS; prefer textContent",
@@ -1232,12 +1258,12 @@
       "category": "static-security",
       "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
       "evidence": [
-        "release/win-unpacked/resources/renderer/mobile/app.js:92: </div>`}function Yt(){const i=rt(\"mComposer\");if(!i)return;const n=\"webkitSpeechRecognition\"in window||\"SpeechRecognition\"in window;i.innerHTML=`"
+        "release/win-unpacked/resources/renderer/mobile/app.js:92: </div>`}function Yt(){const i=Je(\"mComposer\");if(!i)return;const n=\"webkitSpeechRecognition\"in window||\"SpeechRecognition\"in window,r=`Message ${Jr()?.super_agent?\"Karen\":Jr()?.name||\"agent\"}…`;let a="
       ],
       "file": "release/win-unpacked/resources/renderer/mobile/app.js",
       "line": 92,
       "blocks_completion": false,
-      "id": "fnd-bb00b6aeaeae"
+      "id": "fnd-9931bb0a1fb5"
     },
     {
       "title": "innerHTML assignment can introduce XSS; prefer textContent",
@@ -1245,13 +1271,13 @@
       "category": "static-security",
       "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
       "evidence": [
-        "release/win-unpacked/resources/renderer/mobile/app.js:98: <div class=\"m-composer-hint\">NeuroForge always on · end-to-end encrypted · replies are text + task progress</div>`;const r=rt(\"mInput\");r&&(r.value=ie.draft,r.addEventListener(\"input\",()=>{ie.draft=r."
+        "release/win-unpacked/resources/renderer/mobile/app.js:98: <div class=\"m-composer-hint\">NeuroForge always on · end-to-end encrypted · replies are text + task progress</div>`,a=Je(\"mInput\"),a&&(a.addEventListener(\"input\",()=>{oe.draft=a.value,Zr(a),gr()}),a.ad"
       ],
       "file": "release/win-unpacked/resources/renderer/mobile/app.js",
       "line": 98,
       "blocks_completion": false,
-      "id": "fnd-e32f44546b01"
+      "id": "fnd-32b66a5571cb"
     }
   ],
-  "evidence_file": "D:\\NeuroForge-Studio\\.neuroforge\\evidence\\studio-0.2.0-final-c4ebd576ded9.json"
+  "evidence_file": "D:\\NeuroForge-Studio\\.neuroforge\\evidence\\studio-0.2.1-final-c6176aa9165b.json"
 }

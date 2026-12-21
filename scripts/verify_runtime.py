@@ -25,8 +25,16 @@ def free_port() -> int:
     return port
 
 
+def runtime_env() -> dict[str, str]:
+    tmp = ROOT / "build" / "runtime-tmp"
+    tmp.mkdir(parents=True, exist_ok=True)
+    env = os.environ.copy()
+    env["TEMP"] = env["TMP"] = env["TMPDIR"] = str(tmp)
+    return env
+
+
 def run_cli(*args: str, timeout: int = 120) -> subprocess.CompletedProcess:
-    return subprocess.run([str(EXE), *args], capture_output=True, timeout=timeout)
+    return subprocess.run([str(EXE), *args], capture_output=True, timeout=timeout, env=runtime_env())
 
 
 def kill_tree(proc: subprocess.Popen) -> None:
@@ -48,7 +56,7 @@ def main() -> int:
     proc: subprocess.Popen | None = None
     try:
         version = run_cli("version", timeout=60)
-        report["checks"]["version"] = version.returncode == 0 and version.stdout.decode("utf-8", "replace").strip() == "0.2.0"
+        report["checks"]["version"] = version.returncode == 0 and version.stdout.decode("utf-8", "replace").strip() == "0.2.1"
         assist_proc = run_cli("cli", "assist", "--json", timeout=120)
         assist = json.loads(assist_proc.stdout.decode("utf-8", "replace")) if assist_proc.returncode == 0 else {}
         report["checks"]["engine_identity"] = assist.get("identity") == "AI-First, NeuroForge-Assisted" and assist.get("cognitive_sovereignty") == "COGNITIVE_SOVEREIGNTY"
@@ -75,7 +83,7 @@ def main() -> int:
             {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "analyze", "arguments": {}}},
         ]
         payload = ("\n".join(json.dumps(m) for m in messages) + "\n").encode("utf-8")
-        mcp = subprocess.run([str(EXE), "mcp", "--project", str(project)], input=payload, capture_output=True, timeout=180, cwd=str(project))
+        mcp = subprocess.run([str(EXE), "mcp", "--project", str(project)], input=payload, capture_output=True, timeout=180, cwd=str(project), env=runtime_env())
         lines = [json.loads(line) for line in mcp.stdout.decode("utf-8", "replace").splitlines() if line.strip()]
         by_id = {item.get("id"): item for item in lines}
         tools = [tool["name"] for tool in by_id.get(2, {}).get("result", {}).get("tools", [])]
@@ -88,7 +96,7 @@ def main() -> int:
         port = free_port()
         (ROOT / "build").mkdir(exist_ok=True)
         log = open(ROOT / "build" / "runtime-serve-verify.log", "wb")
-        proc = subprocess.Popen([str(EXE), "serve", "--port", str(port), "--token", "runtime-verify", "--data-dir", str(data_dir), "--static-dir", str(ROOT / "desktop" / "frontend" / "dist")], stdout=log, stderr=subprocess.STDOUT)
+        proc = subprocess.Popen([str(EXE), "serve", "--port", str(port), "--token", "runtime-verify", "--data-dir", str(data_dir), "--static-dir", str(ROOT / "desktop" / "frontend" / "dist")], stdout=log, stderr=subprocess.STDOUT, env=runtime_env())
         health = {}
         for _ in range(200):
             if proc.poll() is not None:
@@ -132,6 +140,7 @@ def main() -> int:
                 pass
         shutil.rmtree(project, ignore_errors=True)
         shutil.rmtree(data_dir, ignore_errors=True)
+        shutil.rmtree(ROOT / "build" / "runtime-tmp", ignore_errors=True)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2, ensure_ascii=False))

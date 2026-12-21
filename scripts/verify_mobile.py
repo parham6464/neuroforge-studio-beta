@@ -72,6 +72,9 @@ def main() -> int:
     base = f"http://127.0.0.1:{port}"
     env = os.environ.copy()
     env["STUDIO_VOICE_AUTO_DOWNLOAD"] = "0"
+    runtime_tmp = ROOT / "build" / "runtime-tmp"
+    runtime_tmp.mkdir(parents=True, exist_ok=True)
+    env["TEMP"] = env["TMP"] = env["TMPDIR"] = str(runtime_tmp)
     env.pop("STUDIO_REMOTE_DISABLE", None)
     env.pop("STUDIO_MOBILE_BROKER", None)
     log = None
@@ -124,10 +127,10 @@ def main() -> int:
             page.wait_for_selector(".m-app", timeout=25000)
             page.wait_for_function("() => { const el = document.querySelector('.m-online'); return el && el.textContent.includes('Connected'); }", timeout=60000)
             report["checks"]["hosted_pwa_connected_via_qr_pairing"] = True
-            page.wait_for_function("() => document.querySelectorAll('.m-agent-chip').length >= 3", timeout=20000)
+            page.wait_for_function("() => document.querySelectorAll('.m-agent-chip').length >= 1", timeout=20000)
             chips = [el.inner_text().split("\n")[0] for el in page.locator(".m-agent-chip").all()]
             report["mobile_agents"] = chips
-            report["checks"]["agents_visible_on_phone"] = any("Karen" in chip for chip in chips)
+            report["checks"]["agents_visible_on_phone"] = any("Karen" in chip for chip in chips) and all("NeuroForge Core" not in chip and "NeuroForge Reviewer" not in chip and "NeuroForge Scout" not in chip for chip in chips)
             page.screenshot(path=str(SCREENSHOTS / "mobile-pwa-connected.png"))
 
             # Send a real command to Karen and wait for the encrypted reply event to render.
@@ -193,6 +196,7 @@ def main() -> int:
                 pass
         shutil.rmtree(data_dir, ignore_errors=True)
         shutil.rmtree(project_dir, ignore_errors=True)
+        shutil.rmtree(ROOT / "build" / "runtime-tmp", ignore_errors=True)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2, ensure_ascii=False))

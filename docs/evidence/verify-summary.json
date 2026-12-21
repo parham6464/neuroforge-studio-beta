@@ -1,61 +1,61 @@
 ﻿{
-    "started_at":  "2026-12-21T10:02:09Z",
+    "started_at":  "2026-12-21T19:08:22Z",
     "steps":  {
                   "backend_tests":  {
                                         "exit_code":  0,
-                                        "seconds":  473.4,
+                                        "seconds":  400.7,
                                         "log":  "build/verify-backend-tests.log"
                                     },
                   "python_lint":  {
                                       "exit_code":  0,
-                                      "seconds":  0.3,
+                                      "seconds":  0.2,
                                       "log":  "build/verify-ruff.log"
                                   },
                   "frontend_build":  {
                                          "exit_code":  0,
-                                         "seconds":  31.3,
+                                         "seconds":  26.3,
                                          "log":  "build/verify-frontend-build.log"
                                      },
                   "runtime_verify":  {
                                          "exit_code":  0,
-                                         "seconds":  42.4,
+                                         "seconds":  34.7,
                                          "log":  "build/verify-runtime-verify.log"
                                      },
                   "voice_live_verify":  {
                                             "exit_code":  0,
-                                            "seconds":  23.2,
+                                            "seconds":  26.1,
                                             "log":  "build/verify-voice-live-verify.log"
                                         },
                   "ui_browser_verify":  {
                                             "exit_code":  0,
-                                            "seconds":  88.4,
+                                            "seconds":  65.4,
                                             "log":  "build/verify-ui-verify.log"
                                         },
                   "mobile_live_verify":  {
                                              "exit_code":  0,
-                                             "seconds":  100.9,
+                                             "seconds":  25.9,
                                              "log":  "build/verify-mobile-live-verify.log"
                                          },
                   "electron_browser_verify":  {
                                                   "exit_code":  0,
-                                                  "seconds":  20.7,
+                                                  "seconds":  12.9,
                                                   "log":  "build/verify-electron-browser-verify.log"
                                               },
                   "installer_artifact":  {
                                              "exit_code":  0,
-                                             "file":  "release/NeuroForge-Studio-Setup-0.2.0.exe",
-                                             "size_bytes":  159893400,
-                                             "sha256":  "05f9fc122665ce54faccd5d1bb1fa075dd9d5a9eb9a9c5819fadd507e0e1f96d"
+                                             "file":  "release/NeuroForge-Studio-Setup-0.2.1.exe",
+                                             "size_bytes":  159911955,
+                                             "sha256":  "75a90d3bfef60bf820480f879948f6a6cf48b200e4ad3e95e9e037315c680095"
                                          },
                   "installer_silent_install_and_smoke":  {
                                                              "exit_code":  0,
-                                                             "seconds":  37.9,
+                                                             "seconds":  28.2,
                                                              "installed_exe":  "build/installed-test/NeuroForge Studio.exe",
                                                              "smoke_ok":  true
                                                          }
               },
     "ok":  true,
-    "finished_at":  "2026-12-21T10:15:49Z",
+    "finished_at":  "2026-12-21T19:18:44Z",
     "failed":  [
 
                ]

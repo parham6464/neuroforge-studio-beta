@@ -21,6 +21,7 @@ import { formatError, get, post } from '../lib/api';
 import { formatWhen, initials } from '../lib/format';
 import type { Agent, Message, Project, Room, Run } from '../lib/types';
 import { useStudio, useStudioEvent } from '../state/StudioContext';
+import { AgentContextMenu } from '../components/AgentModelMenu';
 import { ChatStream } from '../components/ChatStream';
 import { Composer } from '../components/Composer';
 import { InfinityModal } from '../components/InfinityModal';
@@ -86,15 +87,17 @@ export function WorkspacePage() {
   });
   const [activeRoomId, setActiveRoomIdState] = useState<string>(() => window.localStorage.getItem('nf.v2.room') || '');
   const [messages, setMessages] = useState<Message[]>([]);
+  const [loadedMessagesRoomId, setLoadedMessagesRoomId] = useState('');
   const [runs, setRuns] = useState<Run[]>([]);
   const [loadingRoom, setLoadingRoom] = useState(false);
+  const [agentMenu, setAgentMenu] = useState<{ agentId: string; x: number; y: number } | null>(null);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('agents');
   const [treeOpen, setTreeOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [roomModal, setRoomModal] = useState<{ projectId: string } | null>(null);
   const [infinityModal, setInfinityModal] = useState<{ id: string; name: string } | null>(null);
   const [infinityStatus, setInfinityStatus] = useState<Record<string, string>>({});
-  const [roomForm, setRoomForm] = useState({ name: '', kind: 'team', category: 'General', agent_ids: ['agt_core', 'agt_reviewer', 'agt_scout'] as string[] });
+  const [roomForm, setRoomForm] = useState({ name: '', kind: 'team', category: 'General', agent_ids: ['agt_karen'] as string[] });
   const [roomBusy, setRoomBusy] = useState(false);
   const [roomError, setRoomError] = useState('');
   const [welcomeText, setWelcomeText] = useState('');
@@ -110,12 +113,9 @@ export function WorkspacePage() {
   const speechQueueRef = useRef<Array<{ id: string; text: string }>>([]);
   const speechRunningRef = useRef(false);
   const lastRoomRef = useRef('');
+  const loadedMessagesRef = useRef('');
   const refreshTimerRef = useRef<number | undefined>(undefined);
-
-  const voice = useVoice({
-    language,
-    voice: language === 'en' ? 'en-US-AriaNeural' : 'fa-IR-DilaraNeural',
-  });
+  const handledWelcomeAutoRef = useRef(0);
 
   const setActiveRoom = useCallback((roomId: string) => {
     setActiveRoomIdState(roomId);
@@ -139,6 +139,11 @@ export function WorkspacePage() {
   const allRooms = useMemo(() => Object.values(roomsByProject).flat(), [roomsByProject]);
   const activeRoom = useMemo(() => allRooms.find((room) => room.id === activeRoomId) || null, [allRooms, activeRoomId]);
   const activeProject = useMemo(() => projects.find((project) => project.id === (activeRoom?.project_id || selectedProjectId)) || null, [projects, activeRoom?.project_id, selectedProjectId]);
+  const voice = useVoice({
+    language,
+    voice: language === 'en' ? 'en-US-AriaNeural' : 'fa-IR-DilaraNeural',
+    hints: `${activeProject?.name || ''} ${activeRoom?.name || ''} ${selectedProjectId && projects.find((p) => p.id === selectedProjectId)?.name || ''}`,
+  });
 
   const loadRooms = useCallback(async (projectId: string) => {
     try {
@@ -271,9 +276,19 @@ export function WorkspacePage() {
     }
   }, [activeRoomId, allRooms, roomsByProject, setActiveRoom]);
 
-  const loadMessages = useCallback(async (roomId: string) => {
+  const loadMessages = useCallback(async (roomId: string, announceNew = false) => {
     try {
       const list = await get<Message[]>(`/api/rooms/${roomId}/messages?limit=300`);
+      if (lastRoomRef.current !== roomId) return;
+      // While opening/switching a room, existing history is never spoken aloud.
+      const canAnnounce = announceNew && loadedMessagesRef.current === roomId;
+      if (!canAnnounce) {
+        for (const item of list) {
+          if (item.sender_type === 'agent') spokenIdsRef.current.add(item.id);
+        }
+      }
+      loadedMessagesRef.current = roomId;
+      setLoadedMessagesRoomId(roomId);
       setMessages(list);
     } catch {
       /* keep current view on transient errors */
@@ -301,10 +316,12 @@ export function WorkspacePage() {
     }
   }, []);
 
-  // On room switch: fetch messages, runs and files. New replies start unspoken.
+  // On room switch: fetch messages, runs and files. Existing history starts silent.
   useEffect(() => {
     if (!activeRoomId) {
       setMessages([]);
+      setLoadedMessagesRoomId('');
+      loadedMessagesRef.current = '';
       setRuns([]);
       lastRoomRef.current = '';
       return;
@@ -312,11 +329,14 @@ export function WorkspacePage() {
     let cancelled = false;
     setLoadingRoom(true);
     lastRoomRef.current = activeRoomId;
+    loadedMessagesRef.current = '';
+    setLoadedMessagesRoomId('');
+    setMessages([]);
     spokenIdsRef.current = new Set();
     speechQueueRef.current = [];
     voice.stopSpeaking();
     setSpeakingId(null);
-    Promise.all([loadMessages(activeRoomId), loadRuns(activeRoomId)])
+    Promise.all([loadMessages(activeRoomId, false), loadRuns(activeRoomId)])
       .then(() => {
         if (!cancelled) setLoadingRoom(false);
       })
@@ -354,7 +374,7 @@ export function WorkspacePage() {
     refreshTimerRef.current = window.setTimeout(() => {
       const roomId = lastRoomRef.current;
       if (!roomId) return;
-      void loadMessages(roomId);
+      void loadMessages(roomId, true);
       void loadRuns(roomId);
     }, 140);
   }, [loadMessages, loadRuns]);
@@ -417,7 +437,7 @@ export function WorkspacePage() {
     }
   };
 
-  // Auto-speak newly arrived assistant replies (text is always rendered too).
+  // Auto-speak only the new reply of the addressed agent; never replay room history.
   const queueAutoSpeech = useCallback((items: Array<{ id: string; text: string }>) => {
     if (!items.length) return;
     speechQueueRef.current.push(...items);
@@ -429,7 +449,7 @@ export function WorkspacePage() {
         if (!next) break;
         const detected = /[\u0600-\u06FF]/.test(next.text) ? 'fa' : 'en';
         setSpeakingId(next.id);
-        await voice.speak(next.text, { language: detected, voice: detected === 'en' ? 'en-US-AriaNeural' : 'fa-IR-DilaraNeural' });
+        await voice.speak(next.text, { language: detected, voice: detected === 'en' ? 'en-US-AriaNeural' : 'fa-IR-DilaraNeural', concise: true });
         setSpeakingId((current) => (current === next.id ? null : current));
       }
       speechRunningRef.current = false;
@@ -439,20 +459,23 @@ export function WorkspacePage() {
   }, [voice]);
 
   useEffect(() => {
-    if (!autoSpeak || !activeRoom) return;
-    const fresh = messages.filter((message) => message.sender_type === 'agent' && !spokenIdsRef.current.has(message.id));
+    if (!autoSpeak || !activeRoom || loadedMessagesRoomId !== activeRoomId) return;
+    const fresh = messages.filter((message) => message.room_id === activeRoomId && message.sender_type === 'agent' && !spokenIdsRef.current.has(message.id));
     if (!fresh.length) return;
     for (const message of fresh) spokenIdsRef.current.add(message.id);
     const speakable = fresh.filter((message) => {
-      const kind = message.kind || 'message';
-      if (kind === 'peer_message' || kind === 'handoff' || kind === 'review_request') return false;
+      if ((message.artifact?.ok) === false) return false;
+      if ((message.kind || 'message') !== 'message') return false;
       if (!String(message.content || '').trim()) return false;
-      // In busy team rooms, don't read every report aloud automatically; the Listen button is always available.
-      if ((activeRoom.agents?.length || 0) > 1 && message.recipient_id === 'all' && activeRoom.agents.filter((agent) => !agent.super_agent).length > 1) return false;
+      if (message.sender_id && agents.find((agent) => agent.id === message.sender_id)?.internal) return false;
+      if (targetAgent?.id && message.sender_id && message.sender_id !== targetAgent.id) return false;
       return true;
     });
-    if (speakable.length) queueAutoSpeech(speakable.map((message) => ({ id: message.id, text: message.content })));
-  }, [messages, autoSpeak, activeRoom, queueAutoSpeech]);
+    if (speakable.length) {
+      const main = speakable[speakable.length - 1];
+      queueAutoSpeech([{ id: main.id, text: main.content }]);
+    }
+  }, [messages, loadedMessagesRoomId, activeRoomId, autoSpeak, activeRoom, agents, targetAgent, queueAutoSpeech]);
 
   const handleSpeak = async (message: Message) => {
     if (speakingId === message.id && voice.speaking) {
@@ -463,7 +486,7 @@ export function WorkspacePage() {
     speechQueueRef.current = [];
     const detected = /[\u0600-\u06FF]/.test(message.content || '') ? 'fa' : 'en';
     setSpeakingId(message.id);
-    await voice.speak(message.content, { language: detected, voice: detected === 'en' ? 'en-US-AriaNeural' : 'fa-IR-DilaraNeural' });
+    await voice.speak(message.content, { language: detected, voice: detected === 'en' ? 'en-US-AriaNeural' : 'fa-IR-DilaraNeural', concise: true });
     setSpeakingId((current) => (current === message.id ? null : current));
   };
 
@@ -477,7 +500,7 @@ export function WorkspacePage() {
       setWelcomeText('');
       await activateRoom(room);
       await post(`/api/rooms/${room.id}/messages`, { content, recipient_id: 'agt_karen' });
-      await loadMessages(room.id);
+      await loadMessages(room.id, true);
       await loadRuns(room.id);
       void refreshAgents();
     } catch (err) {
@@ -497,8 +520,18 @@ export function WorkspacePage() {
       return;
     }
     if (voice.speaking) voice.stopSpeaking();
-    await voice.startRecording();
+    await voice.startRecording('welcome');
   };
+
+  useEffect(() => {
+    const event = voice.autoComplete;
+    if (!event || event.owner !== 'welcome' || event.id === handledWelcomeAutoRef.current) return;
+    handledWelcomeAutoRef.current = event.id;
+    setWelcomeText(event.text);
+    void sendWelcome(event.text);
+    voice.clearAutoComplete();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voice.autoComplete]);
 
   const openRoomById = async (roomId: string) => {
     const room = allRooms.find((item) => item.id === roomId);
@@ -516,7 +549,7 @@ export function WorkspacePage() {
 
   const openNewRoomModal = (projectId: string) => {
     setRoomError('');
-    setRoomForm({ name: '', kind: 'team', category: 'General', agent_ids: ['agt_core', 'agt_reviewer', 'agt_scout'] });
+    setRoomForm({ name: '', kind: 'team', category: 'General', agent_ids: ['agt_karen'] });
     setRoomModal({ projectId });
   };
 
@@ -559,7 +592,7 @@ export function WorkspacePage() {
     }
   };
 
-  const agentList = useMemo(() => agents.filter((agent) => !agent.parent_agent_id), [agents]);
+  const agentList = useMemo(() => agents.filter((agent) => !agent.parent_agent_id && !agent.internal), [agents]);
   const selectedModelForUsage = targetAgent?.super_agent ? { providerId: targetAgent.brain_provider_id || '', model: targetAgent.brain_model || '' } : { providerId: targetAgent?.provider_id || '', model: targetAgent?.model || '' };
 
   return (
@@ -692,7 +725,11 @@ export function WorkspacePage() {
 
         {activeRoom ? (
           <>
-            <div className="ws-chat-head">
+            <div
+              className="ws-chat-head"
+              onContextMenu={targetAgent ? (event) => { event.preventDefault(); setAgentMenu({ agentId: targetAgent.id, x: event.clientX, y: event.clientY }); } : undefined}
+              title={targetAgent ? 'راست‌کلیک: تغییر مدل ایجنت این گفت‌وگو' : undefined}
+            >
               <div className="ws-chat-title">
                 <div className={`nf-avatar tone-${activeRoom.agents[0]?.super_agent ? 'karen' : 'blue'} small`} aria-hidden="true">{activeRoom.agents[0]?.super_agent ? <Crown size={13} /> : initials(activeRoom.agents[0]?.name || activeRoom.name)}</div>
                 <div>
@@ -706,7 +743,7 @@ export function WorkspacePage() {
               </div>
             </div>
             <div className="ws-chat-body">
-              {loadingRoom && messages.length === 0 ? (
+              {(loadingRoom || loadedMessagesRoomId !== activeRoomId) && messages.length === 0 ? (
                 <div className="ws-loading"><Spinner label="Loading conversation…" /></div>
               ) : (
                 <ChatStream
@@ -717,6 +754,7 @@ export function WorkspacePage() {
                   speakingId={speakingId}
                   onSpeak={(message) => void handleSpeak(message)}
                   onStopSpeak={() => { voice.stopSpeaking(); setSpeakingId(null); }}
+                  onAgentContextMenu={(agentId, x, y) => setAgentMenu({ agentId, x, y })}
                   busy={busy}
                   busyLabel={busyLabel}
                 />
@@ -731,6 +769,7 @@ export function WorkspacePage() {
                 autoSpeak={autoSpeak}
                 onAutoSpeakChange={toggleAutoSpeak}
                 recipientId={activeRoom.agents.length === 1 ? activeRoom.agents[0].id : 'all'}
+                voiceRecipientId={targetAgent?.id || activeRoom.agents[0]?.id || 'all'}
                 onSent={() => {
                   scheduleRefresh();
                   void refreshAgents();
@@ -755,9 +794,11 @@ export function WorkspacePage() {
                 <textarea
                   className="nf-composer-input"
                   rows={2}
-                  value={welcomeText}
-                  placeholder={voice.recording ? `Recording… ${voice.recordingSeconds}s — tap the microphone to stop` : 'Ask Karen or any agent… (typed message or voice)'}
+                  dir="auto"
+                  value={voice.recording ? voice.interimText : welcomeText}
+                  placeholder={voice.recording ? 'در حال شنیدن… متن همین‌جا تایپ می‌شود' : 'Ask Karen or any agent… (typed message or voice)'}
                   aria-label="Message Karen"
+                  readOnly={voice.recording}
                   onChange={(event) => setWelcomeText(event.target.value)}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -765,7 +806,6 @@ export function WorkspacePage() {
                       void sendWelcome();
                     }
                   }}
-                  disabled={voice.recording}
                 />
                 <div className="ws-welcome-tools">
                   <button type="button" className="nf-icon-btn" onClick={() => { if (projects.length) { const room = ensureAgentRoom('agt_karen', selectedProjectId || undefined); void room.then((r) => { if (r) { void activateRoom(r); notify('Karen room opened. Attach any file from the chat composer.', 'info'); } }); } }} title="Open Karen room to attach files" aria-label="Open Karen room to attach files"><FolderPlus size={17} /></button>
@@ -803,7 +843,14 @@ export function WorkspacePage() {
               </div>
               <div className="ws-agent-list">
                 {agentList.map((agent) => (
-                  <button type="button" key={agent.id} className={`ws-agent-row ${agent.super_agent ? 'super' : ''}`} onClick={async () => { const room = await ensureAgentRoom(agent.id, activeProject?.id || selectedProjectId || undefined); if (room) await activateRoom(room); }} title={agent.super_agent ? 'Talk to Karen, the Super Agent' : `Talk to ${agent.name}`}>
+                  <button
+                    type="button"
+                    key={agent.id}
+                    className={`ws-agent-row ${agent.super_agent ? 'super' : ''}`}
+                    onClick={async () => { const room = await ensureAgentRoom(agent.id, activeProject?.id || selectedProjectId || undefined); if (room) await activateRoom(room); }}
+                    onContextMenu={(event) => { event.preventDefault(); setAgentMenu({ agentId: agent.id, x: event.clientX, y: event.clientY }); }}
+                    title={agent.super_agent ? 'Talk to Karen · راست‌کلیک: تغییر مدل' : `Talk to ${agent.name} · راست‌کلیک: تغییر مدل`}
+                  >
                     <span className={`nf-avatar small tone-${agent.super_agent ? 'karen' : agent.engine === 'neuroforge' ? 'blue' : agent.engine === 'opencode' ? 'violet' : 'teal'}`} aria-hidden="true">{agent.super_agent ? <Crown size={13} /> : initials(agent.name)}</span>
                     <span className="grow ws-agent-text">
                       <strong>{agent.name}</strong>
@@ -908,6 +955,8 @@ export function WorkspacePage() {
         </Field>
         {roomModal && !projects.some((project) => project.id === roomModal.projectId) && <div className="banner banner-info">Open a project folder first, then create rooms in it.</div>}
       </Modal>
+
+      {agentMenu && <AgentContextMenu agentId={agentMenu.agentId} x={agentMenu.x} y={agentMenu.y} onClose={() => setAgentMenu(null)} />}
 
       <InfinityModal projectId={infinityModal?.id || null} projectName={infinityModal?.name} onClose={() => { setInfinityModal(null); void loadInfinityStatuses(); }} />
 

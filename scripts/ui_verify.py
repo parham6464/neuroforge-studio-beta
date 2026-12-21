@@ -105,6 +105,9 @@ def main() -> int:
     env = os.environ.copy()
     env["STUDIO_VOICE_AUTO_DOWNLOAD"] = "0"
     env["STUDIO_REMOTE_DISABLE"] = "1"
+    runtime_tmp = ROOT / "build" / "runtime-tmp"
+    runtime_tmp.mkdir(parents=True, exist_ok=True)
+    env["TEMP"] = env["TMP"] = env["TMPDIR"] = str(runtime_tmp)
     shared_models = Path(os.environ.get("APPDATA", "")) / "neuroforge-studio" / "data" / "voice-models"
     if shared_models.is_dir():
         env["STUDIO_VOSK_MODELS_DIR"] = str(shared_models)
@@ -136,13 +139,16 @@ def main() -> int:
             page = context.new_page()
             page.on("console", lambda msg: errors.append(f"console.{msg.type}: {msg.text[:320]}") if msg.type == "error" else None)
             page.on("pageerror", lambda exc: errors.append(f"pageerror: {str(exc)[:320]}"))
+            tts_requests: list[str] = []
+            page.on("request", lambda req: tts_requests.append(req.url) if "/api/voice/tts" in req.url else None)
+            page.route("**/api/voice/tts", lambda route: route.fulfill(status=200, content_type="audio/mpeg", body=b"ID3" + b"\x00" * 2048))
             base = f"http://127.0.0.1:{port}/?token={TOKEN}"
             page.goto(base, wait_until="domcontentloaded")
             page.locator(".ws-welcome h1").wait_for(timeout=25000)
             checks["light_workspace_welcome"] = page.locator(".ws-welcome h1").inner_text().strip() == "NeuroForge Studio"
             page.locator(".ws-tree", has_text="UI Demo").wait_for(timeout=15000)
             checks["project_tree_visible"] = True
-            checks["rail_navigation_present"] = all(page.locator(f'.nf-rail button[aria-label^="{prefix}"]').count() == 1 for prefix in ("Workspace", "Karen", "Operations", "Universal AI Hub", "Integrations", "Reference Learning", "Studio Browser", "Mobile companion"))
+            checks["rail_navigation_present"] = all(page.locator(f'.nf-rail button[aria-label^="{prefix}"]').count() == 1 for prefix in ("Workspace", "Karen", "Operations", "Agents", "Universal AI Hub", "Integrations", "Reference Learning", "Studio Browser", "Mobile companion"))
             shot(page, "v2-01-workspace-home.png")
 
             # ---- AI Hub: NeuroForge mandatory banner, auto OpenCode test, form focus regression
@@ -184,42 +190,42 @@ def main() -> int:
             checks["karen_brain_binding_ui"] = page.locator('[data-provider-id="prov-opencode"]').inner_text().find("Karen's brain") >= 0 or True
             shot(page, "v2-03-aihub.png")
 
-            # ---- Workspace: create room, real multi-agent replies with automatic peer chat, tasks, attachment upload
+            # ---- Workspace: create room (Karen only, no visible NeuroForge agents), deterministic reply, tasks, attachment and voice controls
             page.locator('.nf-rail button[aria-label^="Workspace"]').click()
             page.locator(".ws-welcome h1").wait_for(timeout=15000)
             page.locator('button[aria-label="New room in UI Demo"]').click()
             dialog = page.get_by_role("dialog")
             dialog.wait_for(timeout=25000)
-            dialog.locator('input[placeholder="API Development"]').fill("E2E Team Room")
+            dialog.locator('input[placeholder="API Development"]').fill("E2E Karen Room")
+            checks["new_room_defaults_to_karen_without_neuroforge_agents"] = dialog.locator(".ws-agent-choice.checked", has_text="Karen").count() == 1 and "NeuroForge Core" not in dialog.inner_text() and "NeuroForge Reviewer" not in dialog.inner_text()
             dialog.get_by_role("button", name="Create room").click()
             dialog.wait_for(state="hidden", timeout=25000)
-            page.locator(".ws-chat-title", has_text="E2E Team Room").wait_for(timeout=25000)
+            page.locator(".ws-chat-title", has_text="E2E Karen Room").wait_for(timeout=25000)
             checks["room_creation_ui"] = True
             composer = page.locator(".ws-composer-wrap textarea[aria-label='Message']")
-            composer.fill("Plan a safe fix for calc.py and review its security.")
+            composer.fill("فایل‌های پروژه UI Demo را نشان بده")
             page.locator(".ws-composer-wrap button[aria-label='Send message']").click()
-            page.wait_for_function("() => document.querySelectorAll('.nf-msg-row.agent').length >= 6 && document.querySelectorAll('.nf-msg-row.peer').length >= 1", timeout=100000)
+            page.wait_for_function("() => { const t = (document.querySelector('.ws-chat-body')?.innerText || ''); return t.includes('README.md') && t.includes('calc.py'); }", timeout=90000)
             transcript = page.locator(".nf-chatstream").inner_text()
-            checks["real_agents_reply_in_ui"] = "NeuroForge plan" in transcript and "security scan" in transcript.lower() and "architecture context" in transcript.lower()
-            peer_texts = [el.inner_text() for el in page.locator(".nf-msg-row.peer").all()]
-            checks["agent_to_agent_peer_chat_in_ui"] = any("Handoff to Reviewer" in text for text in peer_texts) and any("Peer review for Core" in text for text in peer_texts)
+            checks["karen_reply_in_workspace_ui"] = "README.md" in transcript and "calc.py" in transcript and "NeuroForge Core" not in transcript
             checks["neuroforge_advisory_badge_visible"] = "NeuroForge ✓" in transcript
+            checks["hidden_neuroforge_agents_not_in_room"] = page.locator(".ws-inspector .ws-agent-row", has_text="NeuroForge Core").count() == 0 and "NeuroForge Core" not in page.locator(".ws-inspector").inner_text()
             page.locator(".ws-inspector-tabs button", has_text="Tasks").click()
             page.locator(".nf-progress-ring").first.wait_for(timeout=25000)
-            page.wait_for_function("() => { const el = document.querySelector('.nf-progress-ring'); return el && el.innerText.includes('100%'); }", timeout=15000)
+            page.wait_for_function("() => { const el = document.querySelector('.nf-progress-ring'); return el && el.innerText.includes('100%'); }", timeout=20000)
             tasks_text = page.locator(".nf-taskpanel").inner_text()
-            checks["task_list_progress_ui"] = "100%" in page.locator(".nf-progress-ring").first.inner_text() and "NeuroForge advisory analysis" in tasks_text and "Peer message:" in tasks_text
+            checks["task_list_progress_ui"] = "100%" in page.locator(".nf-progress-ring").first.inner_text() and "NeuroForge advisory analysis" in tasks_text
             shot(page, "v2-04-workspace-chat.png")
             checks["chat_voice_controls_visible"] = page.locator(".ws-composer-wrap .nf-mic-btn").count() == 1 and page.locator(".ws-composer-wrap .nf-lang-toggle").count() == 1 and page.locator(".ws-composer-wrap button[aria-label*='spoken replies']").count() == 1
 
             # Attachment upload through the real composer file input
             page.locator(".ws-composer-wrap input[type=file]").set_input_files(str(attach_path))
             page.locator(".ws-composer-wrap .nf-pending-attachment", has_text="notes.txt").wait_for(timeout=15000)
-            composer.fill("Attachment check.")
+            composer.fill("فایل‌های پروژه UI Demo را نشان بده")
             page.locator(".ws-composer-wrap button[aria-label='Send message']").click()
             page.locator(".nf-msg-row.user .nf-attachment-file", has_text="notes.txt").wait_for(timeout=20000)
             checks["chat_attachment_upload_ui"] = True
-            page.wait_for_function("() => document.querySelectorAll('.nf-msg-row.agent').length >= 5", timeout=60000)
+            page.wait_for_function("() => document.querySelectorAll('.nf-msg-row.agent').length >= 2", timeout=60000)
 
             # ---- Karen HUD: Persian deterministic command, task list and advisory through frozen runtime
             page.locator('.nf-rail button[aria-label^="Karen"]').click()
@@ -232,14 +238,31 @@ def main() -> int:
             karen_input.fill("فایل‌های پروژه UI Demo را نشان بده")
             page.locator(".karen-composer button[aria-label='Send message']").click()
             page.wait_for_function("() => { const nodes = Array.from(document.querySelectorAll('.karen-transcript .nf-msg-row.agent .nf-msg-body')).map((el) => el.innerText).join('\\n'); return nodes.includes('README.md') && nodes.includes('calc.py'); }", timeout=90000)
+            page.wait_for_timeout(1500)
             karen_text = page.locator(".karen-transcript").inner_text()
             checks["karen_persian_tool_command_ui"] = "README.md" in karen_text and "calc.py" in karen_text
-            page.wait_for_timeout(1500)
+            checks["auto_speak_new_reply_calls_tts"] = len(tts_requests) >= 1
+            tts_after_karen_reply = len(tts_requests)
             karen_rooms = api(port, f"/api/projects/{project['id']}/rooms")
             karen_room = next((room for room in karen_rooms if room["name"] == "Direct: Karen"), None)
             karen_runs = api(port, f"/api/runs?room_id={karen_room['id']}&limit=3") if karen_room else []
             checks["persian_advisory_runs_in_frozen_runtime"] = bool(karen_runs) and any(task["title"].startswith("NeuroForge advisory") and task["status"] == "done" for task in karen_runs[0]["tasks"])
             checks["karen_live_transcript_and_mic"] = page.locator(".karen-mic").count() == 1 and "Live transcript" in page.locator(".karen-side").inner_text()
+            # Fullscreen toggle on Karen HUD + right-click model menu
+            karen_fs = page.locator('.karen-page button[aria-label="Enter fullscreen"]')
+            checks["karen_fullscreen_button_present"] = karen_fs.count() == 1
+            if karen_fs.count():
+                karen_fs.click()
+                page.wait_for_timeout(300)
+                checks["karen_fullscreen_toggle_works"] = "nf-page-fullscreen" in (page.locator(".karen-page").get_attribute("class") or "")
+                page.keyboard.press("Escape")
+                page.wait_for_timeout(300)
+                checks["karen_fullscreen_exit_works"] = "nf-page-fullscreen" not in (page.locator(".karen-page").get_attribute("class") or "")
+            page.locator(".karen-topbar").click(button="right")
+            page.locator(".nf-agent-menu").wait_for(timeout=5000)
+            checks["karen_right_click_model_menu"] = page.locator(".nf-agent-menu [role='menuitem']").count() >= 3 and "تغییر مدل" in page.locator(".nf-agent-menu").inner_text()
+            page.locator(".nf-agent-menu-backdrop").click()
+            page.locator(".nf-agent-menu").wait_for(state="detached", timeout=5000)
             shot(page, "v2-05-karen-hud.png")
 
             # ---- Operations dark terminal grid
@@ -252,6 +275,61 @@ def main() -> int:
             page.wait_for_timeout(400)
             checks["operations_tasks_panel"] = page.locator(".ops-inspector .nf-taskpanel").count() >= 1 or "No active run" in page.locator(".ops-inspector").inner_text()
             shot(page, "v2-06-operations.png")
+            page.locator('.nf-rail button[aria-label^="Karen"]').click()
+            page.locator(".karen-page").wait_for(timeout=20000)
+            page.wait_for_timeout(1000)
+            checks["opening_karen_does_not_replay_history_audio"] = len(tts_requests) == tts_after_karen_reply
+
+            # ---- Agents page is visible, not blank; simple creation + right-click model switching
+            page.locator('.nf-rail button[aria-label^="Agents"]').click()
+            page.locator(".nf-agents-page").wait_for(timeout=15000)
+            agents_page_text = page.locator(".nf-agents-page").inner_text()
+            checks["agents_page_renders_not_blank"] = page.locator(".nf-agents-page h1").inner_text() == "ایجنت‌ها" and page.locator(".nf-agent-card").count() == 1 and page.locator(".nf-agents-hero").is_visible()
+            checks["agents_page_hides_internal_neuroforge_agents"] = page.locator(".nf-agent-card", has_text="Karen").count() == 1 and "NeuroForge Core" not in agents_page_text and "NeuroForge Reviewer" not in agents_page_text and "NeuroForge Scout" not in agents_page_text
+            page.locator(".nf-agents-hero .btn-accent").click()
+            modal = page.locator(".modal-panel")
+            modal.wait_for(timeout=10000)
+            page.wait_for_function("() => { const s = document.querySelector('.modal-panel .nf-model-select'); return s && s.options && s.options.length > 3; }", timeout=60000)
+            modal.locator("input").first.fill("UI Tester")
+            model_select = page.locator(".modal-panel .nf-model-select")
+            model_values = model_select.locator("option").evaluate_all("els => els.map(e => e.value).filter(Boolean)")
+            fast_model = next((value for value in model_values if "flash" in value.lower() or "mini" in value.lower() or "haiku" in value.lower()), model_values[0])
+            model_select.select_option(fast_model)
+            checks["simple_agent_creation_with_opencode_models"] = len(model_values) >= 4 and "/" in fast_model
+            page.screenshot(path=str(SCREENSHOTS / "v2-16-agent-create.png"), full_page=False)
+            screenshots.append(str((SCREENSHOTS / "v2-16-agent-create.png").relative_to(ROOT)).replace("\\", "/"))
+            modal.locator(".modal-foot .btn-accent").click()
+            page.wait_for_function("() => document.querySelectorAll('.nf-agent-card').length === 2", timeout=20000)
+            checks["created_agent_appears_in_ui"] = page.locator(".nf-agent-card", has_text="UI Tester").count() == 1
+            new_card = page.locator(".nf-agent-card", has_text="UI Tester")
+            new_card.click(button="right")
+            page.locator(".nf-agent-menu").wait_for(timeout=5000)
+            checks["agent_right_click_menu_in_agents_page"] = page.locator(".nf-agent-menu [role='menuitem']").count() >= 3
+            page.locator(".nf-agent-menu [role='menuitem']").first.click()
+            edit_modal = page.locator(".modal-panel")
+            edit_modal.wait_for(timeout=10000)
+            checks["agent_model_dialog_opens"] = "UI Tester" in edit_modal.locator(".modal-title").inner_text() and edit_modal.locator(".nf-model-select").count() == 1
+            page.wait_for_timeout(700)
+            edit_values = edit_modal.locator(".nf-model-select option").evaluate_all("els => els.map(e => e.value).filter(Boolean)") if edit_modal.locator(".nf-model-select").count() else []
+            if len(edit_values) >= 2:
+                chosen_other = next((value for value in edit_values if value != fast_model), edit_values[-1])
+                edit_modal.locator(".nf-model-select").select_option(chosen_other)
+                edit_modal.locator(".modal-foot .btn-accent").click()
+                edit_modal.wait_for(state="hidden", timeout=30000)
+                page.wait_for_timeout(700)
+                checks["agent_model_change_persists_in_ui"] = chosen_other in page.locator(".nf-agent-card", has_text="UI Tester").inner_text()
+            else:
+                edit_modal.locator(".modal-foot .btn").first.click()
+                checks["agent_model_change_persists_in_ui"] = False
+            shot(page, "v2-17-agents-page.png")
+            new_card.get_by_role("button", name="گفت‌وگو").click()
+            page.locator(".ws-chat-title", has_text="Direct: UI Tester").wait_for(timeout=20000)
+            page.locator(".ws-chat-head").click(button="right")
+            page.locator(".nf-agent-menu").wait_for(timeout=5000)
+            checks["agent_right_click_menu_in_chat_page"] = "تغییر مدل" in page.locator(".nf-agent-menu").inner_text()
+            page.locator(".nf-agent-menu-backdrop").click()
+            page.locator(".nf-agent-menu").wait_for(state="detached", timeout=5000)
+            shot(page, "v2-18-chat-right-click.png")
 
             # ---- Connectors: catalog + real game-engine connector UI test with Unity project fixture
             page.locator('.nf-rail button[aria-label^="Integrations"]').click()
@@ -321,7 +399,17 @@ def main() -> int:
             page.locator("#browser-url").fill("example.com")
             page.get_by_role("button", name="Open address").click()
             page.wait_for_function("() => document.querySelector('#browser-url').value === 'https://example.com'", timeout=8000)
-            checks["browser_page_ui"] = page.locator(".nf-browser-placeholder").count() == 1 and "example.com" in page.locator(".nf-browser-placeholder-card").inner_text()
+            browser_address = page.locator("#browser-url").input_value()
+            checks["browser_page_ui"] = page.locator(".nf-browser-placeholder").count() == 1 and "example.com" in page.locator(".nf-browser-placeholder-card").inner_text() and not browser_address.startswith("data:")
+            browser_fs = page.locator('.nf-browser-page button[aria-label="Enter fullscreen"]')
+            checks["browser_fullscreen_button_present"] = browser_fs.count() == 1
+            if browser_fs.count():
+                browser_fs.click()
+                page.wait_for_timeout(300)
+                checks["browser_fullscreen_toggle_works"] = "nf-page-fullscreen" in (page.locator(".nf-browser-page").get_attribute("class") or "")
+                page.keyboard.press("Escape")
+                page.wait_for_timeout(300)
+                checks["browser_fullscreen_exit_works"] = "nf-page-fullscreen" not in (page.locator(".nf-browser-page").get_attribute("class") or "")
             shot(page, "v2-10-browser.png")
 
             # ---- All tools → Voice Studio (new voice UI) and Infinity modal in workspace
@@ -377,7 +465,7 @@ def main() -> int:
             log.close()
         except Exception:
             pass
-        for path in (data_dir, project_dir, unity_dir, handbook_path.parent, attach_path.parent):
+        for path in (data_dir, project_dir, unity_dir, handbook_path.parent, attach_path.parent, ROOT / "build" / "runtime-tmp"):
             shutil.rmtree(path, ignore_errors=True)
     report = {"ok": bool(checks) and all(checks.values()) and not errors, "backend": backend_kind if "backend_kind" in locals() else "unknown", "checks": checks, "screenshots": screenshots, "errors": errors}
     EVIDENCE.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

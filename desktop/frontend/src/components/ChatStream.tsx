@@ -54,6 +54,7 @@ export function ChatStream({
   busy = false,
   busyLabel = 'Thinking…',
   compact = false,
+  onAgentContextMenu,
 }: {
   messages: Message[];
   agents: Agent[];
@@ -66,6 +67,7 @@ export function ChatStream({
   busy?: boolean;
   busyLabel?: string;
   compact?: boolean;
+  onAgentContextMenu?: (agentId: string, x: number, y: number) => void;
 }) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [interactions, setInteractions] = useState<Record<string, Interaction>>({});
@@ -119,7 +121,7 @@ export function ChatStream({
         <div className="nf-chat-empty">
           <div className="nf-chat-empty-orb"><Bot size={22} /></div>
           <strong>Start the conversation</strong>
-          <span>Karen and the NeuroForge team are ready. Write a message or use the microphone.</span>
+          <span>Karen and your agents are ready. Write a message or use the microphone.</span>
         </div>
       )}
       {messages.map((message) => {
@@ -164,7 +166,14 @@ export function ChatStream({
         const speakerActive = speakingId === message.id;
         const isCode = /^```/.test(message.content || '');
         return (
-          <div key={message.id} className={`nf-msg-row ${isUser ? 'user' : 'agent'} ${isKaren ? 'karen' : ''} ${isPeer ? 'peer' : ''} ${ok ? '' : 'failed'}`} data-message-id={message.id} data-message-kind={message.kind}>
+          <div
+            key={message.id}
+            className={`nf-msg-row ${isUser ? 'user' : 'agent'} ${isKaren ? 'karen' : ''} ${isPeer ? 'peer' : ''} ${ok ? '' : 'failed'}`}
+            data-message-id={message.id}
+            data-message-kind={message.kind}
+            onContextMenu={!isUser && onAgentContextMenu && message.sender_id ? (event) => { event.preventDefault(); onAgentContextMenu(message.sender_id as string, event.clientX, event.clientY); } : undefined}
+            title={!isUser && onAgentContextMenu && message.sender_id ? 'راست‌کلیک: تغییر مدل این ایجنت' : undefined}
+          >
             {!isUser && (
               <div className={`nf-avatar tone-${isKaren ? 'karen' : toneFor(message.sender_name)}`} aria-hidden="true">
                 {isKaren ? <Crown size={15} /> : initials(message.sender_name)}

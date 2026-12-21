@@ -1,14 +1,14 @@
 {
-  "file": "release/NeuroForge-Studio-Setup-0.2.0.exe",
-  "size_bytes": 159893400,
-  "sha256": "05f9fc122665ce54faccd5d1bb1fa075dd9d5a9eb9a9c5819fadd507e0e1f96d",
+  "file": "release/NeuroForge-Studio-Setup-0.2.1.exe",
+  "size_bytes": 159911955,
+  "sha256": "75a90d3bfef60bf820480f879948f6a6cf48b200e4ad3e95e9e037315c680095",
   "runtime": {
     "file": "runtime-dist/neuroforge-studio-runtime.exe",
-    "size_bytes": 58215373,
-    "sha256": "f363676699665119e54f286a72dad596ee686b9dc01a9b2e9b6dbd949d51e1f9"
+    "size_bytes": 58227640,
+    "sha256": "f5e018d415422ad1b1ae436244a402cf304619fc2e89534b895e56e48ba46771"
   },
   "silent_install": {
-    "target": "build/installed-test",
+    "target": "D:\\NeuroForge-Studio\\build\\installed-test",
     "exit_code": 0,
     "smoke_ok": true,
     "smoke": {
@@ -17,13 +17,13 @@
       "heading": "NeuroForge Studio",
       "runtime": {
         "mode": "bundled-runtime",
-        "port": 49568,
-        "url": "http://127.0.0.1:49568",
-        "data_dir": "C:\\Users\\10\\AppData\\Roaming\\neuroforge-studio\\data",
-        "log_file": "C:\\Users\\10\\AppData\\Roaming\\neuroforge-studio\\logs\\backend.log",
+        "port": 57784,
+        "url": "http://127.0.0.1:57784",
+        "data_dir": "C:\\Users\\10\\AppData\\Local\\Temp\\neuroforge-studio-smoke-19836\\data",
+        "log_file": "C:\\Users\\10\\AppData\\Local\\Temp\\neuroforge-studio-smoke-19836\\logs\\backend.log",
         "static_dir": "D:\\NeuroForge-Studio\\build\\installed-test\\resources\\renderer",
         "neuroforge_version": "0.4.1",
-        "studio_version": "0.2.0"
+        "studio_version": "0.2.1"
       },
       "electron": "38.8.6",
       "platform": "win32"
@@ -31,36 +31,79 @@
   },
   "live_install": {
     "target": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio",
-    "registry_display_version": "0.2.0",
-    "installed_exe_bytes": 210149888,
+    "registry_display_version": "0.2.1",
     "installed_runtime_sha256_matches": true,
-    "live_health_status": "ok",
-    "live_neuroforge_version": "0.4.1",
-    "live_provider_opencode": {
-      "status": "available",
-      "auto_command": true,
-      "has_manual_command_array": false
+    "live_health": {
+      "status": "ok",
+      "version": "0.2.1",
+      "neuroforge_version": "0.4.1"
     },
-    "live_karen_agent": {
-      "id": "agt_karen",
-      "name": "Karen",
-      "role": "Super Agent",
-      "model": "opencode-go/deepseek-v4.1-flash"
+    "visible_agents": [
+      {
+        "id": "agt_karen",
+        "name": "Karen"
+      }
+    ],
+    "all_agent_ids": [
+      "agt_karen",
+      "agt_core",
+      "agt_reviewer",
+      "agt_scout"
+    ],
+    "projects": [
+      {
+        "name": "trading-bot",
+        "path": "E:\\neuroForge-[projects]\\trading-bot"
+      }
+    ],
+    "rooms": [
+      {
+        "name": "Direct: Karen",
+        "project": "trading-bot",
+        "agents": [
+          "agt_karen"
+        ],
+        "visible_messages": 12,
+        "hidden_internal_visible": false,
+        "agent_senders": [
+          "Karen"
+        ]
+      },
+      {
+        "name": "startup",
+        "project": "trading-bot",
+        "agents": [
+          "agt_karen"
+        ],
+        "visible_messages": 4,
+        "hidden_internal_visible": false,
+        "agent_senders": [
+          "OpenCode Engineer"
+        ]
+      }
+    ],
+    "mobile": {
+      "pairing_id_present": true,
+      "relay": {
+        "enabled": true,
+        "connected": true,
+        "broker": "wss://broker.emqx.io:8084/mqtt",
+        "pairing_id": "pair_2ec8af00b2a16ce31d2a",
+        "topic": "nfstudio/2782f116c47ea90e87218f185a84",
+        "last_connected_at": "2026-12-21T19:21:45+00:00",
+        "error": "",
+        "events_forwarded": 0
+      },
+      "pwa_url": "https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site"
     },
-    "removed_legacy_agent": "agt_81af854c0d32",
-    "preserved_project": {
-      "name": "trading-bot",
-      "path": "E:\\neuroForge-[projects]\\trading-bot"
-    },
-    "preserved_startup_room": "room_b12c7c35f4ec",
-    "preserved_message_count": 11,
-    "mobile_public_url_configured": true
+    "runtime_tmp_dir": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio\\runtime-tmp",
+    "c_temp_mei_count": 0
   },
   "code_signed": false,
   "installer_contains": [
-    "app.asar (Electron main/preload)",
-    "runtime/neuroforge-studio-runtime.exe",
-    "renderer/ (React build + /mobile PWA)",
+    "app.asar (Electron main/preload with isolated smoke profile and runtime-temp redirection)",
+    "runtime/neuroforge-studio-runtime.exe (0.2.1)",
+    "renderer/ (production React build + /mobile PWA 0.2.1)",
     "licenses/"
   ]
 }

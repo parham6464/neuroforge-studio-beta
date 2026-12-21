@@ -16,6 +16,7 @@ export function Composer({
   autoSpeak,
   onAutoSpeakChange,
   recipientId = 'all',
+  voiceRecipientId,
   placeholder = 'Type a message, attach any file, or use the microphone…',
   dark = false,
   onSent,
@@ -28,6 +29,7 @@ export function Composer({
   autoSpeak: boolean;
   onAutoSpeakChange: (value: boolean) => void;
   recipientId?: string;
+  voiceRecipientId?: string;
   placeholder?: string;
   dark?: boolean;
   onSent?: (message: Message) => void;
@@ -41,12 +43,26 @@ export function Composer({
   const [localError, setLocalError] = useState('');
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const handledAutoRef = useRef(0);
 
   useEffect(() => {
     setText('');
     setAttachments([]);
     setLocalError('');
   }, [roomId]);
+
+  useEffect(() => {
+    const event = voice.autoComplete;
+    if (!event || event.owner !== 'composer' || event.id === handledAutoRef.current) return;
+    handledAutoRef.current = event.id;
+    if (autoSendVoice) {
+      void send(event.text, voiceRecipientId || recipientId);
+    } else {
+      setText((current) => (current ? `${current} ${event.text}` : event.text));
+    }
+    voice.clearAutoComplete();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voice.autoComplete, autoSendVoice, voiceRecipientId, recipientId]);
 
   const adjustHeight = () => {
     const node = inputRef.current;
@@ -76,7 +92,7 @@ export function Composer({
     }
   };
 
-  const send = async (overrideText?: string) => {
+  const send = async (overrideText?: string, targetRecipientId?: string) => {
     const content = (overrideText ?? text).trim();
     if (!content && attachments.length === 0) return false;
     if (sending) return false;
@@ -85,7 +101,7 @@ export function Composer({
     try {
       const body: Record<string, any> = {
         content: content || `Shared ${attachments.length} attachment(s).`,
-        recipient_id: recipientId || 'all',
+        recipient_id: targetRecipientId || recipientId || 'all',
         attachment_ids: attachments.map((item) => item.id),
       };
       const message = await post<Message>(`/api/rooms/${roomId}/messages`, body);
@@ -107,7 +123,7 @@ export function Composer({
       const transcript = await voice.stopRecording();
       if (transcript) {
         if (autoSendVoice) {
-          await send(transcript);
+          await send(transcript, voiceRecipientId || recipientId);
         } else {
           setText((current) => (current ? `${current} ${transcript}` : transcript));
         }
@@ -115,7 +131,7 @@ export function Composer({
       return;
     }
     if (voice.speaking) voice.stopSpeaking();
-    await voice.startRecording();
+    await voice.startRecording('composer');
   };
 
   const errorText = localError || voice.error;
@@ -154,10 +170,12 @@ export function Composer({
         <textarea
           ref={inputRef}
           className="nf-composer-input"
-          value={text}
+          value={voice.recording ? voice.interimText : text}
           rows={1}
-          placeholder={voice.recording ? `Recording… ${voice.recordingSeconds}s — tap the microphone to stop` : placeholder}
+          dir="auto"
+          placeholder={voice.recording ? 'در حال شنیدن… حرف بزنید، متن همین‌جا تایپ می‌شود' : placeholder}
           aria-label="Message"
+          readOnly={voice.recording}
           onChange={(event) => {
             setText(event.target.value);
             adjustHeight();
@@ -168,7 +186,6 @@ export function Composer({
               void send();
             }
           }}
-          disabled={voice.recording}
         />
         <div className="nf-composer-tools">
           <button type="button" className="nf-icon-btn" onClick={() => fileRef.current?.click()} disabled={uploading} aria-label="Attach files" title="Attach any file">
@@ -199,7 +216,11 @@ export function Composer({
         </div>
       </div>
       <div className="nf-composer-hint">
-        {voice.recording ? 'Recording locally… tap stop to transcribe with Vosk.' : voice.transcribing ? 'Transcribing speech locally…' : 'Enter to send · Shift+Enter for a new line · drop any file to attach'}
+        {voice.recording
+          ? `ضبط زنده… ${voice.recordingSeconds}s · ${voice.silenceRemaining !== null && voice.silenceRemaining !== undefined ? `ارسال خودکار بعد از ${voice.silenceRemaining} ثانیه سکوت` : 'با سکوت خودکار ارسال می‌شود'} · برای پایان زودتر دکمهٔ میکروفون را بزنید`
+          : voice.transcribing
+            ? 'در حال تبدیل گفتار به متن…'
+            : 'Enter to send · Shift+Enter for a new line · voice auto-sends after 4s silence'}
       </div>
     </div>
   );

@@ -114,3 +114,18 @@ only `desktop/electron`).
   frontend/mobile builds, frozen-runtime checks, live TTS->STT voice loop,
   Chromium UI E2E, live encrypted mobile relay E2E, installer hash and silent
   install smoke.
+
+## 0.2.1 design refinements
+
+- **Calm, quiet cockpit**: NeuroForge internal agents disappear from every
+  user screen; they are the invisible advisory layer, not team members. The
+  Agents page becomes a simple create-and-chat surface, and right-clicking an
+  agent or its chat header opens model switching with fast OpenCode models
+  grouped first.
+- **Natural voice turn-taking**: live interim transcript in the composer,
+  countdown to automatic send after 4 seconds of silence, one speaker at a
+  time, concise spoken gist instead of reading full chats, and subtle mood
+  prosody in neural TTS.
+- **No noisy surfaces**: mobile relay transient failures stay in background
+  reconnect loops, blank browser pages show a clean start label rather than a
+  data URL, and Browser/Karen offer fullscreen focus with Escape to exit.

@@ -1,0 +1,80 @@
+{
+  "health": {
+    "status": "ok",
+    "version": "0.2.1",
+    "neuroforge_version": "0.4.1"
+  },
+  "runtime": {
+    "frozen": true,
+    "executable": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio\\resources\\runtime\\neuroforge-studio-runtime.exe",
+    "data_dir": "C:\\Users\\10\\AppData\\Roaming\\neuroforge-studio\\data",
+    "static_dir": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio\\resources\\renderer",
+    "neuroforge_source": null,
+    "python": "3.13.3"
+  },
+  "visible_agents": [
+    {
+      "id": "agt_karen",
+      "name": "Karen"
+    }
+  ],
+  "all_agent_ids": [
+    "agt_karen",
+    "agt_core",
+    "agt_reviewer",
+    "agt_scout"
+  ],
+  "projects": [
+    {
+      "name": "trading-bot",
+      "path": "E:\\neuroForge-[projects]\\trading-bot"
+    }
+  ],
+  "rooms": [
+    {
+      "name": "Direct: Karen",
+      "project": "trading-bot",
+      "agents": [
+        "agt_karen"
+      ],
+      "visible_messages": 12,
+      "hidden_internal_visible": false,
+      "agent_senders": [
+        "Karen"
+      ]
+    },
+    {
+      "name": "startup",
+      "project": "trading-bot",
+      "agents": [
+        "agt_karen"
+      ],
+      "visible_messages": 4,
+      "hidden_internal_visible": false,
+      "agent_senders": [
+        "OpenCode Engineer"
+      ]
+    }
+  ],
+  "mobile": {
+    "pairing_id_present": true,
+    "relay": {
+      "enabled": true,
+      "connected": true,
+      "broker": "wss://broker.emqx.io:8084/mqtt",
+      "pairing_id": "pair_2ec8af00b2a16ce31d2a",
+      "topic": "nfstudio/2782f116c47ea90e87218f185a84",
+      "last_connected_at": "2026-12-21T19:21:45+00:00",
+      "error": "",
+      "events_forwarded": 0
+    },
+    "pwa_url": "https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site"
+  },
+  "runtime_tmp_dir": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio\\runtime-tmp",
+  "runtime_tmp_entries": [
+    ".bun-2299616277-86f95538aa5b531d.dll",
+    "opencode",
+    "_MEI00007d702"
+  ],
+  "c_temp_mei_count": 0
+}

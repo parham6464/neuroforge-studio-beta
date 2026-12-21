@@ -7,6 +7,7 @@ Studio's local Vosk speech-to-text endpoint and checks the recognized words.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import shutil
@@ -16,6 +17,7 @@ import tempfile
 import time
 import urllib.request
 import uuid
+import wave
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,7 +50,7 @@ def http_json(url: str, *, token: str = "", method: str = "GET", payload: dict |
             return exc.code, {"error": str(exc)}
 
 
-def http_bytes(url: str, *, token: str = "", payload: dict | None = None, timeout: int = 90) -> tuple[int, bytes, str]:
+def http_bytes(url: str, *, token: str = "", payload: dict | None = None, timeout: int = 90) -> tuple[int, bytes, str, dict[str, str]]:
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     headers = {"Accept": "audio/mpeg, application/json", "X-Studio-Token": token}
     if data is not None:
@@ -56,9 +58,9 @@ def http_bytes(url: str, *, token: str = "", payload: dict | None = None, timeou
     request = urllib.request.Request(url, data=data, headers=headers, method="POST" if data is not None else "GET")
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
-            return response.status, response.read(), response.headers.get("Content-Type", "")
+            return response.status, response.read(), response.headers.get("Content-Type", ""), {k.lower(): v for k, v in response.headers.items()}
     except urllib.error.HTTPError as exc:
-        return exc.code, exc.read(), exc.headers.get("Content-Type", "")
+        return exc.code, exc.read(), exc.headers.get("Content-Type", ""), {k.lower(): v for k, v in exc.headers.items()}
 
 
 def http_multipart(url: str, *, token: str, fields: dict[str, str], file_path: Path, timeout: int = 120) -> tuple[int, dict]:
@@ -100,6 +102,9 @@ def main() -> int:
     port = free_port()
     base = f"http://127.0.0.1:{port}"
     env = os.environ.copy()
+    runtime_tmp = ROOT / "build" / "runtime-tmp"
+    runtime_tmp.mkdir(parents=True, exist_ok=True)
+    env["TEMP"] = env["TMP"] = env["TMPDIR"] = str(runtime_tmp)
     env["STUDIO_REMOTE_DISABLE"] = "1"
     env["STUDIO_VOICE_AUTO_DOWNLOAD"] = "0"
     if SHARED_MODELS.is_dir():
@@ -129,8 +134,10 @@ def main() -> int:
             ("en", "en-US-AriaNeural", "Hello, I am Karen. I am checking the project status.", ["karen", "project", "status", "checking"]),
         ]
         for lang, _expected_voice, text, expected_words in samples:
-            tts_code, audio, content_type = http_bytes(f"{base}/api/voice/tts", token=token, payload={"text": text, "language": lang})
+            tts_code, audio, content_type, tts_headers = http_bytes(f"{base}/api/voice/tts", token=token, payload={"text": text, "language": lang})
             report["checks"][f"tts_{lang}_audio"] = tts_code == 200 and content_type.startswith("audio/mpeg") and len(audio) > 2000 and (audio[:3] == b"ID3" or audio[:2] in {b"\xff\xfb", b"\xff\xf3", b"\xff\xf2", b"\xff\xfa"})
+            if lang == "fa":
+                report["checks"]["tts_expressive_emotion_prosody_header"] = tts_headers.get("x-voice-emotion") == "auto"
             if tts_code != 200:
                 report["errors"].append(f"TTS {lang} failed: HTTP {tts_code}")
                 continue
@@ -152,6 +159,43 @@ def main() -> int:
             lowered = transcript.lower()
             matched = [word for word in expected_words if (word.lower() in lowered) or (word == "پروژه" and "پروژه" in lowered)]
             report["checks"][f"stt_{lang}_live"] = stt_code == 200 and bool(result.get("ok")) and len(matched) >= 2
+
+            # Live streaming socket: send the same 16 kHz PCM frames in chunks and read partials + final.
+            try:
+                import websockets  # type: ignore
+
+                with wave.open(str(wav_path), "rb") as reader:
+                    pcm_frames = reader.readframes(reader.getnframes())
+
+                async def _stream(lang: str = lang, pcm_frames: bytes = pcm_frames) -> tuple[list[str], dict]:
+                    uri = f"ws://127.0.0.1:{port}/api/voice/stream?token={token}&language={lang}&hints=trading-bot"
+                    partials: list[str] = []
+                    async with websockets.connect(uri, open_timeout=15) as socket_ws:
+                        for offset in range(0, len(pcm_frames), 8000):
+                            await socket_ws.send(pcm_frames[offset:offset + 8000])
+                        await socket_ws.send("end")
+                        while True:
+                            message = json.loads(await asyncio.wait_for(socket_ws.recv(), timeout=30))
+                            if message.get("type") == "partial":
+                                partials.append(str(message.get("text") or ""))
+                            elif message.get("type") == "final":
+                                return partials, message
+                            elif message.get("type") == "error":
+                                raise RuntimeError(str(message.get("error") or "voice stream error"))
+
+                partials, final = asyncio.run(_stream())
+                live_final = str(final.get("text") or "")
+                report["transcripts"][f"{lang}_stream"] = {"text": live_final, "partials": len([p for p in partials if p]), "ok": bool(final.get("ok"))}
+                final_lower = live_final.lower()
+                stream_matched = [word for word in expected_words if (word.lower() in final_lower) or (word == "پروژه" and "پروژه" in final_lower)]
+                report["checks"][f"stt_stream_{lang}_live"] = bool(final.get("ok")) and len(stream_matched) >= 2 and any(p.strip() for p in partials)
+            except Exception as exc:
+                report["errors"].append(f"stream {lang} failed: {type(exc).__name__}: {exc}")
+                report["checks"][f"stt_stream_{lang}_live"] = False
+
+        # Concise backend gist for voice replies with expressive emotion header.
+        c_code, c_audio, _c_type, c_headers = http_bytes(f"{base}/api/voice/tts", token=token, payload={"text": ("سلام! من وضعیت پروژه را کامل بررسی کردم و همه چیز آماده است. " * 10).strip(), "language": "fa", "concise": True})
+        report["checks"]["tts_concise_gist_live"] = c_code == 200 and len(c_audio) > 1500 and c_headers.get("x-spoken-concise") == "1" and bool(c_headers.get("x-voice-emotion"))
         report["ok"] = all(report["checks"].values()) and not report["errors"]
     except Exception as exc:
         report["errors"].append(f"{type(exc).__name__}: {exc}")
@@ -169,6 +213,7 @@ def main() -> int:
                 pass
         shutil.rmtree(data_dir, ignore_errors=True)
         shutil.rmtree(work, ignore_errors=True)
+        shutil.rmtree(ROOT / "build" / "runtime-tmp", ignore_errors=True)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2, ensure_ascii=False))

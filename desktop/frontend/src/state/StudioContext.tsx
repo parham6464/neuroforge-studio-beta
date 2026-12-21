@@ -279,9 +279,11 @@ export function StudioProvider({ children }: { children: ReactNode }) {
 
   const openBrowser = useCallback(
     (url: string) => {
-      setBrowserUrl(url);
+      const safe = /^https?:\/\//i.test(String(url || '').trim()) ? String(url).trim() : '';
+      setBrowserUrl(safe);
       try {
-        window.localStorage.setItem('nf.v2.browser_url', url);
+        if (safe) window.localStorage.setItem('nf.v2.browser_url', safe);
+        else window.localStorage.removeItem('nf.v2.browser_url');
       } catch {
         /* ignore */
       }

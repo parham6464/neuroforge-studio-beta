@@ -167,7 +167,7 @@ def test_karen_super_agent_projects_files_agents_and_guard(store, sample_project
     overview = _karen_say(store, room["id"], "وضعیت ایجنت‌های پروژه Sample را بگو")
     assert overview[0]["artifact"]["ok"] is True
     assert "Sample" in overview[0]["content"]
-    assert "NeuroForge Core" in overview[0]["content"]
+    assert "NeuroForge Core" not in overview[0]["content"]
     assert "Tester" in overview[0]["content"]
 
     listed = _karen_say(store, room["id"], "فایل‌های پروژه Sample را نشان بده")
@@ -562,6 +562,8 @@ def test_mobile_pairing_crypto_qr_and_remote_chat(client, sample_project: Path) 
     ) or _wait_for(lambda: next((item for item in store.list_messages(room_id) if item["sender_type"] == "agent" and item["sender_id"] == "agt_core"), None), timeout=20)
     assert reply is not None and reply["artifact"]["ok"] is True
     assert "NeuroForge plan" in reply["content"] and "سلام" in reply["content"]
+    trimmed_event = remote_mod._trim_event({"type": "message.created", "payload": reply})
+    assert trimmed_event is not None and trimmed_event["payload"]["message"]["id"] == reply["id"]
 
     # Revoking the device blocks further commands; rotating the pairing invalidates the old key.
     revoked = client.delete("/api/mobile/devices/dev-smoke").json()
@@ -595,9 +597,12 @@ def test_voice_status_tts_and_local_stt_errors(client, monkeypatch) -> None:
     assert status["server_transcription"]["available"] is False
     assert "browser_tts" in status and "browser_stt" in status
 
+    seen: list[dict[str, Any]] = []
+
     class FakeCommunicate:
-        def __init__(self, text: str, voice: str, rate: str = "+0%"):
+        def __init__(self, text: str, voice: str, rate: str = "+0%", pitch: str = "+0Hz", volume: str = "+0%"):
             self.text, self.voice = text, voice
+            seen.append({"text": text, "voice": voice, "rate": rate, "pitch": pitch, "volume": volume})
 
         async def stream(self):
             yield {"type": "audio", "data": b"ID3-fake-mp3-" + self.voice.encode("utf-8")}
@@ -607,7 +612,13 @@ def test_voice_status_tts_and_local_stt_errors(client, monkeypatch) -> None:
     assert tts.status_code == 200
     assert tts.headers["content-type"].startswith("audio/mpeg")
     assert tts.headers["x-voice-id"] == "fa-IR-DilaraNeural"
+    assert tts.headers["x-voice-emotion"] == "auto"
+    assert seen[-1]["pitch"] != "+0Hz"  # expressive prosody instead of flat monotone delivery
     assert tts.content.startswith(b"ID3-fake-mp3-fa-IR-DilaraNeural")
+    long_reply = ("سلام! من وضعیت پروژه را بررسی کردم و همه چیز آماده است. " * 12).strip()
+    concise = client.post("/api/voice/tts", json={"text": long_reply, "language": "fa", "concise": True})
+    assert concise.status_code == 200 and concise.headers["x-spoken-concise"] == "1"
+    assert len(seen[-1]["text"]) <= 345 and "خلاصه:" in seen[-1]["text"]
     english = client.post("/api/voice/tts", json={"text": "Hello from Karen", "language": "en"})
     assert english.status_code == 200 and english.headers["x-voice-id"] == "en-US-AriaNeural"
     custom = client.post("/api/voice/tts", json={"text": "صدای فرید", "language": "fa", "voice": "fa-IR-FaridNeural"})
@@ -915,3 +926,78 @@ def test_reference_learning_scoped_retrieval_and_chat_ingest(client, mock_server
     assert deleted.status_code == 200
     assert all(item["id"] != ref["id"] for item in client.get("/api/references").json())
     assert client.get(f"/api/references/{ref['id']}").status_code == 404
+
+
+# ---------------------------------------- hidden internals, model switch, voice v2
+def test_internal_neuroforge_agents_are_backend_only_and_legacy_rooms_migrate(client, sample_project: Path) -> None:
+    store = client.app.state.store
+    project = client.post("/api/projects", json={"name": "Sample", "path": str(sample_project)}).json()
+    legacy = store.create_room(project["id"], {"name": "startup legacy", "kind": "team", "category": "General", "agent_ids": ["agt_core", "agt_reviewer", "agt_scout"]})
+    user_msg = store.post_message(legacy["id"], {"content": "سلام", "recipient_id": "all", "dispatch": False})
+    hidden = store._insert_message(legacy["id"], sender_type="agent", sender_id="agt_core", sender_name="NeuroForge Core", recipient_id="all", kind="report", content="NeuroForge plan failed: raw internal traceback")
+    store._migrate_internal_room_assignments()
+    migrated = client.get(f"/api/rooms/{legacy['id']}").json()
+    assert [agent["id"] for agent in migrated["agents"]] == ["agt_karen"]
+    visible_messages = client.get(f"/api/rooms/{legacy['id']}/messages").json()
+    assert any(item["id"] == user_msg["id"] for item in visible_messages)
+    assert all(item["id"] != hidden["id"] for item in visible_messages)
+    assert any(item["id"] == hidden["id"] for item in store.list_messages(legacy["id"]))
+    # The internal rows are still available to backend workflows, just never exposed as user-facing agents.
+    assert client.get("/api/agents").json() and all(agent["id"] == "agt_karen" for agent in client.get("/api/agents").json())
+    all_agents = client.get("/api/agents", params={"include_internal": True}).json()
+    assert {"agt_core", "agt_reviewer", "agt_scout"}.issubset({agent["id"] for agent in all_agents})
+    assert next(agent for agent in all_agents if agent["id"] == "agt_core")["internal"] is True
+
+
+def test_agent_provider_model_switch_and_karen_brain(client) -> None:
+    created = client.post("/api/agents", json={"name": "Switchable", "provider_id": "prov-opencode", "engine": "opencode", "model": "opencode-go/deepseek-v4.1-flash", "role": "Developer"}).json()
+    switched = client.patch(f"/api/agents/{created['id']}", json={"provider_id": "prov-ollama", "model": "llama3.2:1b"})
+    assert switched.status_code == 200, switched.text
+    data = switched.json()
+    assert data["provider_id"] == "prov-ollama" and data["engine"] == "ollama-local" and data["model"] == "llama3.2:1b"
+    back = client.patch(f"/api/agents/{created['id']}", json={"provider_id": "prov-opencode", "model": "opencode-go/deepseek-v4.1-flash"}).json()
+    assert back["provider_id"] == "prov-opencode" and back["engine"] == "opencode"
+    forbidden = client.patch(f"/api/agents/{created['id']}", json={"provider_id": "prov-neuroforge", "model": "neuroforge-0.4.1"})
+    assert forbidden.status_code == 400 and "automatically in the backend" in forbidden.json()["error"]
+    karen = client.patch("/api/agents/agt_karen", json={"provider_id": "prov-opencode", "model": "opencode-go/deepseek-v4.1-flash"})
+    assert karen.status_code == 200
+    karen_data = karen.json()
+    assert karen_data["super_agent"] is True and karen_data["brain_model"] == "opencode-go/deepseek-v4.1-flash"
+    assert karen_data["provider_id"] == "prov-opencode"
+
+
+def test_voice_streaming_socket_correction_and_spoken_gist(client, monkeypatch) -> None:
+    from studio_backend.voice import detect_emotion, postprocess_transcript, spoken_summary
+
+    assert postprocess_transcript("تایید", "fa", "trading-bot") == "ترید"
+    assert postprocess_transcript("این را تایید کنید", "fa", "trading-bot") == "این را تایید کنید"
+    assert postprocess_transcript("تایید", "fa", "") == "تایید"
+    long_text = ("سلام! من وضعیت پروژه را بررسی کردم و همه چیز آماده است. " * 12).strip()
+    gist = spoken_summary(long_text, "fa")
+    assert gist.startswith("خلاصه:") and len(gist) <= 345
+    assert detect_emotion("ممنون، عالیه!") == "cheerful"
+    assert detect_emotion("متاسفم که این خطا پیش آمد") == "empathetic"
+    assert spoken_summary("```python\nprint(1)\n```", "fa") == "جزئیات کامل در چت نوشته شده است."
+
+    store = client.app.state.store
+    received: list[bytes] = []
+
+    class FakeSession:
+        language = "fa"
+
+        def accept(self, pcm: bytes) -> dict[str, Any]:
+            received.append(pcm)
+            return {"type": "partial", "text": "سلام ترید"}
+
+        def final(self) -> str:
+            return "سلام ترید"
+
+    monkeypatch.setattr(store, "open_voice_stream", lambda language="fa", hints="": FakeSession())
+    with client.websocket_connect("/api/voice/stream?token=test-token&language=fa&hints=trading-bot") as ws:
+        ws.send_bytes(b"\x00\x00" * 160)
+        partial = ws.receive_json()
+        assert partial["type"] == "partial" and "ترید" in partial["text"]
+        ws.send_text("end")
+        final = ws.receive_json()
+        assert final["type"] == "final" and final["text"] == "سلام ترید"
+    assert received and len(received[0]) == 320

@@ -257,8 +257,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return store.link_room_files(room_id, [str(item) for item in (payload.get("files") or [])])
 
     @app.get("/api/rooms/{room_id}/messages")
-    def list_messages(room_id: str, limit: int = 300) -> list[dict[str, Any]]:
-        return store.list_messages(room_id, limit)
+    def list_messages(room_id: str, limit: int = 300, include_internal: bool = False) -> list[dict[str, Any]]:
+        return store.list_messages(room_id, limit, include_internal=include_internal)
 
     @app.post("/api/rooms/{room_id}/messages")
     def post_message(room_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
@@ -278,8 +278,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # ----------------------------------------------------------------- agents
     @app.get("/api/agents")
-    def list_agents() -> list[dict[str, Any]]:
-        return store.list_agents()
+    def list_agents(include_internal: bool = False) -> list[dict[str, Any]]:
+        return store.list_agents(include_internal=include_internal)
 
     @app.get("/api/agents/tree")
     def agent_tree() -> dict[str, Any]:
@@ -429,7 +429,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return store.voice_status()
 
     @app.post("/api/voice/transcribe")
-    async def voice_transcribe(file: UploadFile = File(...), provider_id: str = Form(""), language: str = Form("")) -> Any:
+    async def voice_transcribe(file: UploadFile = File(...), provider_id: str = Form(""), language: str = Form(""), hints: str = Form("")) -> Any:
         audio = await file.read()
         if not audio:
             raise HTTPException(status_code=400, detail="Empty audio upload.")
@@ -440,10 +440,57 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return result
         # Default path: local offline Vosk STT (no browser speech network dependency).
         try:
-            result = store.transcribe_local(audio, filename=file.filename or "recording.wav", language=language or "fa")
+            result = store.transcribe_local(audio, filename=file.filename or "recording.wav", language=language or "fa", hints=hints)
         except VoiceUnavailable as exc:
             return JSONResponse({"ok": False, "status": "unavailable", "error": str(exc), "engine": "vosk-local"}, status_code=503)
         return result
+
+    @app.websocket("/api/voice/stream")
+    async def voice_stream(websocket: WebSocket) -> None:
+        if settings.token:
+            supplied = websocket.query_params.get("token") or websocket.headers.get("x-studio-token") or ""
+            if supplied != settings.token:
+                await websocket.close(code=4401)
+                return
+        language = websocket.query_params.get("language") or "fa"
+        hints = websocket.query_params.get("hints") or ""
+        await websocket.accept()
+        try:
+            session = store.open_voice_stream(language=language, hints=hints)
+        except Exception as exc:
+            await websocket.send_json({"type": "error", "error": str(exc)})
+            await websocket.close(code=1011)
+            return
+        last_partial = ""
+        try:
+            while True:
+                message = await websocket.receive()
+                if message.get("type") == "websocket.disconnect":
+                    break
+                raw = message.get("bytes")
+                text = message.get("text")
+                if raw:
+                    update = session.accept(raw)
+                    partial = str(update.get("text") or "")
+                    if partial != last_partial:
+                        last_partial = partial
+                        await websocket.send_json(update)
+                elif text == "end":
+                    final = session.final()
+                    await websocket.send_json({"type": "final", "text": final, "ok": True, "language": session.language})
+                    await websocket.close()
+                    return
+        except WebSocketDisconnect:
+            pass
+        except Exception as exc:
+            try:
+                await websocket.send_json({"type": "error", "error": str(exc)})
+            except Exception:
+                pass
+        try:
+            await websocket.close()
+        except Exception:
+            pass
 
     @app.post("/api/voice/tts")
     def voice_tts(payload: dict[str, Any] = Body(...)) -> Any:
@@ -452,11 +499,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail="Text is required for speech synthesis.")
         language = str(payload.get("language") or "fa")
         voice = str(payload.get("voice") or "")
+        concise = bool(payload.get("concise", False))
+        emotion = str(payload.get("emotion") or "auto")
         try:
-            audio, selected = store.synthesize_speech(text, language=language, voice=voice)
+            audio, selected = store.synthesize_speech(text, language=language, voice=voice, concise=concise, emotion=emotion)
         except VoiceUnavailable as exc:
             return JSONResponse({"ok": False, "status": "unavailable", "error": str(exc), "fallback": "browser-speechSynthesis"}, status_code=503)
-        return Response(content=audio, media_type="audio/mpeg", headers={"X-Voice-Id": selected, "Cache-Control": "no-store"})
+        return Response(content=audio, media_type="audio/mpeg", headers={"X-Voice-Id": selected, "X-Spoken-Concise": "1" if concise else "0", "X-Voice-Emotion": emotion, "Cache-Control": "no-store"})
 
     @app.post("/api/voice/prepare")
     def voice_prepare(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:

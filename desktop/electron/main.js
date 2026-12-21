@@ -27,6 +27,16 @@ if (process.env.STUDIO_USER_DATA_DIR) {
     process.stderr.write(`Could not apply STUDIO_USER_DATA_DIR: ${error && error.message ? error.message : error}\n`);
   }
 }
+// --smoke must never touch the real user's profile or data folder.
+if (SMOKE && !process.env.STUDIO_USER_DATA_DIR) {
+  try {
+    const smokeUserData = path.join(os.tmpdir(), `neuroforge-studio-smoke-${process.pid}`);
+    fs.mkdirSync(smokeUserData, { recursive: true });
+    app.setPath('userData', smokeUserData);
+  } catch (error) {
+    process.stderr.write(`Could not isolate smoke profile: ${error && error.message ? error.message : error}\n`);
+  }
+}
 
 let mainWindow = null;
 let backendProcess = null;
@@ -93,6 +103,42 @@ function resolveStaticDir() {
   return path.join(PROJECT_ROOT, 'desktop', 'frontend', 'dist');
 }
 
+function resolveRuntimeTempDir() {
+  if (process.env.STUDIO_RUNTIME_TEMP) {
+    try {
+      const dir = path.resolve(process.env.STUDIO_RUNTIME_TEMP);
+      fs.mkdirSync(dir, { recursive: true });
+      return dir;
+    } catch { /* fall through */ }
+  }
+  // Keep PyInstaller's one-file extraction off the system drive when possible.
+  const candidates = [
+    path.join(path.dirname(process.execPath), 'runtime-tmp'),
+    path.join(app.getPath('userData'), 'runtime-tmp'),
+  ];
+  for (const dir of candidates) {
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      // Remove stale _MEI extraction directories left by forced kills/crashes.
+      const now = Date.now();
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (!entry.isDirectory() || !entry.name.startsWith('_MEI')) continue;
+        const full = path.join(dir, entry.name);
+        try {
+          if (now - fs.statSync(full).mtimeMs > 5 * 60 * 1000) fs.rmSync(full, { recursive: true, force: true });
+        } catch { /* still in use */ }
+      }
+      return dir;
+    } catch { /* try next location */ }
+  }
+  return os.tmpdir();
+}
+
+function runtimeEnv(baseEnv) {
+  const tmpDir = resolveRuntimeTempDir();
+  return { ...baseEnv, TEMP: tmpDir, TMP: tmpDir, TMPDIR: tmpDir };
+}
+
 function resolveRuntimeCommand({ port, dataDir, staticDir }) {
   const commonArgs = [
     'serve',
@@ -105,11 +151,11 @@ function resolveRuntimeCommand({ port, dataDir, staticDir }) {
   if (app.isPackaged) {
     const exe = path.join(process.resourcesPath, 'runtime', 'neuroforge-studio-runtime.exe');
     if (!fs.existsSync(exe)) throw new Error(`Bundled runtime is missing: ${exe}`);
-    return { command: exe, args: commonArgs, env: { ...process.env } };
+    return { command: exe, args: commonArgs, env: runtimeEnv(process.env) };
   }
   const frozenExe = process.env.STUDIO_RUNTIME_EXE || path.join(PROJECT_ROOT, 'runtime-dist', 'neuroforge-studio-runtime.exe');
   if (!process.env.STUDIO_USE_SOURCE && fs.existsSync(frozenExe)) {
-    return { command: frozenExe, args: commonArgs, env: { ...process.env }, mode: 'bundled-runtime-dev' };
+    return { command: frozenExe, args: commonArgs, env: runtimeEnv(process.env), mode: 'bundled-runtime-dev' };
   }
   const venvPython = path.join(PROJECT_ROOT, '.venv', 'Scripts', 'python.exe');
   const python = fs.existsSync(venvPython) ? venvPython : 'python';

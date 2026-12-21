@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Brain, Crown, Mic, MicOff, Radio, Settings2, Square, Volume2, VolumeX, X } from 'lucide-react';
+import { Brain, Crown, Maximize2, Mic, MicOff, Minimize2, Radio, Settings2, Square, Volume2, VolumeX, X } from 'lucide-react';
 import { formatError, get, post } from '../lib/api';
 import type { KarenInfo, Message, Room, Run } from '../lib/types';
 import { useStudio, useStudioEvent } from '../state/StudioContext';
+import { usePageFullscreen } from '../hooks/usePageFullscreen';
+import { AgentContextMenu } from '../components/AgentModelMenu';
 import { ChatStream } from '../components/ChatStream';
 import { Composer } from '../components/Composer';
 import { useVoice } from '../hooks/useVoice';
@@ -15,7 +17,8 @@ const KAREN_CHIPS = [
 ];
 
 export function KarenPage() {
-  const { selectedProjectId, agents, refreshAgents, notify, setPage, connected } = useStudio();
+  const { selectedProjectId, selectedProject, agents, refreshAgents, notify, setPage, connected } = useStudio();
+  const fullscreen = usePageFullscreen();
   const [info, setInfo] = useState<KarenInfo | null>(null);
   const [room, setRoom] = useState<Room | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -24,15 +27,18 @@ export function KarenPage() {
   const [autoSpeak, setAutoSpeak] = useState(true);
   const [voiceName, setVoiceName] = useState('fa-IR-DilaraNeural');
   const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const [agentMenu, setAgentMenu] = useState<{ agentId: string; x: number; y: number } | null>(null);
   const [pageHidden, setPageHidden] = useState(false);
   const spokenRef = useRef<Set<string>>(new Set());
   const queueRef = useRef<Array<{ id: string; text: string }>>([]);
   const queueRunningRef = useRef(false);
   const refreshTimerRef = useRef<number | undefined>(undefined);
+  const handledKarenAutoRef = useRef(0);
+  const loadedRoomRef = useRef('');
   const roomRef = useRef<Room | null>(null);
   roomRef.current = room;
 
-  const voice = useVoice({ language, voice: voiceName });
+  const voice = useVoice({ language, voice: voiceName, hints: selectedProject?.name || '' });
 
   const refreshInfo = useCallback(async () => {
     try {
@@ -54,9 +60,18 @@ export function KarenPage() {
     }
   }, [notify, selectedProjectId]);
 
-  const loadMessages = useCallback(async (roomId: string) => {
+  const loadMessages = useCallback(async (roomId: string, announceNew = false) => {
     try {
-      setMessages(await get<Message[]>(`/api/rooms/${roomId}/messages?limit=300`));
+      const list = await get<Message[]>(`/api/rooms/${roomId}/messages?limit=300`);
+      if (roomRef.current?.id !== roomId) return;
+      const canAnnounce = announceNew && loadedRoomRef.current === roomId;
+      if (!canAnnounce) {
+        for (const item of list) {
+          if (item.sender_type === 'agent') spokenRef.current.add(item.id);
+        }
+      }
+      loadedRoomRef.current = roomId;
+      setMessages(list);
     } catch {
       /* ignore */
     }
@@ -83,7 +98,8 @@ export function KarenPage() {
       const current = await ensureRoom();
       if (!cancelled && current) {
         spokenRef.current = new Set();
-        await Promise.all([loadMessages(current.id), loadRuns(current.id)]);
+        loadedRoomRef.current = '';
+        await Promise.all([loadMessages(current.id, false), loadRuns(current.id)]);
       }
     })();
     return () => {
@@ -98,7 +114,7 @@ export function KarenPage() {
     if (refreshTimerRef.current) window.clearTimeout(refreshTimerRef.current);
     refreshTimerRef.current = window.setTimeout(() => {
       if (roomRef.current?.id) {
-        void loadMessages(roomRef.current.id);
+        void loadMessages(roomRef.current.id, true);
         void loadRuns(roomRef.current.id);
       }
       void refreshInfo();
@@ -143,7 +159,7 @@ export function KarenPage() {
         if (!next) break;
         const detected = /[\u0600-\u06FF]/.test(next.text) ? 'fa' : 'en';
         setSpeakingId(next.id);
-        await voice.speak(next.text, { language: detected, voice: detected === 'fa' ? voiceName : 'en-US-AriaNeural' });
+        await voice.speak(next.text, { language: detected, voice: detected === 'fa' ? voiceName : 'en-US-AriaNeural', concise: true });
         setSpeakingId((current) => (current === next.id ? null : current));
       }
       queueRunningRef.current = false;
@@ -158,8 +174,11 @@ export function KarenPage() {
     if (!fresh.length) return;
     for (const message of fresh) spokenRef.current.add(message.id);
     if (!autoSpeak) return;
-    const speakable = fresh.filter((message) => !['peer_message', 'handoff', 'review_request'].includes(message.kind || 'message') && String(message.content || '').trim());
-    queueSpeech(speakable.map((message) => ({ id: message.id, text: message.content })));
+    const speakable = fresh.filter((message) => (message.kind || 'message') === 'message' && (message.artifact?.ok) !== false && message.sender_id === 'agt_karen' && String(message.content || '').trim());
+    if (speakable.length) {
+      const main = speakable[speakable.length - 1];
+      queueSpeech([{ id: main.id, text: main.content }]);
+    }
   }, [messages, room, autoSpeak, queueSpeech]);
 
   const sendText = async (content: string) => {
@@ -176,6 +195,15 @@ export function KarenPage() {
     }
   };
 
+  useEffect(() => {
+    const event = voice.autoComplete;
+    if (!event || event.owner !== 'karen' || event.id === handledKarenAutoRef.current) return;
+    handledKarenAutoRef.current = event.id;
+    void sendText(event.text);
+    voice.clearAutoComplete();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voice.autoComplete]);
+
   const centerMic = async () => {
     if (voice.recording) {
       const transcript = await voice.stopRecording();
@@ -183,7 +211,7 @@ export function KarenPage() {
       return;
     }
     if (voice.speaking) voice.stopSpeaking();
-    await voice.startRecording();
+    await voice.startRecording('karen');
   };
 
   const handleSpeak = async (message: Message) => {
@@ -195,7 +223,7 @@ export function KarenPage() {
     queueRef.current = [];
     const detected = /[\u0600-\u06FF]/.test(message.content || '') ? 'fa' : 'en';
     setSpeakingId(message.id);
-    await voice.speak(message.content, { language: detected, voice: detected === 'fa' ? voiceName : 'en-US-AriaNeural' });
+    await voice.speak(message.content, { language: detected, voice: detected === 'fa' ? voiceName : 'en-US-AriaNeural', concise: true });
     setSpeakingId((current) => (current === message.id ? null : current));
   };
 
@@ -203,9 +231,9 @@ export function KarenPage() {
   const brainText = brainReady ? `${info?.brain.provider_name} · ${info?.brain.model}` : 'No model connected yet';
 
   return (
-    <div className={`karen-page state-${hudState} ${pageHidden ? 'paused' : ''}`}>
+    <div className={`karen-page state-${hudState} ${pageHidden ? 'paused' : ''} ${fullscreen.fullscreen ? 'nf-page-fullscreen' : ''}`}>
       <div className="karen-grid-bg" aria-hidden="true" />
-      <header className="karen-topbar">
+      <header className="karen-topbar" onContextMenu={(event) => { event.preventDefault(); setAgentMenu({ agentId: 'agt_karen', x: event.clientX, y: event.clientY }); }} title="راست‌کلیک: تغییر مدل کارن">
         <div className="karen-brand">
           <span className="karen-brand-mark"><Crown size={15} /></span>
           <div>
@@ -218,6 +246,9 @@ export function KarenPage() {
           <button type="button" className="karen-brain-chip" onClick={() => setPage('hub')} title="Change Karen's model in AI Hub">
             <Brain size={13} /> {brainText} <Settings2 size={12} />
           </button>
+          <button type="button" className="karen-fullscreen-btn" onClick={fullscreen.toggle} aria-label={fullscreen.fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} title={fullscreen.fullscreen ? 'خروج از تمام‌صفحه (Esc)' : 'تمام‌صفحه'}>
+            {fullscreen.fullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />} {fullscreen.fullscreen ? 'خروج' : 'تمام‌صفحه'}
+          </button>
         </div>
       </header>
 
@@ -227,6 +258,7 @@ export function KarenPage() {
             <span className="karen-label">NEURAL CORE</span>
             <span className={`karen-state-pill state-${hudState}`}><i /> {stateLabel[hudState]}</span>
           </div>
+          <div className="karen-core-wrap" onContextMenu={(event) => { event.preventDefault(); setAgentMenu({ agentId: 'agt_karen', x: event.clientX, y: event.clientY }); }} title="راست‌کلیک: تغییر مدل کارن">
           <div className={`karen-core state-${hudState}`} aria-hidden={hudState === 'idle'}>
             <svg className="karen-rings" viewBox="0 0 420 420" role="presentation">
               <defs>
@@ -269,6 +301,7 @@ export function KarenPage() {
               {Array.from({ length: 26 }).map((_, index) => <span key={index} style={{ ['--i' as any]: index }} />)}
             </div>
           </div>
+          </div>
 
           <div className="karen-mic-row">
             <button
@@ -282,8 +315,8 @@ export function KarenPage() {
               {voice.recording ? <Square size={20} /> : <Mic size={22} />}
             </button>
             <div className="karen-mic-copy">
-              <strong>{voice.recording ? `Recording ${voice.recordingSeconds}s — tap to stop` : voice.transcribing ? 'Transcribing locally…' : 'برای صحبت با کارن بزن'}</strong>
-              <small>Persian & English · local Vosk STT · female neural voice</small>
+              <strong>{voice.recording ? `ضبط زنده ${voice.recordingSeconds} ثانیه · ${voice.silenceRemaining ?? 4} ثانیه تا ارسال` : voice.transcribing ? 'در حال تبدیل گفتار به متن…' : 'برای صحبت با کارن بزن'}</strong>
+              <small>فارسی و انگلیسی · رونویسی زندهٔ محلی · ارسال خودکار پس از ۴ ثانیه سکوت</small>
             </div>
             <button type="button" className={`karen-voice-toggle ${autoSpeak ? 'on' : ''}`} onClick={() => toggleAutoSpeak(!autoSpeak)} title="Spoken replies">
               {autoSpeak ? <Volume2 size={15} /> : <VolumeX size={15} />} {autoSpeak ? 'Voice on' : 'Voice off'}
@@ -335,6 +368,7 @@ export function KarenPage() {
               speakingId={speakingId}
               onSpeak={(message) => void handleSpeak(message)}
               onStopSpeak={() => { voice.stopSpeaking(); setSpeakingId(null); }}
+              onAgentContextMenu={(agentId, x, y) => setAgentMenu({ agentId, x, y })}
               dark
               busy={busy}
               busyLabel={hudState === 'thinking' ? 'کارن دارد فکر می‌کند…' : 'Karen is working…'}
@@ -359,6 +393,7 @@ export function KarenPage() {
           )}
         </section>
       </div>
+      {agentMenu && <AgentContextMenu agentId={agentMenu.agentId} x={agentMenu.x} y={agentMenu.y} onClose={() => setAgentMenu(null)} />}
     </div>
   );
 }

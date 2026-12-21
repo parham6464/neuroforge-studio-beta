@@ -13,6 +13,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import sys
 import threading
@@ -55,6 +56,138 @@ TTS_DEFAULT = {
 }
 ALLOWED_VOICES = {voice["id"] for voice in TTS_VOICES}
 
+PERSIAN_TRADING_CONTEXT_RE = re.compile(r"ترید|تریدینگ|trading|trade|فارکس|بورس|ارز|بیت\s*کوین|کریپتو|معامل|استراتژی|سیگنال|فیوچرز|اسپات|بایننس|binance", re.IGNORECASE)
+PERSIAN_CONFIRM_RE = re.compile(r"^\s*(?:می‌?کنم|میکنم|کن|کنید|شد|شده|است|هست|نهایی|بدید|بده)")
+
+
+def postprocess_transcript(text: str, language: str = "fa", hints: str = "") -> str:
+    """Apply conservative, context-aware fixes to local Vosk output.
+
+    Small Persian Vosk models often collapse domain words that sound close,
+    for example ترید (trade) into تایید. We only rewrite ambiguous words when
+    the surrounding words or the active project/room context clearly points to
+    trading, and never touch explicit confirmation phrases.
+    """
+    clean = re.sub(r"\s+", " ", str(text or "")).strip()
+    if not clean:
+        return ""
+    if str(language or "fa").lower()[:2] == "fa":
+        clean = clean.replace("ي", "ی").replace("ك", "ک")
+        if PERSIAN_TRADING_CONTEXT_RE.search(clean + " " + str(hints or "")):
+            def _trade(match: re.Match[str]) -> str:
+                start, end = match.span()
+                tail = clean[end : end + 28]
+                if PERSIAN_CONFIRM_RE.match(tail):
+                    return match.group(0)
+                return "ترید"
+            clean = re.sub(r"تأیید|تایید", _trade, clean)
+        clean = clean.replace("می کنم", "می‌کنم").replace("می کنی", "می‌کنی").replace("می شود", "می‌شود")
+    return clean
+
+
+def _plain_for_speech(text: str) -> str:
+    raw = str(text or "")
+    raw = re.sub(r"```[\s\S]*?```", " ", raw)
+    raw = re.sub(r"```[\s\S]*$", " ", raw)
+    raw = re.sub(r"`([^`]+)`", r"\1", raw)
+    raw = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", raw)
+    raw = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", raw)
+    raw = re.sub(r"https?://\S+", " ", raw)
+    raw = re.sub(r"(?m)^\s*\|?[\s:|-]{4,}\|?\s*$", " ", raw)
+    raw = re.sub(r"(?m)^\s*#{1,6}\s*", "", raw)
+    raw = re.sub(r"(?m)^\s*[-*•]\s+", "", raw)
+    raw = re.sub(r"(?m)^\s*\d+[.)]\s+", "", raw)
+    raw = re.sub(r"(\*\*|__|\*|_|~~|>|#)", "", raw)
+    raw = re.sub(r"\[\[[^\]]+\]\]", " ", raw)
+    raw = re.sub(r"[ \t]+", " ", raw)
+    raw = re.sub(r"\n{3,}", "\n\n", raw)
+    return raw.strip()
+
+
+def detect_emotion(text: str, language: str = "fa") -> str:
+    sample = str(text or "").lower()
+    if re.search(r"متاسف|متأسف|معذرت|sorry|apolog|شرمنده", sample):
+        return "empathetic"
+    if re.search(r"هشدار|خطر|خطا|مشکل|نگران|warning|danger|error|failed|critical", sample):
+        return "serious"
+    if re.search(r"تبریک|عالی|چه خوب|خوشحال|شگفت|awesome|great|congrat|wonderful|excited", sample):
+        return "cheerful"
+    if re.search(r"سلام|خوش اومد|خوش آمد|درود|hello|welcome|good morning|hi\b", sample):
+        return "warm"
+    if "?" in sample or "؟" in sample:
+        return "curious"
+    return "warm"
+
+
+def emotion_prosody(emotion: str, language: str = "fa") -> dict[str, str]:
+    """Map an emotion to subtle Edge neural TTS prosody (rate/pitch/volume)."""
+    key = str(emotion or "auto").lower()
+    table = {
+        "cheerful": {"rate": "+7%", "pitch": "+12Hz", "volume": "+6%"},
+        "warm": {"rate": "+2%", "pitch": "+5Hz", "volume": "+2%"},
+        "empathetic": {"rate": "-9%", "pitch": "-3Hz", "volume": "-4%"},
+        "serious": {"rate": "-4%", "pitch": "-6Hz", "volume": "+0%"},
+        "curious": {"rate": "+1%", "pitch": "+8Hz", "volume": "+2%"},
+        "calm": {"rate": "-2%", "pitch": "+0Hz", "volume": "+0%"},
+        "neutral": {"rate": "+0%", "pitch": "+0Hz", "volume": "+0%"},
+    }
+    if key in table:
+        return table[key]
+    return table["warm"] if str(language or "fa").startswith("fa") else table["warm"]
+
+
+def spoken_summary(text: str, language: str = "fa", limit: int = 320) -> str:
+    """Create a short spoken gist of a reply without sending the whole chat."""
+    clean = _plain_for_speech(text)
+    lang = "en" if str(language or "fa").lower().startswith("en") else "fa"
+    if not clean:
+        return "The full details are in the chat." if lang == "en" else "جزئیات کامل در چت نوشته شده است."
+    clean = re.sub(r"\n+", " ", clean)
+    clean = re.sub(r"\s+", " ", clean).strip()
+    clean = re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27BF]", "", clean).strip()
+    if len(clean) <= limit:
+        return clean
+    # Split into sentence-like units (Persian and English punctuation).
+    units = [part.strip(" -–—:;") for part in re.split(r"(?<=[.!?؟।])\s+|\s*[؛;]\s*", clean) if part.strip(" -–—:;")]
+    if len(units) <= 1:
+        snippet = clean[:limit].rsplit(" ", 1)[0].strip()
+        prefix = "In short: " if lang == "en" else "خلاصه: "
+        return (prefix + snippet + "…")[: limit + 20]
+    keywords = re.compile(
+        r"نتیجه|خلاصه|پیشنهاد|توصیه|باید|انجام شد|آماده|تمام شد|مشکل|خطا|در مجموع|بنابراین|پس |summary|result|conclusion|recommend|ready|done|must|should|issue|error|therefore|in short",
+        re.IGNORECASE,
+    )
+    ranked: list[int] = [0]
+    for idx, unit in enumerate(units):
+        if idx not in ranked and keywords.search(unit):
+            ranked.append(idx)
+    last = len(units) - 1
+    if last not in ranked and ("?" in units[last] or "؟" in units[last]):
+        ranked.append(last)
+    ranked = sorted(set(ranked))[:4]
+    prefix = "In short: " if lang == "en" else "خلاصه: "
+    chosen: list[str] = []
+    used = len(prefix)
+    for idx in ranked:
+        unit = units[idx].strip()
+        if not unit:
+            continue
+        if idx == 0 and len(unit) > limit - 20:
+            unit = unit[: limit - 24].rsplit(" ", 1)[0].strip() + "…"
+        if any(unit[:80] == existing[:80] for existing in chosen):
+            continue
+        addition = len(unit) + (1 if chosen else 0)
+        if used + addition > limit:
+            if not chosen:
+                chosen.append(unit[: limit - used - 1].rstrip() + "…")
+            break
+        chosen.append(unit)
+        used += addition
+    if not chosen:
+        chosen = [clean[: max(20, limit - len(prefix) - 1)].rsplit(" ", 1)[0] + "…"]
+    result = prefix + " ".join(chosen)
+    return result[: limit + 20].strip()
+
 
 class VoiceUnavailable(RuntimeError):
     """Raised when a speech engine/model is not ready or the service failed."""
@@ -92,6 +225,48 @@ def _pcm16_wav_frames(audio: bytes) -> tuple[bytes, int]:
             mono.byteswap()
         return mono.tobytes(), rate
     raise VoiceUnavailable("Audio must be 16-bit PCM WAV (mono or stereo).")
+
+
+class VoskStreamSession:
+    """Incremental 16 kHz mono PCM recognizer used by the live voice socket."""
+
+    def __init__(self, recognizer: Any, language: str, hints: str = "") -> None:
+        self.recognizer = recognizer
+        self.language = language
+        self.hints = hints
+        self.committed = ""
+
+    def _clean(self, text: str, *, partial: bool = False) -> str:
+        result = postprocess_transcript(text, self.language, self.hints)
+        if partial and result and result[-1] not in ".!?؟…":
+            return result
+        return result
+
+    def accept(self, pcm: bytes) -> dict[str, Any]:
+        if not pcm:
+            return {"type": "partial", "text": self._clean(self.committed, partial=True)}
+        if self.recognizer.AcceptWaveform(pcm):
+            try:
+                segment = str(json.loads(self.recognizer.Result() or "{}").get("text") or "").strip()
+            except Exception:
+                segment = ""
+            if segment:
+                self.committed = (self.committed + " " + segment).strip()
+            return {"type": "partial", "text": self._clean(self.committed, partial=True), "committed": bool(segment)}
+        try:
+            partial = str(json.loads(self.recognizer.PartialResult() or "{}").get("partial") or "").strip()
+        except Exception:
+            partial = ""
+        merged = (self.committed + " " + partial).strip() if partial else self.committed
+        return {"type": "partial", "text": self._clean(merged, partial=True)}
+
+    def final(self) -> str:
+        try:
+            tail = str(json.loads(self.recognizer.FinalResult() or "{}").get("text") or "").strip()
+        except Exception:
+            tail = ""
+        merged = (self.committed + " " + tail).strip() if tail else self.committed
+        return postprocess_transcript(merged, self.language, self.hints)
 
 
 class VoiceService:
@@ -270,7 +445,7 @@ class VoiceService:
                 self._models[key] = model
             return model
 
-    def transcribe(self, audio: bytes, *, filename: str = "recording.wav", language: str = "") -> dict[str, Any]:
+    def transcribe(self, audio: bytes, *, filename: str = "recording.wav", language: str = "", hints: str = "") -> dict[str, Any]:
         started = time.perf_counter()
         lang = (language or "fa").lower()[:2]
         if lang not in VOSK_MODELS:
@@ -313,7 +488,7 @@ class VoiceService:
         for offset in range(0, len(frames), chunk_size):
             recognizer.AcceptWaveform(frames[offset : offset + chunk_size])
         final = json.loads(recognizer.FinalResult() or "{}")
-        text = str(final.get("text") or "").strip()
+        text = postprocess_transcript(str(final.get("text") or "").strip(), lang, hints)
         return {
             "ok": True,
             "text": text,
@@ -323,6 +498,26 @@ class VoiceService:
             "filename": filename,
             "duration_ms": int((time.perf_counter() - started) * 1000),
         }
+
+    def open_stream(self, language: str = "fa", hints: str = "") -> VoskStreamSession:
+        lang = (language or "fa").lower()[:2]
+        if lang not in VOSK_MODELS:
+            raise VoiceUnavailable("Only Persian (fa) and English (en) speech recognition are supported.")
+        try:
+            import vosk  # type: ignore  # noqa: F401
+        except Exception as exc:
+            raise VoiceUnavailable("Local speech recognition engine is not installed in this build.") from exc
+        path = self.model_path(lang)
+        if path is None:
+            state = self._downloads.get(lang) or {}
+            if state.get("downloading"):
+                raise VoiceUnavailable("Speech model is downloading. Try again shortly.")
+            raise VoiceUnavailable("Speech model is not installed yet. It will download automatically in the background.")
+        from vosk import KaldiRecognizer  # type: ignore
+
+        model = self._get_model(lang, path)
+        recognizer = KaldiRecognizer(model, 16000)
+        return VoskStreamSession(recognizer, lang, hints=hints[:600])
 
     # --------------------------------------------------------------------- TTS
     def voices(self) -> list[dict[str, str]]:
@@ -334,14 +529,21 @@ class VoiceService:
             return voice
         return TTS_DEFAULT.get(lang) or TTS_DEFAULT["fa"]
 
-    def synthesize(self, text: str, *, language: str = "fa", voice: str | None = None, rate: str = "+0%") -> tuple[bytes, str]:
-        clean = " ".join(str(text or "").split()).strip()
-        if not clean:
+    def synthesize(self, text: str, *, language: str = "fa", voice: str | None = None, rate: str = "", concise: bool = False, emotion: str = "auto") -> tuple[bytes, str]:
+        raw = " ".join(str(text or "").split()).strip()
+        if not raw:
             raise ValueError("Text is required for speech synthesis.")
-        if len(clean) > 3000:
-            clean = clean[:3000]
+        if concise:
+            clean = spoken_summary(raw, language)
+        else:
+            clean = raw[:3000]
         selected = self._resolve_voice(language, voice)
-        key = hashlib.sha256(f"{selected}|{rate}|{clean}".encode()).hexdigest()
+        chosen_emotion = detect_emotion(raw, language) if str(emotion or "auto").lower() == "auto" else str(emotion).lower()
+        prosody = emotion_prosody(chosen_emotion, language)
+        chosen_rate = rate or prosody["rate"]
+        chosen_pitch = prosody["pitch"]
+        chosen_volume = prosody["volume"]
+        key = hashlib.sha256(f"{selected}|{chosen_rate}|{chosen_pitch}|{chosen_volume}|{clean}".encode()).hexdigest()
         with self._tts_cache_lock:
             cached = self._tts_cache.get(key)
             if cached is not None:
@@ -353,7 +555,7 @@ class VoiceService:
             raise VoiceUnavailable("Neural speech synthesis is not installed in this build.") from exc
 
         async def _collect() -> bytes:
-            communicate = edge_tts.Communicate(clean, selected, rate=rate)
+            communicate = edge_tts.Communicate(clean, selected, rate=chosen_rate, pitch=chosen_pitch, volume=chosen_volume)
             buffer = bytearray()
             async for chunk in communicate.stream():
                 if chunk.get("type") == "audio" and chunk.get("data"):

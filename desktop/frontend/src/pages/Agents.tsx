@@ -1,70 +1,143 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bot,
-  Eye,
+  Crown,
   MessageSquare,
   Pause,
   Play,
   Plus,
-  Send,
+  RefreshCw,
+  Settings2,
+  Sparkles,
   Square,
   Trash2,
 } from 'lucide-react';
 import { del, formatError, post } from '../lib/api';
 import { formatWhen, initials } from '../lib/format';
-import type { Agent } from '../lib/types';
+import type { Agent, Provider } from '../lib/types';
 import { useStudio } from '../state/StudioContext';
+import {
+  AgentContextMenu,
+  AgentModelDialog,
+  ModelPickerFields,
+  pickDefaultProvider,
+  preferredModelForProvider,
+} from '../components/AgentModelMenu';
 import { Badge, Button, EmptyState, ErrorNotice, Field, Modal, PageHeader, StatusBadge } from '../components/ui';
 
-export function AgentsPage() {
-  const { agents, refreshAgents, refreshProviders, providers, selectedProjectId, openRoom, notify, setPage } = useStudio();
-  const [addOpen, setAddOpen] = useState(false);
-  const [form, setForm] = useState({ name: '', provider_id: 'prov-openai', role: 'Engineer', model: '', subagent_visibility: 'unavailable' });
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [messageFor, setMessageFor] = useState<Agent | null>(null);
-  const [directText, setDirectText] = useState('');
-  const [directBusy, setDirectBusy] = useState(false);
-  const [actionBusy, setActionBusy] = useState('');
-  const [deleteFor, setDeleteFor] = useState<Agent | null>(null);
+const ROLE_OPTIONS = [
+  { value: 'Developer', label: 'برنامه‌نویس / Developer' },
+  { value: 'Engineer', label: 'مهندس / Engineer' },
+  { value: 'Reviewer', label: 'بازبین / Reviewer' },
+  { value: 'Researcher', label: 'پژوهشگر / Researcher' },
+  { value: 'Tester', label: 'تستر / Tester' },
+  { value: 'Assistant', label: 'دستیار / Assistant' },
+];
 
-  const rootAgents = useMemo(() => agents.filter((agent) => !agent.parent_agent_id), [agents]);
-  const selectedProvider = providers.find((provider) => provider.id === form.provider_id) || providers[0];
+export function AgentsPage() {
+  const { agents, refreshAgents, refreshProviders, providers, selectedProjectId, openAgent, notify, setPage, connected } = useStudio();
+  const [addOpen, setAddOpen] = useState(false);
+  const [form, setForm] = useState({ name: '', provider_id: '', model: '', role: 'Developer' });
+  const [busy, setBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState('');
+  const [modelInfo, setModelInfo] = useState('');
+  const [actionBusy, setActionBusy] = useState('');
+  const [editAgent, setEditAgent] = useState<Agent | null>(null);
+  const [agentMenu, setAgentMenu] = useState<{ agentId: string; x: number; y: number } | null>(null);
+  const [deleteFor, setDeleteFor] = useState<Agent | null>(null);
+  const autoRefreshedRef = useRef<string>('');
+
+  const rootAgents = useMemo(() => agents.filter((agent) => !agent.parent_agent_id && !agent.internal), [agents]);
+
+  useEffect(() => {
+    void refreshAgents();
+    void refreshProviders();
+  }, [refreshAgents, refreshProviders]);
+
+  const refreshModels = async (targetProviderId = form.provider_id, adoptDefault = false) => {
+    if (!targetProviderId) return;
+    setRefreshing(true);
+    setError('');
+    setModelInfo('');
+    try {
+      const response = await post<{ provider: Provider; result: any }>(`/api/providers/${targetProviderId}/test`, {});
+      const fresh = response.provider;
+      await Promise.all([refreshProviders(), refreshAgents()]);
+      const models = fresh?.models || [];
+      setForm((current) => {
+        if (current.provider_id !== targetProviderId) return current;
+        if (current.model && !adoptDefault) return current;
+        return { ...current, model: preferredModelForProvider(fresh) || current.model };
+      });
+      const result = response.result || {};
+      if (result.ok) setModelInfo(models.length ? `${models.length} مدل پیدا شد. سریع‌ها با ⚡ مشخص شده‌اند.` : 'اتصال برقرار است؛ نام مدل را دستی وارد کن.');
+      else setError(result.error || result.detail || 'تست پرووایدر ناموفق بود.');
+    } catch (err) {
+      setError(formatError(err));
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const openAdd = () => {
-    const provider = providers.find((item) => item.id === 'prov-openai') || providers.find((item) => item.kind !== 'neuroforge') || providers[0];
+    const provider = pickDefaultProvider(providers);
     setForm({
       name: '',
       provider_id: provider?.id || '',
-      role: 'Engineer',
-      model: provider?.config?.default_model || provider?.models?.[0] || (Array.isArray(provider?.config?.suggested_models) ? provider?.config?.suggested_models[0] : '') || (provider?.kind === 'neuroforge' ? 'neuroforge-0.4.1' : ''),
-      subagent_visibility: 'unavailable',
+      model: preferredModelForProvider(provider),
+      role: 'Developer',
     });
     setError('');
+    setModelInfo('');
+    autoRefreshedRef.current = '';
     setAddOpen(true);
+    if (provider && (provider.models?.length || 0) === 0) {
+      autoRefreshedRef.current = provider.id;
+      void refreshModels(provider.id, true);
+    }
+  };
+
+  const changeProvider = (nextId: string) => {
+    const provider = providers.find((item) => item.id === nextId) || null;
+    setForm((current) => ({ ...current, provider_id: nextId, model: preferredModelForProvider(provider) }));
+    setError('');
+    setModelInfo('');
+    if (provider && (provider.models?.length || 0) === 0) {
+      autoRefreshedRef.current = nextId;
+      void refreshModels(nextId, true);
+    }
   };
 
   const createAgent = async () => {
-    if (!selectedProvider) return;
+    const provider = providers.find((item) => item.id === form.provider_id);
+    if (!provider) {
+      setError('اول یک پرووایدر مدل انتخاب کن. اگر پرووایدری نداری از AI Hub یکی را وصل کن.');
+      return;
+    }
+    if (!form.name.trim()) {
+      setError('یک نام برای ایجنت بنویس.');
+      return;
+    }
+    if (!form.model.trim()) {
+      setError('مدل این ایجنت را انتخاب یا وارد کن.');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
-      if (!form.name.trim()) throw new Error('Agent name is required.');
-      if ((selectedProvider.kind === 'openai-compatible' || selectedProvider.kind === 'ollama-local') && !form.model.trim()) {
-        throw new Error('Model name is required for HTTP model providers.');
-      }
-      await post('/api/agents', {
+      const created = await post<Agent>('/api/agents', {
         name: form.name.trim(),
-        provider_id: selectedProvider.id,
-        engine: selectedProvider.kind,
+        provider_id: provider.id,
+        engine: provider.kind,
         model: form.model.trim(),
         role: form.role,
-        subagent_visibility: form.subagent_visibility,
+        subagent_visibility: 'unavailable',
         config: {},
       });
-      await refreshAgents();
+      await Promise.all([refreshAgents(), refreshProviders()]);
       setAddOpen(false);
-      notify(`Agent added: ${form.name.trim()}. NeuroForge runs automatically for every task.`, 'ok');
+      notify(`ایجنت «${created.name}» ساخته شد و آمادهٔ گفت‌وگوست.`, 'ok');
     } catch (err) {
       setError(formatError(err));
     } finally {
@@ -77,7 +150,7 @@ export function AgentsPage() {
     try {
       await post(`/api/agents/${agent.id}/action`, { action: act });
       await refreshAgents();
-      notify(`${agent.name}: ${act}`, 'ok');
+      notify(`${agent.name}: ${act === 'pause' ? 'متوقف شد' : act === 'resume' ? 'ادامه یافت' : 'متوقف شد'}`, 'ok');
     } catch (err) {
       notify(formatError(err), 'error');
     } finally {
@@ -85,76 +158,74 @@ export function AgentsPage() {
     }
   };
 
-  const sendDirect = async () => {
-    if (!messageFor || !directText.trim()) return;
-    setDirectBusy(true);
-    try {
-      const response = await post('/api/agents/' + messageFor.id + '/message', {
-        content: directText.trim(),
-        project_id: selectedProjectId || undefined,
-      });
-      setDirectText('');
-      setMessageFor(null);
-      await refreshAgents();
-      notify(`Direct room ready for ${messageFor.name}.`, 'ok');
-      if (response?.room?.id) openRoom(response.room.id);
-    } catch (err) {
-      notify(formatError(err), 'error');
-    } finally {
-      setDirectBusy(false);
-    }
-  };
-
   const deleteAgent = async () => {
     if (!deleteFor) return;
+    setActionBusy(`${deleteFor.id}:delete`);
     try {
       await del(`/api/agents/${deleteFor.id}`);
       await Promise.all([refreshAgents(), refreshProviders()]);
       setDeleteFor(null);
-      notify(`Agent removed: ${deleteFor.name}`, 'ok');
+      notify(`ایجنت «${deleteFor.name}» حذف شد.`, 'ok');
     } catch (err) {
       notify(formatError(err), 'error');
+    } finally {
+      setActionBusy('');
     }
   };
 
   return (
-    <div className="page">
+    <div className="page nf-agents-page">
       <PageHeader
-        title="Agent Control Center"
-        description="Every agent is NeuroForge-assisted: built-in NeuroForge roles and model-backed specialists all receive mandatory advisory analysis. Karen is the Super Agent above the team. Pause, resume, direct-message, or inspect subagent lineage."
+        title="ایجنت‌ها"
+        description="ایجنت‌هایت را ساده بساز، مدلشان را عوض کن و مستقیم با هرکدام گفت‌وگو کن. NeuroForge به‌صورت داخلی و نامرئی روی همهٔ کارها فعال است؛ لازم نیست ایجنت جداگانه‌ای برایش بسازی."
         actions={
           <>
-            <Button onClick={() => setPage('karen')}><Bot size={14} /> Open Karen HUD</Button>
-            <Button onClick={() => setPage('subagents')}><Eye size={14} /> Subagent Explorer</Button>
-            <Button variant="primary" onClick={openAdd}><Plus size={14} /> Add agent</Button>
+            <Badge tone={connected ? 'ok' : 'warn'}>{connected ? 'Live' : 'Reconnecting'}</Badge>
+            <Button onClick={() => setPage('hub')}><Settings2 size={14} /> اتصال مدل‌ها در AI Hub</Button>
+            <Button variant="primary" onClick={openAdd}><Plus size={14} /> ساخت ایجنت جدید</Button>
           </>
         }
       />
-      <div className="nf-mandatory-banner compact">
-        <div className="nf-mandatory-icon"><Bot size={18} /></div>
-        <div className="grow"><strong>NeuroForge is the base layer for every agent, not an option</strong><p>Connected providers only supply the model brain. Karen can create agents, message any room and inspect all project files automatically.</p></div>
+
+      <div className="nf-agents-hero">
+        <div className="nf-agents-hero-icon"><Sparkles size={20} /></div>
+        <div className="grow">
+          <strong>ساخت ایجنت در چند ثانیه</strong>
+          <p>فقط یک نام بده، پرووایدر مثل OpenCode را انتخاب کن و مدل موردنظرت (مثلاً یک مدل سریع‌تر) را بردار. روی هر ایجنت یا هر پیام او راست‌کلیک کن تا مدلش را همان‌جا عوض کنی.</p>
+        </div>
+        <Button variant="accent" onClick={openAdd}><Plus size={14} /> ایجنت جدید</Button>
       </div>
 
       {rootAgents.length === 0 ? (
-        <EmptyState icon={<Bot size={22} />} title="No agents yet" description="Add an agent from a configured provider, or restart Studio to seed the built-in NeuroForge roles." action={<Button variant="accent" onClick={openAdd}>Add agent</Button>} />
+        <EmptyState
+          icon={<Bot size={22} />}
+          title="هنوز ایجنتی نساخته‌ای"
+          description="با دکمهٔ «ساخت ایجنت جدید» یک ایجنت با مدل دلخواه بساز. می‌توانی اول در AI Hub پرووایدر مثل OpenCode یا OpenAI-compatible را وصل کنی."
+          action={<Button variant="accent" onClick={openAdd}><Plus size={14} /> ساخت ایجنت جدید</Button>}
+        />
       ) : (
-        <div className="grid-2">
+        <div className="grid-2 nf-agents-grid">
           {rootAgents.map((agent) => {
-            const builtin = Boolean(agent.config?.builtin) || agent.engine === 'neuroforge';
+            const providerName = agent.super_agent ? agent.brain_provider_name : agent.provider_name;
+            const model = agent.super_agent ? (agent.brain_model || agent.model) : agent.model;
             const usage = agent.usage || { messages: 0, actions: 0, tokens: null };
             return (
-              <div className="card agent-card" key={agent.id}>
+              <div
+                className={`card agent-card nf-agent-card ${agent.super_agent ? 'super' : ''}`}
+                key={agent.id}
+                onContextMenu={(event) => { event.preventDefault(); setAgentMenu({ agentId: agent.id, x: event.clientX, y: event.clientY }); }}
+              >
                 <div className="agent-card-head">
-                  <div className="agent-avatar">{initials(agent.name)}</div>
+                  <div className={`agent-avatar ${agent.super_agent ? 'tone-karen' : ''}`}>{agent.super_agent ? <Crown size={17} /> : initials(agent.name)}</div>
                   <div className="grow">
                     <div className="row-wrap">
                       <h2 className="card-title">{agent.name}</h2>
-                      {builtin && <Badge tone="accent">built-in</Badge>}
+                      {agent.super_agent && <Badge tone="accent">سوپر ایجنت</Badge>}
                       <Badge tone="outline">{agent.role}</Badge>
                     </div>
                     <div className="card-sub">
-                      {agent.provider_name || agent.engine} · <span className="mono">{agent.model || 'no model'}</span>
-                      {agent.last_active_at && <> · active {formatWhen(agent.last_active_at)}</>}
+                      {providerName || 'بدون پرووایدر'} · <span className="mono" dir="ltr">{model || 'بدون مدل'}</span>
+                      {agent.last_active_at && <> · آخرین فعالیت {formatWhen(agent.last_active_at)}</>}
                     </div>
                   </div>
                   <StatusBadge status={agent.status} />
@@ -163,33 +234,34 @@ export function AgentsPage() {
                 {agent.current_task && (
                   <div className="banner" style={{ marginBottom: 0, padding: '6px 9px', fontSize: 12 }}>
                     <span className="status-dot working" style={{ marginTop: 4 }} />
-                    <span className="truncate"><strong>Current task:</strong> {agent.current_task}</span>
+                    <span className="truncate"><strong>در حال انجام:</strong> {agent.current_task}</span>
                   </div>
                 )}
 
                 <div className="row-wrap">
-                  <Badge tone="neutral">{usage.messages} message{usage.messages === 1 ? '' : 's'}</Badge>
-                  <Badge tone="neutral">{usage.actions} action{usage.actions === 1 ? '' : 's'}</Badge>
-                  <Badge tone="outline" title={usage.tokens === null ? 'This engine does not report token usage; Studio does not fabricate it.' : 'Reported token usage'}>
-                    tokens: {usage.tokens === null ? 'not reported' : usage.tokens}
-                  </Badge>
-                  <Badge tone="outline">subagents: {agent.subagent_visibility}</Badge>
-                  {(agent.room_ids?.length || 0) > 0 && <Badge tone="info">{agent.room_ids?.length} room(s)</Badge>}
+                  <Badge tone="neutral">{usage.messages} پیام</Badge>
+                  <Badge tone="neutral">{usage.actions} اقدام</Badge>
+                  {(agent.room_ids?.length || 0) > 0 && <Badge tone="info">{agent.room_ids?.length} گفت‌وگو</Badge>}
+                  {agent.super_agent && <Badge tone="ok">دسترسی کامل</Badge>}
                 </div>
 
-                <div className="row-wrap" style={{ marginTop: 'auto', paddingTop: 4 }}>
-                  <Button size="sm" variant="primary" onClick={() => { setDirectText(''); setMessageFor(agent); }}>
-                    <MessageSquare size={13} /> Direct message
+                <div className="row-wrap nf-agent-actions">
+                  <Button size="sm" variant="primary" onClick={() => openAgent(agent.id, selectedProjectId || undefined)}>
+                    <MessageSquare size={13} /> گفت‌وگو
                   </Button>
-                  {agent.status === 'paused' ? (
-                    <Button size="sm" onClick={() => void action(agent, 'resume')} loading={actionBusy === `${agent.id}:resume`}><Play size={13} /> Resume</Button>
-                  ) : (
-                    <Button size="sm" onClick={() => void action(agent, 'pause')} loading={actionBusy === `${agent.id}:pause`} disabled={agent.status === 'working'}><Pause size={13} /> Pause</Button>
-                  )}
-                  <Button size="sm" variant="ghost" onClick={() => void action(agent, 'stop')} loading={actionBusy === `${agent.id}:stop`}><Square size={13} /> Stop</Button>
-                  <Button size="sm" variant="ghost" onClick={() => setPage('subagents')}><Eye size={13} /> Subagents</Button>
-                  {!builtin && (
-                    <Button size="sm" variant="danger" onClick={() => setDeleteFor(agent)} aria-label={`Delete ${agent.name}`}><Trash2 size={13} /></Button>
+                  <Button size="sm" variant="accent" onClick={() => setEditAgent(agent)}>
+                    <Settings2 size={13} /> تغییر مدل
+                  </Button>
+                  {!agent.super_agent && (
+                    <>
+                      {agent.status === 'paused' ? (
+                        <Button size="sm" onClick={() => void action(agent, 'resume')} loading={actionBusy === `${agent.id}:resume`} aria-label={`ادامه ${agent.name}`}><Play size={13} /></Button>
+                      ) : (
+                        <Button size="sm" onClick={() => void action(agent, 'pause')} loading={actionBusy === `${agent.id}:pause`} disabled={agent.status === 'working'} aria-label={`توقف ${agent.name}`}><Pause size={13} /></Button>
+                      )}
+                      <Button size="sm" variant="ghost" onClick={() => void action(agent, 'stop')} loading={actionBusy === `${agent.id}:stop`} aria-label={`توقف کامل ${agent.name}`}><Square size={13} /></Button>
+                      <Button size="sm" variant="danger" onClick={() => setDeleteFor(agent)} aria-label={`حذف ${agent.name}`}><Trash2 size={13} /></Button>
+                    </>
                   )}
                 </div>
               </div>
@@ -198,106 +270,66 @@ export function AgentsPage() {
         </div>
       )}
 
+      <div className="nf-agents-tip">
+        <Bot size={14} /> راست‌کلیک روی هر ایجنت (در این صفحه، صفحهٔ چت یا کارن): تغییر سریع مدل و پرووایدر.
+      </div>
+
       <Modal
         open={addOpen}
-        onClose={() => !busy && setAddOpen(false)}
-        title="Add an agent"
+        onClose={() => { if (!busy) setAddOpen(false); }}
+        title="ساخت ایجنت جدید"
         footer={
           <>
-            <Button onClick={() => setAddOpen(false)} disabled={busy}>Cancel</Button>
-            <Button variant="accent" onClick={() => void createAgent()} loading={busy}>Add agent</Button>
+            <Button onClick={() => setAddOpen(false)} disabled={busy}>انصراف</Button>
+            <Button variant="accent" onClick={() => void createAgent()} loading={busy}><Plus size={14} /> ساخت ایجنت</Button>
           </>
         }
       >
         <ErrorNotice message={error} onDismiss={() => setError('')} />
         <div className="form-row">
-          <Field label="Agent name"><input className="input" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="My reviewer" autoFocus /></Field>
-          <Field label="Role">
+          <Field label="نام ایجنت">
+            <input className="input" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="مثلاً برنامه‌نویس بک‌اند" autoFocus />
+          </Field>
+          <Field label="نقش">
             <select className="select" value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value })}>
-              {['Engineer', 'Reviewer', 'Researcher', 'Developer', 'Architect', 'Security', 'Tester'].map((role) => <option key={role}>{role}</option>)}
+              {ROLE_OPTIONS.map((role) => <option key={role.value} value={role.value}>{role.label}</option>)}
             </select>
           </Field>
         </div>
-        <Field label="Provider / engine">
-          <select
-            className="select"
-            value={form.provider_id}
-            onChange={(event) => {
-              const provider = providers.find((item) => item.id === event.target.value);
-              setForm({
-                ...form,
-                provider_id: event.target.value,
-                model: provider?.config?.default_model || provider?.models?.[0] || (Array.isArray(provider?.config?.suggested_models) ? provider.config.suggested_models[0] : '') || (provider?.kind === 'neuroforge' ? 'neuroforge-0.4.1' : ''),
-              });
-            }}
-          >
-            {providers.map((provider) => <option key={provider.id} value={provider.id}>{provider.name} ({provider.kind}) · {provider.status}</option>)}
-          </select>
-        </Field>
-        <div className="form-row">
-          <Field label="Model" hint={selectedProvider?.kind === 'neuroforge' ? 'Built-in engine label.' : selectedProvider?.kind === 'openai-compatible' || selectedProvider?.kind === 'ollama-local' ? 'Required model identifier.' : 'Optional session label.'}>
-            <input className="input" list="agent-page-models" value={form.model} onChange={(event) => setForm({ ...form, model: event.target.value })} />
-            <datalist id="agent-page-models">
-              {(selectedProvider?.models || []).map((model) => <option key={model} value={model} />)}
-              {Array.isArray(selectedProvider?.config?.suggested_models) && (selectedProvider.config.suggested_models as string[]).map((model) => <option key={model} value={model} />)}
-            </datalist>
-          </Field>
-          <Field label="Reported subagent visibility" hint="Only claim full/partial if the engine actually reports lineage.">
-            <select className="select" value={form.subagent_visibility} onChange={(event) => setForm({ ...form, subagent_visibility: event.target.value })}>
-              <option value="unavailable">unavailable</option>
-              <option value="partial">partial</option>
-              <option value="full">full</option>
-            </select>
-          </Field>
-        </div>
-        {selectedProvider && ['opencode', 'claude-code', 'codex'].includes(selectedProvider.kind) && (
-          <div className="banner banner-info" style={{ padding: '7px 10px' }}>
-            <span>No execution command is needed. Studio auto-detects this CLI, composes the correct non-interactive invocation and reuses its session automatically.</span>
-          </div>
-        )}
-        {selectedProvider && (
-          <p className="card-sub">
-            Provider status: <strong>{selectedProvider.status}</strong>
-            {selectedProvider.has_key ? ' · key stored in OS vault' : selectedProvider.kind === 'neuroforge' ? ' · bundled locally' : ' · no API key stored'}
-          </p>
-        )}
+        <ModelPickerFields
+          providers={providers}
+          providerId={form.provider_id}
+          model={form.model}
+          onProviderChange={changeProvider}
+          onModelChange={(model) => setForm((current) => ({ ...current, model }))}
+          onRefresh={() => void refreshModels(form.provider_id, false)}
+          refreshing={refreshing}
+        />
+        {modelInfo && <div className="banner banner-info" role="status">{modelInfo}</div>}
+        <p className="card-sub" style={{ marginBottom: 0 }}>
+          بعد از ساخت، کارت ایجنت همین‌جا ظاهر می‌شود. برای شروع گفت‌وگو دکمهٔ «گفت‌وگو» را بزن. هر زمان خواستی از راست‌کلیک یا دکمهٔ «تغییر مدل» پرووایدر و مدلش را عوض کن.
+        </p>
       </Modal>
 
-      <Modal
-        open={Boolean(messageFor)}
-        onClose={() => !directBusy && setMessageFor(null)}
-        title={`Message ${messageFor?.name || 'agent'}`}
-        footer={
-          <>
-            <Button onClick={() => setMessageFor(null)} disabled={directBusy}>Cancel</Button>
-            <Button variant="accent" onClick={() => void sendDirect()} loading={directBusy} disabled={!directText.trim()}><Send size={14} /> Send & open room</Button>
-          </>
-        }
-      >
-        {!selectedProjectId && <div className="banner banner-warn">Open a project first so direct messages have a workspace.</div>}
-        <p className="text-sm" style={{ marginTop: 0 }}>
-          Studio creates (or reuses) a personal room <strong>Direct: {messageFor?.name}</strong> in the selected project. The agent executes with its real engine and replies on the shared bus.
-        </p>
-        <Field label="Message">
-          <textarea className="textarea" value={directText} onChange={(event) => setDirectText(event.target.value)} placeholder="Example: Analyze the architecture of this project." autoFocus />
-        </Field>
-      </Modal>
+      <AgentModelDialog agent={editAgent} onClose={() => setEditAgent(null)} />
 
       <Modal
         open={Boolean(deleteFor)}
         onClose={() => setDeleteFor(null)}
-        title="Remove agent?"
+        title="حذف ایجنت؟"
         footer={
           <>
-            <Button onClick={() => setDeleteFor(null)}>Cancel</Button>
-            <Button variant="danger" onClick={() => void deleteAgent()}>Remove agent</Button>
+            <Button onClick={() => setDeleteFor(null)} disabled={actionBusy.endsWith(':delete')}>انصراف</Button>
+            <Button variant="danger" onClick={() => void deleteAgent()} loading={actionBusy.endsWith(':delete')}>حذف ایجنت</Button>
           </>
         }
       >
         <p className="text-sm" style={{ marginTop: 0 }}>
-          Remove <strong>{deleteFor?.name}</strong> and any child records reported beneath it? Chat history stays in the local database. Built-in NeuroForge agents cannot be removed, only paused.
+          ایجنت <strong>{deleteFor?.name}</strong> حذف شود؟ تاریخچهٔ گفت‌وگوها در پایگاه‌دادهٔ محلی می‌ماند. کارن و ایجنت‌های داخلی حذف نمی‌شوند.
         </p>
       </Modal>
+
+      {agentMenu && <AgentContextMenu agentId={agentMenu.agentId} x={agentMenu.x} y={agentMenu.y} onClose={() => setAgentMenu(null)} />}
     </div>
   );
 }

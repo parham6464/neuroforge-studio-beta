@@ -69,6 +69,7 @@ export interface Agent {
   children?: Agent[];
   super_agent?: boolean;
   builtin?: boolean;
+  internal?: boolean;
   neuroforge_assisted?: boolean;
   brain_provider_id?: string;
   brain_model?: string;

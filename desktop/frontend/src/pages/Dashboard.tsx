@@ -76,7 +76,7 @@ export function DashboardPage() {
                 Point Studio at any folder on this computer. It becomes the shared context for rooms, agents, timelines, benchmarks, change snapshots and the project vault. No Git or Python installation is required on the target machine once Studio is installed.
               </p>
               <div className="row-wrap" style={{ marginTop: 10 }}>
-                <Badge tone="accent">Built-in NeuroForge Core</Badge>
+                <Badge tone="accent">NeuroForge backend active</Badge>
                 <Badge tone="neutral">Shared team rooms</Badge>
                 <Badge tone="neutral">Voice فارسی / English</Badge>
                 <Badge tone="neutral">OS-backed API keys</Badge>

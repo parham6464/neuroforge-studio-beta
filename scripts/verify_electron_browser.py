@@ -96,6 +96,9 @@ def main() -> int:
     user_data.mkdir(parents=True, exist_ok=True)
     env = os.environ.copy()
     env["APPDATA"] = str(appdata)
+    runtime_tmp = ROOT / "build" / "runtime-tmp"
+    runtime_tmp.mkdir(parents=True, exist_ok=True)
+    env["STUDIO_RUNTIME_TEMP"] = str(runtime_tmp)
     env["STUDIO_USER_DATA_DIR"] = str(user_data)
     env["STUDIO_REMOTE_DISABLE"] = "1"
     env["STUDIO_VOICE_AUTO_DOWNLOAD"] = "0"
@@ -163,6 +166,7 @@ def main() -> int:
         except Exception:
             pass
         shutil.rmtree(appdata, ignore_errors=True)
+        shutil.rmtree(ROOT / "build" / "runtime-tmp", ignore_errors=True)
     OUT.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2, ensure_ascii=False))
     return 0 if report["ok"] else 1

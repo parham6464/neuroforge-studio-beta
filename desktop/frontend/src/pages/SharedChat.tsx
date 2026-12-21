@@ -34,7 +34,7 @@ export function SharedChatPage() {
   const [error, setError] = useState('');
   const [awaitingSince, setAwaitingSince] = useState<number | null>(null);
   const [newRoomOpen, setNewRoomOpen] = useState(false);
-  const [roomForm, setRoomForm] = useState({ name: '', kind: 'team', category: 'Engineering', description: '', linked_files: '', auto_dispatch: true, agent_ids: ['agt_core', 'agt_reviewer', 'agt_scout'] });
+  const [roomForm, setRoomForm] = useState({ name: '', kind: 'team', category: 'Engineering', description: '', linked_files: '', auto_dispatch: true, agent_ids: ['agt_karen'] });
   const [createBusy, setCreateBusy] = useState(false);
   const [createError, setCreateError] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -203,7 +203,7 @@ export function SharedChatPage() {
       await loadRooms();
       setSelectedRoomId(room.id);
       setNewRoomOpen(false);
-      setRoomForm({ name: '', kind: 'team', category: 'Engineering', description: '', linked_files: '', auto_dispatch: true, agent_ids: ['agt_core', 'agt_reviewer', 'agt_scout'] });
+      setRoomForm({ name: '', kind: 'team', category: 'Engineering', description: '', linked_files: '', auto_dispatch: true, agent_ids: ['agt_karen'] });
       notify(`Room created: ${room.name}`, 'ok');
     } catch (err) {
       setCreateError(formatError(err));
@@ -304,7 +304,7 @@ export function SharedChatPage() {
           {roomsLoading && !rooms.length && <Spinner label="Loading rooms" />}
           {!roomsLoading && !rooms.length && (
             <div className="card-sub" style={{ padding: '8px 4px' }}>
-              No rooms yet. Create a team room to talk to NeuroForge Core, Reviewer and Scout together.
+              No rooms yet. Create a room to talk to Karen or your own agents.
             </div>
           )}
           {groupedRooms.map(([category, categoryRooms]) => (
@@ -340,7 +340,7 @@ export function SharedChatPage() {
               <EmptyState
                 icon={<Users size={22} />}
                 title="Create the first room"
-                description="A team room lets NeuroForge Core, Reviewer, Scout and any external agents you add work on the same conversation."
+                description="A room lets Karen and any agents you add share the same conversation. NeuroForge advisory analysis still runs automatically in the background."
                 action={<Button variant="accent" onClick={() => setNewRoomOpen(true)}><MessageSquarePlus size={14} /> New team room</Button>}
               />
             </div>

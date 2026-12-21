@@ -218,6 +218,7 @@ function connect() {
   state.client.on('connect', async () => {
     state.client.subscribe(`${state.pairing.topic}/down`, { qos: 1 });
     setStatus('online');
+    state.lastHelloAt = Date.now();
     await publishEncrypted({ type: 'hello', device_id: deviceId(), device_name: deviceName(), user_agent: (navigator.userAgent || '').slice(0, 180) });
   });
   state.client.on('reconnect', () => setStatus('connecting'));
@@ -339,7 +340,16 @@ function handleIncoming(data) {
   switch (data.type) {
     case 'desktop_status':
       state.desktopOnline = Boolean(data.online);
-      if (data.online) state.error = '';
+      if (data.online) {
+        state.error = '';
+        // The phone may have connected before the desktop (or its earlier hello
+        // was missed while the desktop was offline). Re-announce once per
+        // short window and ask for a fresh encrypted snapshot.
+        if (Date.now() - (state.lastHelloAt || 0) > 2500) {
+          state.lastHelloAt = Date.now();
+          publishEncrypted({ type: 'hello', device_id: deviceId(), device_name: deviceName(), user_agent: (navigator.userAgent || '').slice(0, 180) });
+        }
+      }
       renderHeader();
       renderStatusStrip();
       break;
@@ -400,7 +410,7 @@ function handleEvent(event) {
   switch (event.type) {
     case 'message.created':
     case 'agent.reply': {
-      const message = payload.message;
+      const message = payload.message || (payload.id && payload.room_id ? payload : null);
       if (!message) break;
       upsertMessage(message);
       const isAgent = message.sender_type === 'agent';
@@ -721,23 +731,37 @@ function renderComposer() {
   const node = $('mComposer');
   if (!node) return;
   const speech = 'webkitSpeechRecognition' in window || 'SpeechRecognition' in window;
-  node.innerHTML = `
-    <div class="m-composer-box">
-      <button type="button" class="m-mic ${state.recording ? 'recording' : ''}" data-action="mic" aria-label="${state.recording ? 'Stop recording' : 'Voice input'}" title="${speech ? 'Voice input' : 'Voice input is not available in this browser'}">${state.recording ? '■' : '🎙'}</button>
-      <textarea id="mInput" rows="1" placeholder="Message ${escapeHtml(currentAgent()?.super_agent ? 'Karen' : currentAgent()?.name || 'agent')}…" aria-label="Message"></textarea>
-      <button type="button" class="m-send" id="mSend" data-action="send" aria-label="Send message">➤</button>
-    </div>
-    <div class="m-composer-hint">NeuroForge always on · end-to-end encrypted · replies are text + task progress</div>`;
-  const input = $('mInput');
+  const placeholder = `Message ${currentAgent()?.super_agent ? 'Karen' : currentAgent()?.name || 'agent'}…`;
+  let input = $('mInput');
+  if (!input) {
+    node.innerHTML = `
+      <div class="m-composer-box">
+        <button type="button" class="m-mic" data-action="mic" aria-label="Voice input"></button>
+        <textarea id="mInput" rows="1" aria-label="Message"></textarea>
+        <button type="button" class="m-send" id="mSend" data-action="send" aria-label="Send message">➤</button>
+      </div>
+      <div class="m-composer-hint">NeuroForge always on · end-to-end encrypted · replies are text + task progress</div>`;
+    input = $('mInput');
+    if (input) {
+      input.addEventListener('input', () => { state.draft = input.value; autoGrow(input); renderComposerState(); });
+      input.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent?.isComposing) {
+          event.preventDefault();
+          void sendChat();
+        }
+      });
+    }
+  }
+  const mic = node.querySelector('.m-mic');
+  if (mic) {
+    mic.classList.toggle('recording', state.recording);
+    mic.setAttribute('aria-label', state.recording ? 'Stop recording' : 'Voice input');
+    mic.title = speech ? 'Voice input' : 'Voice input is not available in this browser';
+    mic.textContent = state.recording ? '■' : '🎙';
+  }
   if (input) {
-    input.value = state.draft;
-    input.addEventListener('input', () => { state.draft = input.value; autoGrow(input); renderComposerState(); });
-    input.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent?.isComposing) {
-        event.preventDefault();
-        void sendChat();
-      }
-    });
+    input.placeholder = placeholder;
+    if (document.activeElement !== input && input.value !== state.draft) input.value = state.draft;
     autoGrow(input);
   }
   renderComposerState();

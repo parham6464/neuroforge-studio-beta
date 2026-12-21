@@ -55,6 +55,7 @@ TASK_STATUSES = {"backlog", "in_progress", "review", "done", "blocked"}
 DIRECTIVE_RE = re.compile(r"^\s*\[\[\s*(ask|login)\s*:\s*(.+?)\s*\]\]\s*$", re.IGNORECASE)
 RUN_DIRECTIVE_RE = re.compile(r"^\s*\[\[\s*(?:run|exec)\s*:\s*(.+?)\s*\]\]\s*$", re.IGNORECASE | re.MULTILINE)
 KAREN_ID = "agt_karen"
+INTERNAL_AGENT_IDS = frozenset({"agt_core", "agt_reviewer", "agt_scout"})
 KAREN_DEFAULT_BRAIN = "opencode-go/deepseek-v4.1-flash"
 DEFAULT_MOBILE_PWA_URL = "https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site"
 KNOWN_MODEL_CONTEXT = {
@@ -286,6 +287,7 @@ class StudioStore:
             if not config.get("brain_model"):
                 merged["brain_model"] = brain_model
             self.db.execute("UPDATE agents SET config_json = ?, subagent_visibility = 'full', role = 'Super Agent' WHERE id = ?", (_dumps(merged), KAREN_ID))
+        self._migrate_internal_room_assignments()
         if not self.get_setting("mobile_public_url", ""):
             default_mobile_url = os.environ.get("STUDIO_MOBILE_URL", "") or DEFAULT_MOBILE_PWA_URL
             if default_mobile_url:
@@ -471,7 +473,15 @@ class StudioStore:
         room["auto_dispatch"] = bool(room.get("auto_dispatch", 1))
         if include_agents:
             room["agents"] = self._room_agents(room["id"])
-        count_row = self.db.query_one("SELECT COUNT(*) AS n, MAX(created_at) AS last FROM messages WHERE room_id = ?", (room["id"],))
+        internal_ids = self._internal_agent_ids()
+        if internal_ids:
+            placeholders = ",".join("?" for _ in internal_ids)
+            count_row = self.db.query_one(
+                f"SELECT COUNT(*) AS n, MAX(created_at) AS last FROM messages WHERE room_id = ? AND NOT (sender_type = 'agent' AND sender_id IN ({placeholders}))",
+                (room["id"], *sorted(internal_ids)),
+            )
+        else:
+            count_row = self.db.query_one("SELECT COUNT(*) AS n, MAX(created_at) AS last FROM messages WHERE room_id = ?", (room["id"],))
         room["message_count"] = int((count_row or {}).get("n", 0))
         room["last_message_at"] = (count_row or {}).get("last")
         room["project_name"] = project["name"]
@@ -601,7 +611,7 @@ class StudioStore:
         item["attachments"] = self.list_attachments(item["id"])
         return item
 
-    def list_messages(self, room_id: str, limit: int = 300) -> list[dict[str, Any]]:
+    def list_messages(self, room_id: str, limit: int = 300, *, include_internal: bool = True) -> list[dict[str, Any]]:
         self.get_room(room_id)
         rows = self.db.query(
             "SELECT * FROM (SELECT rowid AS rid, * FROM messages WHERE room_id = ? ORDER BY rowid DESC LIMIT ?) ORDER BY rid ASC",
@@ -609,6 +619,10 @@ class StudioStore:
         )
         for row in rows:
             row.pop("rid", None)
+        if not include_internal:
+            internal_ids = self._internal_agent_ids()
+            if internal_ids:
+                rows = [row for row in rows if not (row.get("sender_type") == "agent" and row.get("sender_id") in internal_ids)]
         return [self._message_from_row(row) for row in rows]
 
     def _get_message(self, message_id: str) -> dict[str, Any]:
@@ -1227,6 +1241,7 @@ class StudioStore:
         item["provider_kind"] = provider["kind"] if provider else ""
         item["super_agent"] = bool(item["config"].get("super"))
         item["builtin"] = bool(item["config"].get("builtin"))
+        item["internal"] = bool(item["config"].get("internal") or item["id"] in INTERNAL_AGENT_IDS)
         item["neuroforge_assisted"] = True
         if item["id"] == KAREN_ID:
             brain_id = str(item["config"].get("brain_provider_id") or item.get("provider_id") or "")
@@ -1237,13 +1252,58 @@ class StudioStore:
             item["brain_provider_name"] = brain_row["name"] if brain_row else ""
             item["brain_provider_kind"] = brain_row["kind"] if brain_row else ""
             item["brain_status"] = brain_row["status"] if brain_row else "unconfigured"
+        item["neuroforge_assisted"] = True
         return item
 
-    def list_agents(self) -> list[dict[str, Any]]:
+    def _internal_agent_ids(self) -> set[str]:
+        rows = self.db.query("SELECT id, config_json FROM agents WHERE id IN ('agt_core','agt_reviewer','agt_scout')")
+        return {row["id"] for row in rows if row["id"] in INTERNAL_AGENT_IDS}
+
+    def _migrate_internal_room_assignments(self) -> None:
+        """Move NeuroForge's internal advisory agents fully behind the scenes.
+
+        They remain available to backend workflows but never appear in user rooms.
+        Existing rooms keep their history; a room that only contained internal
+        agents gets Karen as its visible teammate instead.
+        """
+        for agent_id in sorted(INTERNAL_AGENT_IDS):
+            row = self.db.query_one("SELECT id FROM agents WHERE id = ?", (agent_id,))
+            if row:
+                config = _loads((self.db.query_one("SELECT config_json FROM agents WHERE id = ?", (agent_id,)) or {}).get("config_json"), {})
+                if not config.get("internal"):
+                    config["internal"] = True
+                    self.db.execute("UPDATE agents SET config_json = ? WHERE id = ?", (_dumps(config), agent_id))
+        room_rows = self.db.query(
+            "SELECT DISTINCT room_id FROM room_agents WHERE agent_id IN ('agt_core','agt_reviewer','agt_scout')"
+        )
+        for entry in room_rows:
+            room_id = entry["room_id"]
+            members = [row["agent_id"] for row in self.db.query("SELECT agent_id FROM room_agents WHERE room_id = ?", (room_id,))]
+            visible = [agent_id for agent_id in members if agent_id not in INTERNAL_AGENT_IDS]
+            room_row = self.db.query_one("SELECT * FROM projects_rooms WHERE id = ?", (room_id,))
+            if not room_row:
+                continue
+            message_count = int((self.db.query_one("SELECT COUNT(*) AS n FROM messages WHERE room_id = ?", (room_id,)) or {}).get("n", 0))
+            internal_only_direct = not visible and room_row["kind"] == "personal" and str(room_row["name"]).startswith("Direct: NeuroForge")
+            if internal_only_direct and message_count == 0:
+                for table in ("messages", "session_events", "sessions", "room_agents"):
+                    self.db.execute(f"DELETE FROM {table} WHERE room_id = ?", (room_id,))
+                self.db.execute("DELETE FROM projects_rooms WHERE id = ?", (room_id,))
+                continue
+            if not visible:
+                visible = [KAREN_ID]
+            self.db.execute("DELETE FROM room_agents WHERE room_id = ?", (room_id,))
+            for agent_id in visible:
+                if self.db.query_one("SELECT id FROM agents WHERE id = ?", (agent_id,)):
+                    self.db.execute("INSERT OR IGNORE INTO room_agents (room_id,agent_id) VALUES (?,?)", (room_id, agent_id))
+
+    def list_agents(self, *, include_internal: bool = False) -> list[dict[str, Any]]:
         rows = self.db.query("SELECT * FROM agents ORDER BY CASE WHEN parent_agent_id IS NULL THEN 0 ELSE 1 END, name")
         result = []
         for row in rows:
             agent = self._agent_from_row(row)
+            if agent.get("internal") and not include_internal:
+                continue
             count = self.db.query_one("SELECT COUNT(*) AS n FROM messages WHERE sender_type = 'agent' AND sender_id = ?", (agent["id"],))
             actions = self.db.query_one("SELECT COUNT(*) AS n FROM timeline_events WHERE agent_id = ? AND type = 'agent.reply'", (agent["id"],))
             rooms = self.db.query("SELECT room_id FROM room_agents WHERE agent_id = ?", (agent["id"],))
@@ -1299,7 +1359,7 @@ class StudioStore:
     def update_agent(self, agent_id: str, data: dict[str, Any]) -> dict[str, Any]:
         agent = self._get_agent(agent_id)
         updates: dict[str, Any] = {}
-        for key in ("name", "model", "role", "current_task"):
+        for key in ("name", "role", "current_task"):
             if key in data and data[key] is not None:
                 updates[key] = str(data[key])
         if "config" in data:
@@ -1309,11 +1369,47 @@ class StudioStore:
             if status not in {"idle", "working", "waiting", "paused", "offline", "disabled", "done", "failed"}:
                 raise ValueError("Unsupported agent status.")
             updates["status"] = status
+
+        provider_changed = "provider_id" in data and data.get("provider_id") is not None
+        if provider_changed:
+            provider_id = str(data.get("provider_id") or "").strip()
+            if not provider_id:
+                raise ValueError("provider_id is required.")
+            provider = self.get_provider(provider_id)
+            if provider["kind"] == "neuroforge":
+                raise ValueError("NeuroForge runs automatically in the backend for every agent; choose a model provider such as OpenCode, OpenAI-compatible or Ollama for the agent's brain.")
+            chosen = str(data.get("model") or (provider.get("config") or {}).get("default_model") or "").strip()
+            if not chosen and provider.get("models"):
+                chosen = str(provider["models"][0])
+            if not chosen and provider["kind"] in CLI_KINDS:
+                current_model = str(agent.get("model") or "").strip()
+                if current_model and not str((provider.get("config") or {}).get("default_model") or ""):
+                    chosen = current_model
+            if not chosen:
+                raise ValueError("Model name is required for this agent's provider. Test the provider to discover its models.")
+            if agent_id == KAREN_ID:
+                self.set_karen_brain(provider_id, chosen)
+            else:
+                updates["provider_id"] = provider_id
+                updates["engine"] = provider["kind"]
+                updates["model"] = chosen
+        elif "model" in data and data["model"] is not None:
+            model = str(data["model"]).strip()
+            if not model:
+                raise ValueError("Model name is required.")
+            if agent_id == KAREN_ID:
+                provider_id = str((agent.get("config") or {}).get("brain_provider_id") or agent.get("provider_id") or "")
+                if not provider_id:
+                    raise ValueError("Connect a model provider to Karen first.")
+                self.set_karen_brain(provider_id, model)
+            else:
+                updates["model"] = model
+
         if updates:
             assignments = ", ".join(f"{key} = ?" for key in updates)
             self.db.execute(f"UPDATE agents SET {assignments} WHERE id = ?", [*updates.values(), agent_id])
-            self.add_timeline(agent_id=agent_id, type="agent.updated", title=f"Agent updated: {updates.get('name', agent['name'])}", payload={"agent_id": agent_id})
-            self.emit("agents.changed", {"agent_id": agent_id})
+            self.add_timeline(agent_id=agent_id, type="agent.updated", title=f"Agent updated: {updates.get('name', self._get_agent(agent_id)['name'])}", payload={"agent_id": agent_id, "provider_id": updates.get("provider_id"), "model": updates.get("model")})
+            self.emit("agents.changed", self._get_agent(agent_id))
         return self._get_agent(agent_id)
 
     def agent_action(self, agent_id: str, action: str) -> dict[str, Any]:
@@ -2212,7 +2308,7 @@ class StudioStore:
         }
 
     def outbound_preview(self, room_id: str, limit: int = 10) -> dict[str, Any]:
-        messages = self.list_messages(room_id, limit=limit)
+        messages = self.list_messages(room_id, limit=limit, include_internal=False)
         redacted = []
         total_redactions = 0
         total_chars = 0
@@ -2258,18 +2354,23 @@ class StudioStore:
         self._audit(provider_id=provider_id, provider_name=provider["name"], host=urlparse(provider.get("base_url") or "").netloc, metadata={"kind": "audio_transcription", "ok": result.get("ok"), "bytes": len(audio), "language": language})
         return result
 
-    def transcribe_local(self, audio: bytes, *, filename: str = "recording.wav", language: str = "fa") -> dict[str, Any]:
+    def transcribe_local(self, audio: bytes, *, filename: str = "recording.wav", language: str = "fa", hints: str = "") -> dict[str, Any]:
         if self._voice is None:
             raise voice_mod.VoiceUnavailable("Voice service is not initialized.")
-        result = self._voice.transcribe(audio, filename=filename, language=language)
+        result = self._voice.transcribe(audio, filename=filename, language=language, hints=hints)
         self._audit(provider_id=None, provider_name="local-vosk", metadata={"kind": "local_speech_to_text", "ok": result.get("ok"), "bytes": len(audio), "language": result.get("language"), "duration_ms": result.get("duration_ms"), "empty": result.get("empty")})
         return result
 
-    def synthesize_speech(self, text: str, *, language: str = "fa", voice: str = "") -> tuple[bytes, str]:
+    def open_voice_stream(self, language: str = "fa", hints: str = "") -> Any:
         if self._voice is None:
             raise voice_mod.VoiceUnavailable("Voice service is not initialized.")
-        audio, selected = self._voice.synthesize(text, language=language, voice=voice or None)
-        self._audit(provider_id=None, provider_name="edge-tts", metadata={"kind": "neural_text_to_speech", "language": language, "voice": selected, "chars": len(text), "bytes": len(audio)})
+        return self._voice.open_stream(language=language, hints=hints)
+
+    def synthesize_speech(self, text: str, *, language: str = "fa", voice: str = "", concise: bool = False, emotion: str = "auto") -> tuple[bytes, str]:
+        if self._voice is None:
+            raise voice_mod.VoiceUnavailable("Voice service is not initialized.")
+        audio, selected = self._voice.synthesize(text, language=language, voice=voice or None, concise=concise, emotion=emotion)
+        self._audit(provider_id=None, provider_name="edge-tts", metadata={"kind": "neural_text_to_speech", "language": language, "voice": selected, "chars": len(text), "concise": bool(concise), "emotion": emotion, "bytes": len(audio)})
         return audio, selected
 
     def prepare_voice_model(self, language: str = "fa") -> dict[str, Any]:
@@ -2574,18 +2675,14 @@ class StudioStore:
             project_agents: list[dict[str, Any]] = []
             for room in rooms:
                 for agent in room.get("agents") or []:
+                    if agent.get("internal"):
+                        continue
                     if agent["id"] not in {item["id"] for item in project_agents}:
                         project_agents.append(agent)
-            # Built-in NeuroForge agents are always part of the workspace team even before a room lists them.
-            for builtin_id in ("agt_core", "agt_reviewer", "agt_scout"):
-                if builtin_id not in {item["id"] for item in project_agents}:
-                    row = self.db.query_one("SELECT * FROM agents WHERE id = ?", (builtin_id,))
-                    if row:
-                        project_agents.append(self._agent_from_row(row))
             if not rooms:
                 lines.append("- اتاقی ندارد.")
             for agent in project_agents:
-                if agent["id"] == KAREN_ID:
+                if agent["id"] == KAREN_ID or agent.get("internal"):
                     continue
                 usage = self._agent_activity(agent["id"], project["id"])
                 lines.append(f"- ایجنت **{agent['name']}** ({agent['role']} · {agent['engine']}): وضعیت `{agent['status']}`؛ {usage}")
@@ -3342,7 +3439,7 @@ class StudioStore:
         target = self._karen_workspace_root() / "Karen Home"
         target.mkdir(parents=True, exist_ok=True)
         project = self.create_project({"name": "Karen Home", "path": str(target), "description": "Default workspace created for mobile/Karen conversations.", "category": "General"})
-        self.create_room(project["id"], {"name": "startup", "kind": "team", "category": "General", "agent_ids": ["agt_core", "agt_reviewer", "agt_scout"]})
+        self.create_room(project["id"], {"name": "startup", "kind": "team", "category": "General", "agent_ids": [KAREN_ID]})
         return project
 
     def remote_snapshot(self, pairing_id: str) -> dict[str, Any]:
@@ -3351,7 +3448,7 @@ class StudioStore:
         rooms_snapshot: list[dict[str, Any]] = []
         for project in projects:
             for room in self.list_rooms(project["id"]):
-                messages = self.list_messages(room["id"], limit=16)
+                messages = self.list_messages(room["id"], limit=16, include_internal=False)
                 compact_messages = []
                 for item in messages:
                     compact_messages.append({
@@ -3373,7 +3470,7 @@ class StudioStore:
                     "name": room["name"],
                     "kind": room["kind"],
                     "category": room["category"],
-                    "agent_ids": [agent["id"] for agent in room.get("agents") or []],
+                    "agent_ids": [agent["id"] for agent in room.get("agents") or [] if not agent.get("internal")],
                     "messages": compact_messages,
                     "message_count": room.get("message_count", 0),
                     "last_message_at": room.get("last_message_at"),
@@ -3450,7 +3547,7 @@ class StudioStore:
             return {"accepted": True, "action": action, "snapshot": self.remote_snapshot(pairing_id)}
         if action == "create_room":
             project_id = str(payload.get("project_id") or "") or self._ensure_default_project()["id"]
-            room = self.create_room(project_id, {"name": str(payload.get("name") or "Mobile room"), "kind": "team", "category": "General", "agent_ids": payload.get("agent_ids") or ["agt_core", "agt_reviewer", "agt_scout"]})
+            room = self.create_room(project_id, {"name": str(payload.get("name") or "Mobile room"), "kind": "team", "category": "General", "agent_ids": payload.get("agent_ids") or [KAREN_ID]})
             return {"accepted": True, "action": action, "room": {"id": room["id"], "name": room["name"], "project_id": project_id}}
         if action == "respond_interaction":
             result = self.respond_interaction(str(payload.get("interaction_id") or ""), response=str(payload.get("response") or ""), decision=str(payload.get("decision") or ""))

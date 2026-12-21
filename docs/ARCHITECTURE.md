@@ -191,3 +191,28 @@ licenses/              third-party license texts bundled with the app
 - **Browser**: Electron webview (`webviewTag`) with isolated partition, popup
   containment and `studio:browser-capture` IPC; screenshots are posted to
   `/api/browser/screenshots` and stored in the project evidence folder.
+
+## 0.2.1 changes
+
+- **NeuroForge is backend-only in the UI**: built-in `agt_core`,
+  `agt_reviewer` and `agt_scout` remain internal records for backend workflows
+  but `GET /api/agents` hides them by default (`include_internal=true` is for
+  diagnostics). Startup migrates rooms that contained them to Karen and
+  `/api/rooms/{id}/messages` filters their historical reports unless explicitly
+  requested internally. `PATCH /api/agents/{id}` now switches a model provider
+  and model for ordinary agents and Karen's brain.
+- **Live voice path**: `VoiceService.open_stream` exposes an incremental Vosk
+  recognizer over authenticated WebSocket `/api/voice/stream`; the browser
+  streams 16 kHz PCM frames while recording, shows partial text, and finalizes
+  after 4 seconds of silence. Voice messages target only the addressed visible
+  agent. The TTS endpoint accepts `concise` (backend extractive spoken gist)
+  and `emotion` (`auto` maps text cues to Edge rate/pitch/volume prosody).
+- **Browser and mobile robustness**: Browser addresses ignore non-http(s) /
+  `data:` URLs. Mobile MQTT uses `connect_async` + paho background reconnect,
+  republishes `desktop_status` after SUBACK, and the PWA re-announces hello on
+  desktop online so a phone connected first receives the encrypted snapshot.
+- **Runtime temp isolation**: Electron sets `TEMP`/`TMP` for the one-file
+  runtime to an app-specific `runtime-tmp` next to the installed executable
+  (fallback to userData), prunes stale `_MEI*` dirs older than 5 minutes, and
+  `--smoke` uses an isolated profile. Verification scripts use
+  `build/runtime-tmp` and clean it afterwards, so test runs never fill C:.

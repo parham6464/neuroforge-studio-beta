@@ -17,13 +17,21 @@ export function VoicePage() {
     if (voice.error) notify(voice.error, 'error');
   }, [voice.error, notify]);
 
+  useEffect(() => {
+    const event = voice.autoComplete;
+    if (event && event.owner === 'voice') {
+      setTranscript(event.text);
+      voice.clearAutoComplete();
+    }
+  }, [voice.autoComplete]);
+
   const voices = useMemo(() => status?.tts?.voices || [], [status]);
   const models = status?.stt?.models || {};
   const ready = status?.stt?.ready_languages || [];
 
   const speechTest = async () => {
     if (!text.trim()) return;
-    await voice.speak(text, { language, voice: voiceId });
+    await voice.speak(text, { language, voice: voiceId, concise: false });
   };
 
   const micTest = async () => {
@@ -33,7 +41,7 @@ export function VoicePage() {
       return;
     }
     if (voice.speaking) voice.stopSpeaking();
-    await voice.startRecording();
+    await voice.startRecording('voice');
   };
 
   return (
@@ -46,7 +54,7 @@ export function VoicePage() {
 
       <div className="grid-2">
         <section className="card nf-voice-card">
-          <div className="nf-voice-card-head"><span className="nf-voice-icon"><Volume2 size={18} /></span><div><h2>Text to speech</h2><p>Female Persian voice (Dilara) and English female voices, with automatic system-voice fallback.</p></div></div>
+          <div className="nf-voice-card-head"><span className="nf-voice-icon"><Volume2 size={18} /></span><div><h2>Text to speech</h2><p>Expressive neural Persian/English voices with automatic mood prosody (warm, cheerful, empathetic or serious) and system-voice fallback.</p></div></div>
           <Field label="Voice">
             <select className="select" value={voiceId} onChange={(event) => { const next = event.target.value; setVoiceId(next); setLanguage(next.startsWith('fa') ? 'fa' : 'en'); }}>
               {voices.length === 0 && <option value={voiceId}>{voiceId}</option>}
@@ -64,7 +72,7 @@ export function VoicePage() {
         </section>
 
         <section className="card nf-voice-card">
-          <div className="nf-voice-card-head"><span className="nf-voice-icon"><Mic size={18} /></span><div><h2>Local speech recognition</h2><p>Records PCM WAV in the browser and transcribes offline with Vosk. No Web Speech network dependency.</p></div></div>
+          <div className="nf-voice-card-head"><span className="nf-voice-icon"><Mic size={18} /></span><div><h2>Local speech recognition</h2><p>Streams audio live to local Vosk so words appear in the transcript while you speak. Recording auto-finishes after 4 seconds of silence.</p></div></div>
           <div className="nf-voice-lang-row">
             <Languages size={15} />
             <label><input type="radio" name="voice-lang" checked={language === 'fa'} onChange={() => { setLanguage('fa'); setVoiceId('fa-IR-DilaraNeural'); }} /> فارسی</label>
@@ -75,10 +83,13 @@ export function VoicePage() {
               {voice.recording ? <Square size={22} /> : <Mic size={24} />}
             </button>
             <div>
-              <strong>{voice.recording ? `Recording… ${voice.recordingSeconds}s` : voice.transcribing ? 'Transcribing locally…' : 'Tap to record a sample'}</strong>
-              <small>{voice.recording ? 'Tap again to stop and transcribe with Vosk.' : 'Speak clearly for a few seconds.'}</small>
+              <strong>{voice.recording ? `ضبط زنده… ${voice.recordingSeconds}s · ${voice.silenceRemaining ?? 4} ثانیه تا پایان خودکار` : voice.transcribing ? 'در حال تبدیل گفتار…' : 'برای ضبط نمونه بزن'}</strong>
+              <small>{voice.recording ? 'متن هم‌زمان پایین نوشته می‌شود؛ با ۴ ثانیه سکوت یا دکمهٔ میکروفون تمام می‌شود.' : 'چند ثانیه واضح صحبت کن؛ تشخیص محلی Vosk است.'}</small>
             </div>
           </div>
+          {voice.recording && (
+            <div className="nf-voice-transcript live"><small>متن زنده</small><p dir="auto">{voice.interimText || 'در حال شنیدن…'}</p></div>
+          )}
           {transcript && <div className="nf-voice-transcript"><small>Transcript</small><p dir="auto">{transcript}</p></div>}
         </section>
       </div>

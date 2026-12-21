@@ -1,4 +1,4 @@
-# NeuroForge Studio 0.2.0
+# NeuroForge Studio 0.2.1
 
 **A complete Windows AI coworker workspace around the unchanged NeuroForge engine (0.4.1): Karen as super agent, multi-agent rooms, real voice, reference and infinity learning, connectors, and an encrypted mobile companion.**
 
@@ -23,7 +23,21 @@ Screenshots (real captures from the verification runs):
 [Mobile Companion](docs/screenshots/v2-09-mobile.png) ·
 [Mobile PWA paired](docs/screenshots/mobile-pwa-connected.png)
 
-## What is new in 0.2.0
+## What is fixed and improved in 0.2.1
+
+- **NeuroForge stays invisible in the backend**: Core, Reviewer and Scout are no longer shown as user-facing agents, rooms, cards or status lines. Legacy rooms that only contained them are migrated to Karen and their old internal reports are hidden from user-facing chat history. NeuroForge advisory analysis remains mandatory behind every turn.
+- **Voice input that behaves naturally**: words appear live while speaking (streaming local Vosk), recording auto-finishes and sends after 4 seconds of silence, and voice input is routed only to the addressed agent (for example Karen in her chat), not to every active agent.
+- **Persian speech correction**: conservative context-aware fixes handle common Vosk confusions such as «ترید» being heard as «تایید» in trading projects, while explicit confirmation phrases stay untouched.
+- **No repeated reading when opening chats**: switching rooms or opening Karen never replays old history; only a fresh successful reply from the addressed agent is spoken.
+- **Concise, expressive voice replies**: the backend silently condenses long replies into a short spoken gist (not the whole text) and varies Edge neural prosody (warm, cheerful, empathetic, serious, curious) so replies are less flat and dry.
+- **Agents page fixed and simplified**: the previously blank Agents page renders again. Creating an agent is a short form (name, role, provider, model), OpenCode models are discovered automatically and fast/light models are grouped first with ⚡.
+- **Right-click model switching**: right-click any agent on the Agents page, in the workspace inspector, on an agent reply/header, or on Karen's HUD to change its provider and model (for example move an agent to OpenCode and pick a faster model). Karen's brain uses the same safe flow.
+- **Fullscreen pages**: Studio Browser and Karen HUD each have a fullscreen toggle (and Esc to exit).
+- **Browser address cleanup**: the embedded browser's start page no longer leaks its internal `data:` URL into the address bar or page metadata.
+- **Mobile relay reliability**: desktop relay connects asynchronously with background retries instead of blocking and showing `TimeoutError`; it confirms subscription and republishes online status, and the PWA re-announces itself when the desktop comes online.
+- **Disk hygiene**: the bundled one-file runtime now extracts its temporary files beside the installed app (or an app-specific temp folder) instead of leaving `_MEI*` folders on the system drive, and stale temp folders are cleaned automatically; verification scripts use and clean `build/runtime-tmp`.
+
+## What was new in 0.2.0
 
 | Area | What it does |
 |---|---|
@@ -44,7 +58,7 @@ Screenshots (real captures from the verification runs):
 
 ## Install and run
 
-1. Run `release\NeuroForge-Studio-Setup-0.2.0.exe` (Windows 10/11 x64).
+1. Run `release\NeuroForge-Studio-Setup-0.2.1.exe` (Windows 10/11 x64).
 2. Choose an install folder (default per-user install, no admin required).
 3. Launch **NeuroForge Studio** from the Start menu or desktop shortcut. Existing Studio data and projects from 0.1.0 are migrated in place (Karen is added, old explicit command configs are upgraded).
 4. Open a project folder, or click **Karen** in the left rail and type (Persian or English), for example:

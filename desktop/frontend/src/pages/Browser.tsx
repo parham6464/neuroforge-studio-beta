@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Camera, ExternalLink, Globe, Home, Loader2, RefreshCw, Search, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Camera, ExternalLink, Globe, Home, Loader2, Maximize2, Minimize2, RefreshCw, Search, ShieldCheck } from 'lucide-react';
 import { formatError, post } from '../lib/api';
+import { usePageFullscreen } from '../hooks/usePageFullscreen';
 import { useStudio } from '../state/StudioContext';
 import { Badge, Button, ErrorNotice, PageHeader } from '../components/ui';
 
@@ -11,6 +12,11 @@ main{max-width:560px;text-align:center;padding:32px}h1{font-size:28px;margin:12p
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:18px}.card{border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);border-radius:12px;padding:12px;font-size:12px;color:#b9cbe5}
 </style></head><body><main><span class="badge">Studio Browser</span><h1>NeuroForge Studio · Built-in Browser</h1><p>Type any address above to browse, log in to a service for an agent, or run a visual test. Screenshots are saved to Studio evidence.</p><div class="grid"><div class="card">Persistent login cookies</div><div class="card">Visual test screenshots</div><div class="card">OAuth redirects stay inside</div></div></main></body></html>`;
 const START_URL = `data:text/html;charset=utf-8,${encodeURIComponent(START_HTML)}`;
+
+function displayableUrl(input: string): string {
+  const value = String(input || '').trim();
+  return /^https?:\/\//i.test(value) ? value : '';
+}
 
 const QUICK_LINKS = [
   { label: 'OpenCode docs', url: 'https://opencode.ai/docs' },
@@ -29,9 +35,11 @@ function normalizeUrl(input: string): string {
 
 export function BrowserPage() {
   const { browserUrl, openBrowser, notify } = useStudio();
-  const [address, setAddress] = useState(browserUrl || '');
-  const [target, setTarget] = useState(browserUrl || START_URL);
-  const [currentUrl, setCurrentUrl] = useState(browserUrl || '');
+  const fullscreen = usePageFullscreen();
+  const initialUrl = displayableUrl(browserUrl);
+  const [address, setAddress] = useState(initialUrl);
+  const [target, setTarget] = useState(initialUrl || START_URL);
+  const [currentUrl, setCurrentUrl] = useState(initialUrl);
   const [title, setTitle] = useState('Studio Browser');
   const [loading, setLoading] = useState(false);
   const [shotBusy, setShotBusy] = useState(false);
@@ -41,37 +49,36 @@ export function BrowserPage() {
   const electron = typeof window !== 'undefined' && Boolean((window as any).studio?.isElectron && (window as any).studio?.captureBrowser);
 
   useEffect(() => {
-    if (browserUrl) {
-      setAddress(browserUrl);
-      setTarget(browserUrl);
+    const safe = displayableUrl(browserUrl);
+    if (safe) {
+      setAddress(safe);
+      setTarget(safe);
+      setCurrentUrl(safe);
     }
   }, [browserUrl]);
 
   useEffect(() => {
     const node = webviewRef.current;
     if (!electron || !node || typeof node.addEventListener !== 'function') return;
+    const rememberUrl = (raw: unknown) => {
+      const safe = displayableUrl(String(raw || ''));
+      if (safe) {
+        setCurrentUrl(safe);
+        setAddress(safe);
+      }
+    };
     const onStart = () => setLoading(true);
     const onStop = () => {
       setLoading(false);
       try {
-        const url = node.getURL?.();
-        if (url && !String(url).startsWith('data:')) {
-          setCurrentUrl(url);
-          setAddress(url);
-        }
+        rememberUrl(node.getURL?.());
         const pageTitle = node.getTitle?.();
         if (pageTitle) setTitle(pageTitle);
       } catch {
         /* ignore */
       }
     };
-    const onNavigate = (event: any) => {
-      const url = event?.url || '';
-      if (url && !String(url).startsWith('data:')) {
-        setCurrentUrl(url);
-        setAddress(url);
-      }
-    };
+    const onNavigate = (event: any) => rememberUrl(event?.url || '');
     const onTitle = (event: any) => setTitle(event?.title || 'Studio Browser');
     node.addEventListener('did-start-loading', onStart);
     node.addEventListener('did-stop-loading', onStop);
@@ -141,7 +148,7 @@ export function BrowserPage() {
   };
 
   return (
-    <div className="page nf-browser-page">
+    <div className={`page nf-browser-page ${fullscreen.fullscreen ? 'nf-page-fullscreen' : ''}`}>
       <PageHeader
         title="Studio Browser"
         description="A real embedded browser inside the desktop app for visual tests, OAuth logins and pages an agent needs. Cookies persist between sessions; screenshots are saved in Studio evidence."
@@ -149,6 +156,7 @@ export function BrowserPage() {
           <>
             <Badge tone={electron ? 'ok' : 'warn'}>{electron ? 'Embedded Chromium ready' : 'Desktop app only'}</Badge>
             <Button onClick={() => void screenshot()} loading={shotBusy} disabled={!electron} title={electron ? 'Capture the current page as PNG evidence' : 'Screenshots require the NeuroForge Studio desktop app'}><Camera size={14} /> Save screenshot</Button>
+            <Button onClick={fullscreen.toggle} title={fullscreen.fullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen'} aria-label={fullscreen.fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}>{fullscreen.fullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />} {fullscreen.fullscreen ? 'Exit fullscreen' : 'Fullscreen'}</Button>
           </>
         }
       />
@@ -205,7 +213,7 @@ export function BrowserPage() {
               <div className="nf-browser-placeholder-orb"><Globe size={30} /></div>
               <h2>Embedded Chromium browser</h2>
               <p>The desktop app opens web pages in an isolated persistent Chromium view. Log in to a provider or site there once, and the session stays available for agents and visual tests. Press “Save screenshot” to attach visual evidence to the Studio data folder.</p>
-              <div className="nf-browser-placeholder-card mono">{currentUrl || 'about:blank'}</div>
+              <div className="nf-browser-placeholder-card mono">{currentUrl || 'Start page — enter a URL above'}</div>
             </div>
           )}
         </div>

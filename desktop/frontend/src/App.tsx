@@ -258,6 +258,7 @@ export default function App() {
               {page === 'references' && <ReferencesPage />}
               {page === 'browser' && <BrowserPage />}
               {page === 'mobile' && <MobilePage />}
+              {page === 'agents' && <AgentsPage />}
               {page === 'more' && <MorePage />}
               {isLegacy && <LegacyPageBody page={page} />}
             </main>
