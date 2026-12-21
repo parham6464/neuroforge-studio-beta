@@ -1,0 +1,602 @@
+{
+  "run_label": "neuroforge-studio-0.1.0",
+  "evaluated_at": "2026-12-21T05:33:42Z",
+  "project": "D:\\NeuroForge-Studio",
+  "evidence": [
+    {
+      "kind": "command",
+      "name": "tests: .venv\\Scripts\\python.exe -m pytest -o addopts= -q backend/tests",
+      "status": "passed",
+      "actual": "exit=0; passed=16",
+      "expected": "exit code 0 and at least one executed test",
+      "input_data": {
+        "command": [
+          ".venv\\Scripts\\python.exe",
+          "-m",
+          "pytest",
+          "-o",
+          "addopts=",
+          "-q",
+          "backend/tests"
+        ],
+        "cwd": "D:\\NeuroForge-Studio"
+      },
+      "details": {
+        "command": [
+          ".venv\\Scripts\\python.exe",
+          "-m",
+          "pytest",
+          "-o",
+          "addopts=",
+          "-q",
+          "backend/tests"
+        ],
+        "cwd": "D:\\NeuroForge-Studio",
+        "exit_code": 0,
+        "timed_out": false,
+        "counts": {
+          "passed": 16
+        },
+        "stdout_tail": "................                                                         [100%]\n============================== warnings summary ===============================\n.venv\\Lib\\site-packages\\fastapi\\testclient.py:1\n  D:\\NeuroForge-Studio\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n16 passed, 1 warning in 53.75s\n",
+        "stderr_tail": "",
+        "duration_ms": 56269
+      },
+      "artifacts": [],
+      "source_files": [],
+      "started_at": "2026-12-21T05:33:36Z",
+      "duration_ms": 56269,
+      "id": "ev-0d4c61b08c2b"
+    },
+    {
+      "kind": "command",
+      "name": "lint: .venv\\Scripts\\python.exe -m ruff check backend scripts packaging",
+      "status": "passed",
+      "actual": "exit=0",
+      "expected": "exit code 0",
+      "input_data": {
+        "command": [
+          ".venv\\Scripts\\python.exe",
+          "-m",
+          "ruff",
+          "check",
+          "backend",
+          "scripts",
+          "packaging"
+        ],
+        "cwd": "D:\\NeuroForge-Studio"
+      },
+      "details": {
+        "command": [
+          ".venv\\Scripts\\python.exe",
+          "-m",
+          "ruff",
+          "check",
+          "backend",
+          "scripts",
+          "packaging"
+        ],
+        "cwd": "D:\\NeuroForge-Studio",
+        "exit_code": 0,
+        "timed_out": false,
+        "counts": {},
+        "stdout_tail": "All checks passed!\n",
+        "stderr_tail": "",
+        "duration_ms": 178,
+        "role": "lint"
+      },
+      "artifacts": [],
+      "source_files": [],
+      "started_at": "2026-12-21T05:33:36Z",
+      "duration_ms": 178,
+      "id": "ev-49c41b0303fb"
+    },
+    {
+      "kind": "static",
+      "name": "security static scan (secrets + dangerous patterns)",
+      "status": "passed",
+      "actual": "12 finding(s): 0 high/critical, 12 medium/low",
+      "expected": "no critical/high secret or static-security findings",
+      "input_data": null,
+      "details": {
+        "findings": [
+          {
+            "title": "SQL query built with string formatting; use parameterized queries",
+            "severity": "medium",
+            "category": "static-security",
+            "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
+            "evidence": [
+              "backend/studio_backend/store.py:276: self.db.execute(f\"UPDATE projects SET {assignments} WHERE id = ?\", [*updates.values(), project_id])"
+            ],
+            "file": "backend/studio_backend/store.py",
+            "line": 276,
+            "blocks_completion": false,
+            "id": "fnd-2f874e1aa57f"
+          },
+          {
+            "title": "SQL query built with string formatting; use parameterized queries",
+            "severity": "medium",
+            "category": "static-security",
+            "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
+            "evidence": [
+              "backend/studio_backend/store.py:292: self.db.execute(f\"DELETE FROM {table} WHERE project_id = ?\", (project_id,))"
+            ],
+            "file": "backend/studio_backend/store.py",
+            "line": 292,
+            "blocks_completion": false,
+            "id": "fnd-bfff7edfca7d"
+          },
+          {
+            "title": "SQL query built with string formatting; use parameterized queries",
+            "severity": "medium",
+            "category": "static-security",
+            "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
+            "evidence": [
+              "backend/studio_backend/store.py:412: self.db.execute(f\"UPDATE projects_rooms SET {assignments} WHERE id = ?\", [*updates.values(), room_id])"
+            ],
+            "file": "backend/studio_backend/store.py",
+            "line": 412,
+            "blocks_completion": false,
+            "id": "fnd-9e634bd52cfd"
+          },
+          {
+            "title": "SQL query built with string formatting; use parameterized queries",
+            "severity": "medium",
+            "category": "static-security",
+            "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
+            "evidence": [
+              "backend/studio_backend/store.py:421: self.db.execute(f\"DELETE FROM {table} WHERE room_id = ?\", (room_id,))"
+            ],
+            "file": "backend/studio_backend/store.py",
+            "line": 421,
+            "blocks_completion": false,
+            "id": "fnd-6bfcb5239c04"
+          },
+          {
+            "title": "SQL query built with string formatting; use parameterized queries",
+            "severity": "medium",
+            "category": "static-security",
+            "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
+            "evidence": [
+              "backend/studio_backend/store.py:784: self.db.execute(f\"UPDATE agents SET {assignments} WHERE id = ?\", [*updates.values(), agent_id])"
+            ],
+            "file": "backend/studio_backend/store.py",
+            "line": 784,
+            "blocks_completion": false,
+            "id": "fnd-a26bbd7b0c24"
+          },
+          {
+            "title": "SQL query built with string formatting; use parameterized queries",
+            "severity": "medium",
+            "category": "static-security",
+            "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
+            "evidence": [
+              "backend/studio_backend/store.py:945: self.db.execute(f\"UPDATE providers SET {assignments} WHERE id = ?\", [*updates.values(), provider_id])"
+            ],
+            "file": "backend/studio_backend/store.py",
+            "line": 945,
+            "blocks_completion": false,
+            "id": "fnd-0cafdba78d10"
+          },
+          {
+            "title": "SQL query built with string formatting; use parameterized queries",
+            "severity": "medium",
+            "category": "static-security",
+            "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
+            "evidence": [
+              "backend/studio_backend/store.py:976: self.db.execute(f\"UPDATE providers SET {assignments} WHERE id = ?\", [*updates.values(), provider_id])"
+            ],
+            "file": "backend/studio_backend/store.py",
+            "line": 976,
+            "blocks_completion": false,
+            "id": "fnd-b6e35ac255b9"
+          },
+          {
+            "title": "SQL query built with string formatting; use parameterized queries",
+            "severity": "medium",
+            "category": "static-security",
+            "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
+            "evidence": [
+              "backend/studio_backend/store.py:1080: self.db.execute(f\"UPDATE tasks SET {assignments} WHERE id = ?\", [*updates.values(), task_id])"
+            ],
+            "file": "backend/studio_backend/store.py",
+            "line": 1080,
+            "blocks_completion": false,
+            "id": "fnd-76c20f9f5eda"
+          },
+          {
+            "title": "SQL query built with string formatting; use parameterized queries",
+            "severity": "medium",
+            "category": "static-security",
+            "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
+            "evidence": [
+              "backend/studio_backend/store.py:1155: self.db.execute(f\"UPDATE workflows SET {assignments} WHERE id = ?\", [*updates.values(), workflow_id])"
+            ],
+            "file": "backend/studio_backend/store.py",
+            "line": 1155,
+            "blocks_completion": false,
+            "id": "fnd-f329e0173ab8"
+          },
+          {
+            "title": "innerHTML assignment can introduce XSS; prefer textContent",
+            "severity": "medium",
+            "category": "static-security",
+            "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
+            "evidence": [
+              "release/win-unpacked/resources/renderer/assets/index-BmEYb7xP.js:48: `+a.stack}}function Xt(e){switch(typeof e){case\"bigint\":case\"boolean\":case\"number\":case\"string\":case\"undefined\":return e;case\"object\":return e;default:return\"\"}}function Cu(e){var t=e.type;return(e=e."
+            ],
+            "file": "release/win-unpacked/resources/renderer/assets/index-BmEYb7xP.js",
+            "line": 48,
+            "blocks_completion": false,
+            "id": "fnd-205fe66d34ed"
+          },
+          {
+            "title": "innerHTML assignment can introduce XSS; prefer textContent",
+            "severity": "medium",
+            "category": "static-security",
+            "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
+            "evidence": [
+              "release/win-unpacked/resources/renderer/assets/index-BmEYb7xP.js:49: `).replace(Sp,\"\")}function Uf(e,t){return t=Df(t),Df(e)===t}function fi(){}function Ve(e,t,a,n,s,i){switch(a){case\"children\":typeof n==\"string\"?t===\"body\"||t===\"textarea\"&&n===\"\"||Al(e,n):(typeof n==\""
+            ],
+            "file": "release/win-unpacked/resources/renderer/assets/index-BmEYb7xP.js",
+            "line": 49,
+            "blocks_completion": false,
+            "id": "fnd-d97e4d5b233c"
+          },
+          {
+            "title": "raw HTML injection in React requires a sanitizer and justification",
+            "severity": "medium",
+            "category": "static-security",
+            "message": "raw HTML injection in React requires a sanitizer and justification (static.js-dangerous-html)",
+            "evidence": [
+              "release/win-unpacked/resources/renderer/assets/index-BmEYb7xP.js:49: `).replace(Sp,\"\")}function Uf(e,t){return t=Df(t),Df(e)===t}function fi(){}function Ve(e,t,a,n,s,i){switch(a){case\"children\":typeof n==\"string\"?t===\"body\"||t===\"textarea\"&&n===\"\"||Al(e,n):(typeof n==\""
+            ],
+            "file": "release/win-unpacked/resources/renderer/assets/index-BmEYb7xP.js",
+            "line": 49,
+            "blocks_completion": false,
+            "id": "fnd-0e6fad89d2bc"
+          }
+        ]
+      },
+      "artifacts": [],
+      "source_files": [],
+      "started_at": "2026-12-21T05:33:37Z",
+      "duration_ms": 0,
+      "id": "ev-a4f4cb3a65d2"
+    },
+    {
+      "kind": "browser",
+      "name": "browser audit: http://127.0.0.1:52334/?token=qa-token",
+      "status": "passed",
+      "actual": "5 viewport(s) checked: no console/page errors, failed requests or horizontal overflow",
+      "expected": "no console/page errors, no failed requests/HTTP>=400, no horizontal overflow at every viewport",
+      "input_data": {
+        "url": "http://127.0.0.1:52334/?token=qa-token"
+      },
+      "details": {
+        "audit": {
+          "name": "browser audit: http://127.0.0.1:52334/?token=qa-token",
+          "url": "http://127.0.0.1:52334/?token=qa-token",
+          "status": "passed",
+          "error": null,
+          "started_at": "2026-12-21T05:33:37Z",
+          "duration_ms": 4826,
+          "viewports": [
+            {
+              "name": "desktop-1440",
+              "width": 1440,
+              "height": 900,
+              "url": "http://127.0.0.1:52334/?token=qa-token",
+              "title": "NeuroForge Studio",
+              "console_errors": [],
+              "page_errors": [],
+              "failed_requests": [],
+              "http_errors": [],
+              "overflow": false,
+              "scroll_width": 1440,
+              "client_width": 1440,
+              "overflow_elements": [],
+              "a11y_issues": [],
+              "screenshot": "D:\\NeuroForge-Studio\\.neuroforge\\evidence\\screenshots\\desktop-1440.png",
+              "status": "passed",
+              "error": null
+            },
+            {
+              "name": "laptop-1024",
+              "width": 1024,
+              "height": 768,
+              "url": "http://127.0.0.1:52334/?token=qa-token",
+              "title": "NeuroForge Studio",
+              "console_errors": [],
+              "page_errors": [],
+              "failed_requests": [],
+              "http_errors": [],
+              "overflow": false,
+              "scroll_width": 1024,
+              "client_width": 1024,
+              "overflow_elements": [],
+              "a11y_issues": [],
+              "screenshot": "D:\\NeuroForge-Studio\\.neuroforge\\evidence\\screenshots\\laptop-1024.png",
+              "status": "passed",
+              "error": null
+            },
+            {
+              "name": "tablet-768",
+              "width": 768,
+              "height": 1024,
+              "url": "http://127.0.0.1:52334/?token=qa-token",
+              "title": "NeuroForge Studio",
+              "console_errors": [],
+              "page_errors": [],
+              "failed_requests": [],
+              "http_errors": [],
+              "overflow": false,
+              "scroll_width": 768,
+              "client_width": 768,
+              "overflow_elements": [],
+              "a11y_issues": [],
+              "screenshot": "D:\\NeuroForge-Studio\\.neuroforge\\evidence\\screenshots\\tablet-768.png",
+              "status": "passed",
+              "error": null
+            },
+            {
+              "name": "mobile-390",
+              "width": 390,
+              "height": 844,
+              "url": "http://127.0.0.1:52334/?token=qa-token",
+              "title": "NeuroForge Studio",
+              "console_errors": [],
+              "page_errors": [],
+              "failed_requests": [],
+              "http_errors": [],
+              "overflow": false,
+              "scroll_width": 390,
+              "client_width": 390,
+              "overflow_elements": [],
+              "a11y_issues": [],
+              "screenshot": "D:\\NeuroForge-Studio\\.neuroforge\\evidence\\screenshots\\mobile-390.png",
+              "status": "passed",
+              "error": null
+            },
+            {
+              "name": "small-320",
+              "width": 320,
+              "height": 640,
+              "url": "http://127.0.0.1:52334/?token=qa-token",
+              "title": "NeuroForge Studio",
+              "console_errors": [],
+              "page_errors": [],
+              "failed_requests": [],
+              "http_errors": [],
+              "overflow": false,
+              "scroll_width": 320,
+              "client_width": 320,
+              "overflow_elements": [],
+              "a11y_issues": [],
+              "screenshot": "D:\\NeuroForge-Studio\\.neuroforge\\evidence\\screenshots\\small-320.png",
+              "status": "passed",
+              "error": null
+            }
+          ],
+          "artifacts": [
+            "D:\\NeuroForge-Studio\\.neuroforge\\evidence\\screenshots\\desktop-1440.png",
+            "D:\\NeuroForge-Studio\\.neuroforge\\evidence\\screenshots\\laptop-1024.png",
+            "D:\\NeuroForge-Studio\\.neuroforge\\evidence\\screenshots\\tablet-768.png",
+            "D:\\NeuroForge-Studio\\.neuroforge\\evidence\\screenshots\\mobile-390.png",
+            "D:\\NeuroForge-Studio\\.neuroforge\\evidence\\screenshots\\small-320.png"
+          ]
+        }
+      },
+      "artifacts": [
+        "D:\\NeuroForge-Studio\\.neuroforge\\evidence\\screenshots\\desktop-1440.png",
+        "D:\\NeuroForge-Studio\\.neuroforge\\evidence\\screenshots\\laptop-1024.png",
+        "D:\\NeuroForge-Studio\\.neuroforge\\evidence\\screenshots\\tablet-768.png",
+        "D:\\NeuroForge-Studio\\.neuroforge\\evidence\\screenshots\\mobile-390.png",
+        "D:\\NeuroForge-Studio\\.neuroforge\\evidence\\screenshots\\small-320.png"
+      ],
+      "source_files": [],
+      "started_at": "2026-12-21T05:33:37Z",
+      "duration_ms": 4826,
+      "id": "ev-d5b90c99c3ab"
+    }
+  ],
+  "findings": [
+    {
+      "title": "SQL query built with string formatting; use parameterized queries",
+      "severity": "medium",
+      "category": "static-security",
+      "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
+      "evidence": [
+        "backend/studio_backend/store.py:276: self.db.execute(f\"UPDATE projects SET {assignments} WHERE id = ?\", [*updates.values(), project_id])"
+      ],
+      "file": "backend/studio_backend/store.py",
+      "line": 276,
+      "blocks_completion": false,
+      "id": "fnd-2f874e1aa57f"
+    },
+    {
+      "title": "SQL query built with string formatting; use parameterized queries",
+      "severity": "medium",
+      "category": "static-security",
+      "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
+      "evidence": [
+        "backend/studio_backend/store.py:292: self.db.execute(f\"DELETE FROM {table} WHERE project_id = ?\", (project_id,))"
+      ],
+      "file": "backend/studio_backend/store.py",
+      "line": 292,
+      "blocks_completion": false,
+      "id": "fnd-bfff7edfca7d"
+    },
+    {
+      "title": "SQL query built with string formatting; use parameterized queries",
+      "severity": "medium",
+      "category": "static-security",
+      "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
+      "evidence": [
+        "backend/studio_backend/store.py:412: self.db.execute(f\"UPDATE projects_rooms SET {assignments} WHERE id = ?\", [*updates.values(), room_id])"
+      ],
+      "file": "backend/studio_backend/store.py",
+      "line": 412,
+      "blocks_completion": false,
+      "id": "fnd-9e634bd52cfd"
+    },
+    {
+      "title": "SQL query built with string formatting; use parameterized queries",
+      "severity": "medium",
+      "category": "static-security",
+      "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
+      "evidence": [
+        "backend/studio_backend/store.py:421: self.db.execute(f\"DELETE FROM {table} WHERE room_id = ?\", (room_id,))"
+      ],
+      "file": "backend/studio_backend/store.py",
+      "line": 421,
+      "blocks_completion": false,
+      "id": "fnd-6bfcb5239c04"
+    },
+    {
+      "title": "SQL query built with string formatting; use parameterized queries",
+      "severity": "medium",
+      "category": "static-security",
+      "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
+      "evidence": [
+        "backend/studio_backend/store.py:784: self.db.execute(f\"UPDATE agents SET {assignments} WHERE id = ?\", [*updates.values(), agent_id])"
+      ],
+      "file": "backend/studio_backend/store.py",
+      "line": 784,
+      "blocks_completion": false,
+      "id": "fnd-a26bbd7b0c24"
+    },
+    {
+      "title": "SQL query built with string formatting; use parameterized queries",
+      "severity": "medium",
+      "category": "static-security",
+      "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
+      "evidence": [
+        "backend/studio_backend/store.py:945: self.db.execute(f\"UPDATE providers SET {assignments} WHERE id = ?\", [*updates.values(), provider_id])"
+      ],
+      "file": "backend/studio_backend/store.py",
+      "line": 945,
+      "blocks_completion": false,
+      "id": "fnd-0cafdba78d10"
+    },
+    {
+      "title": "SQL query built with string formatting; use parameterized queries",
+      "severity": "medium",
+      "category": "static-security",
+      "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
+      "evidence": [
+        "backend/studio_backend/store.py:976: self.db.execute(f\"UPDATE providers SET {assignments} WHERE id = ?\", [*updates.values(), provider_id])"
+      ],
+      "file": "backend/studio_backend/store.py",
+      "line": 976,
+      "blocks_completion": false,
+      "id": "fnd-b6e35ac255b9"
+    },
+    {
+      "title": "SQL query built with string formatting; use parameterized queries",
+      "severity": "medium",
+      "category": "static-security",
+      "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
+      "evidence": [
+        "backend/studio_backend/store.py:1080: self.db.execute(f\"UPDATE tasks SET {assignments} WHERE id = ?\", [*updates.values(), task_id])"
+      ],
+      "file": "backend/studio_backend/store.py",
+      "line": 1080,
+      "blocks_completion": false,
+      "id": "fnd-76c20f9f5eda"
+    },
+    {
+      "title": "SQL query built with string formatting; use parameterized queries",
+      "severity": "medium",
+      "category": "static-security",
+      "message": "SQL query built with string formatting; use parameterized queries (static.sql-string-format)",
+      "evidence": [
+        "backend/studio_backend/store.py:1155: self.db.execute(f\"UPDATE workflows SET {assignments} WHERE id = ?\", [*updates.values(), workflow_id])"
+      ],
+      "file": "backend/studio_backend/store.py",
+      "line": 1155,
+      "blocks_completion": false,
+      "id": "fnd-f329e0173ab8"
+    },
+    {
+      "title": "innerHTML assignment can introduce XSS; prefer textContent",
+      "severity": "medium",
+      "category": "static-security",
+      "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
+      "evidence": [
+        "release/win-unpacked/resources/renderer/assets/index-BmEYb7xP.js:48: `+a.stack}}function Xt(e){switch(typeof e){case\"bigint\":case\"boolean\":case\"number\":case\"string\":case\"undefined\":return e;case\"object\":return e;default:return\"\"}}function Cu(e){var t=e.type;return(e=e."
+      ],
+      "file": "release/win-unpacked/resources/renderer/assets/index-BmEYb7xP.js",
+      "line": 48,
+      "blocks_completion": false,
+      "id": "fnd-205fe66d34ed"
+    },
+    {
+      "title": "innerHTML assignment can introduce XSS; prefer textContent",
+      "severity": "medium",
+      "category": "static-security",
+      "message": "innerHTML assignment can introduce XSS; prefer textContent (static.js-innerhtml)",
+      "evidence": [
+        "release/win-unpacked/resources/renderer/assets/index-BmEYb7xP.js:49: `).replace(Sp,\"\")}function Uf(e,t){return t=Df(t),Df(e)===t}function fi(){}function Ve(e,t,a,n,s,i){switch(a){case\"children\":typeof n==\"string\"?t===\"body\"||t===\"textarea\"&&n===\"\"||Al(e,n):(typeof n==\""
+      ],
+      "file": "release/win-unpacked/resources/renderer/assets/index-BmEYb7xP.js",
+      "line": 49,
+      "blocks_completion": false,
+      "id": "fnd-d97e4d5b233c"
+    },
+    {
+      "title": "raw HTML injection in React requires a sanitizer and justification",
+      "severity": "medium",
+      "category": "static-security",
+      "message": "raw HTML injection in React requires a sanitizer and justification (static.js-dangerous-html)",
+      "evidence": [
+        "release/win-unpacked/resources/renderer/assets/index-BmEYb7xP.js:49: `).replace(Sp,\"\")}function Uf(e,t){return t=Df(t),Df(e)===t}function fi(){}function Ve(e,t,a,n,s,i){switch(a){case\"children\":typeof n==\"string\"?t===\"body\"||t===\"textarea\"&&n===\"\"||Al(e,n):(typeof n==\""
+      ],
+      "file": "release/win-unpacked/resources/renderer/assets/index-BmEYb7xP.js",
+      "line": 49,
+      "blocks_completion": false,
+      "id": "fnd-0e6fad89d2bc"
+    }
+  ],
+  "gate": {
+    "status": "PASS",
+    "checks": [
+      {
+        "name": "no failing evidence",
+        "status": "passed",
+        "reason": "all recorded evidence is non-failing",
+        "required": true
+      },
+      {
+        "name": "tests executed and passed",
+        "status": "passed",
+        "reason": "2 passed evidence item(s): tests: .venv\\Scripts\\python.exe -m pytest -o addopts= -q backend/tests, browser audit: http://127.0.0.1:52334/?token=qa-token",
+        "required": true
+      },
+      {
+        "name": "real database verification",
+        "status": "not_applicable",
+        "reason": "not required for this task",
+        "required": false
+      },
+      {
+        "name": "real browser verification",
+        "status": "passed",
+        "reason": "1 browser evidence item(s) passed",
+        "required": true
+      },
+      {
+        "name": "static/security scan",
+        "status": "passed",
+        "reason": "1 static evidence item(s) passed",
+        "required": true
+      },
+      {
+        "name": "no blocking findings",
+        "status": "passed",
+        "reason": "12 finding(s), none critical/high",
+        "required": true
+      }
+    ],
+    "summary": "all required checks passed with executed evidence"
+  }
+}

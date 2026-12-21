@@ -1,0 +1,30 @@
+{
+  "installer": {
+    "file": "release/NeuroForge-Studio-Setup-0.1.0.exe",
+    "size_bytes": 128477031,
+    "sha256": "8469337c22573d472b4da28fa4a84543923f6889da59ae783044b84a4f8fdca5"
+  },
+  "frozen_runtime": {
+    "file": "runtime-dist/neuroforge-studio-runtime.exe",
+    "size_bytes": 26746517,
+    "sha256": "f894fa117bc0483472f657fb25ffc35bb3cc357b88984024c972068c6343c20e"
+  },
+  "installed_runtime_matches_frozen": true,
+  "installed_smoke": {
+    "ok": true,
+    "title": "NeuroForge Studio",
+    "heading": "Command center",
+    "runtime": {
+      "mode": "bundled-runtime",
+      "port": 52051,
+      "url": "http://127.0.0.1:52051",
+      "data_dir": "C:\\Users\\10\\AppData\\Roaming\\neuroforge-studio\\data",
+      "log_file": "C:\\Users\\10\\AppData\\Roaming\\neuroforge-studio\\logs\\backend.log",
+      "static_dir": "D:\\NeuroForge-Studio\\build\\installed-test\\resources\\renderer",
+      "neuroforge_version": "0.4.1",
+      "studio_version": "0.1.0"
+    },
+    "electron": "38.8.6",
+    "platform": "win32"
+  }
+}

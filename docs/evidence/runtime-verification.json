@@ -1,0 +1,43 @@
+{
+  "ok": true,
+  "checks": {
+    "version": true,
+    "engine_identity": true,
+    "mcp_stdio_14_tools": true,
+    "mcp_real_tool_call": true,
+    "frozen_serve_health": true,
+    "frozen_runtime_mode": true,
+    "frozen_mcp_command": true,
+    "static_ui_served": true
+  },
+  "errors": [],
+  "engine": {
+    "identity": "AI-First, NeuroForge-Assisted",
+    "version": null,
+    "decision_authority": "AI"
+  },
+  "mcp": {
+    "tools": [
+      "analyze",
+      "impact",
+      "improve",
+      "inspect",
+      "maturity",
+      "memory_search",
+      "mission_status",
+      "plan",
+      "record_decision",
+      "repair",
+      "research_latest",
+      "resume",
+      "tech_recommend",
+      "verify"
+    ],
+    "analyze_json_chars": 12449
+  },
+  "runtime_info": {
+    "version": "0.4.1",
+    "source": "bundled-runtime",
+    "tools": 14
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "mcp": {
+    "neuroforge": {
+      "type": "local",
+      "command": "C:\\Users\\<user>\\AppData\\Local\\Programs\\NeuroForge Studio\\resources\\runtime\\neuroforge-studio-runtime.exe",
+      "args": ["mcp", "--project", "<PROJECT_PATH>"],
+      "enabled": true
+    }
+  }
+}

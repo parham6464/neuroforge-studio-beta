@@ -1,0 +1,69 @@
+{
+  "changed_files": [
+    "backend/studio_backend/store.py",
+    "backend/studio_backend/app.py",
+    "backend/studio_backend/neuroforge_bridge.py",
+    "backend/studio_backend/vault.py",
+    "desktop/frontend/src/App.tsx",
+    "desktop/frontend/src/pages/SharedChat.tsx",
+    "scripts/ui_verify.py"
+  ],
+  "changed_symbols": [],
+  "seed_files": [
+    "backend/studio_backend/app.py",
+    "backend/studio_backend/neuroforge_bridge.py",
+    "backend/studio_backend/store.py",
+    "backend/studio_backend/vault.py",
+    "desktop/frontend/src/App.tsx",
+    "desktop/frontend/src/pages/SharedChat.tsx",
+    "scripts/ui_verify.py"
+  ],
+  "direct_dependents": [
+    "backend/studio_backend/__main__.py",
+    "backend/studio_backend/adapters/openai_compatible.py",
+    "backend/tests/conftest.py",
+    "desktop/frontend/src/main.tsx"
+  ],
+  "transitive_dependents": [
+    "packaging/runtime_entry.py"
+  ],
+  "dependencies": [
+    "backend/studio_backend/__init__.py",
+    "backend/studio_backend/adapters/__init__.py",
+    "backend/studio_backend/adapters/base.py",
+    "backend/studio_backend/config.py",
+    "backend/studio_backend/db.py",
+    "backend/studio_backend/events.py",
+    "backend/studio_backend/plugins.py",
+    "desktop/frontend/src/components/MarkdownView.tsx",
+    "desktop/frontend/src/components/ui.tsx",
+    "desktop/frontend/src/lib/api.ts",
+    "desktop/frontend/src/lib/format.ts",
+    "desktop/frontend/src/lib/types.ts",
+    "desktop/frontend/src/pages/AIHub.tsx",
+    "desktop/frontend/src/pages/Agents.tsx",
+    "desktop/frontend/src/pages/Benchmarks.tsx",
+    "desktop/frontend/src/pages/Changes.tsx",
+    "desktop/frontend/src/pages/Dashboard.tsx",
+    "desktop/frontend/src/pages/Memory.tsx",
+    "desktop/frontend/src/pages/Privacy.tsx",
+    "desktop/frontend/src/pages/Projects.tsx",
+    "desktop/frontend/src/pages/Subagents.tsx",
+    "desktop/frontend/src/pages/Tasks.tsx",
+    "desktop/frontend/src/pages/Timeline.tsx",
+    "desktop/frontend/src/pages/Voice.tsx",
+    "desktop/frontend/src/pages/Workflows.tsx",
+    "desktop/frontend/src/state/StudioContext.tsx"
+  ],
+  "affected_routes": [],
+  "affected_models": [],
+  "affected_tests": [
+    "backend/tests/conftest.py"
+  ],
+  "migration_required": false,
+  "risk": "medium",
+  "risk_reasons": [
+    "4 file(s) import the changed code directly"
+  ],
+  "unknowns": []
+}

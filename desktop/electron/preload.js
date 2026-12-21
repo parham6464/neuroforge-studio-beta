@@ -1,0 +1,19 @@
+'use strict';
+
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('studio', {
+  isElectron: true,
+  platform: process.platform,
+  selectFolder: () => ipcRenderer.invoke('studio:select-folder'),
+  selectFile: (filters) => ipcRenderer.invoke('studio:select-file', filters),
+  openExternal: (url) => ipcRenderer.invoke('studio:open-external', url),
+  runtime: {
+    version: process.env.npm_package_version || '0.1.0',
+  },
+  onProjectFolderPicked: (callback) => {
+    const listener = (_event, folder) => callback(folder);
+    ipcRenderer.on('studio:project-folder-picked', listener);
+    return () => ipcRenderer.removeListener('studio:project-folder-picked', listener);
+  },
+});

@@ -1,0 +1,47 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+runtime-dist/
+release/
+
+# Node / Electron
+node_modules/
+.npm-cache/
+desktop/frontend/node_modules/
+desktop/frontend/dist/
+desktop/frontend/.vite/
+*.log
+*.tsbuildinfo
+desktop/electron/.build/
+
+# Runtime / local data
+.neuroforge/
+artifacts/
+*.db
+*.db-shm
+*.db-wal
+local-data/
+.env
+.env.*
+!.env.example
+*.pfx
+*.pem
+*.key
+
+# OS / IDE
+Thumbs.db
+Desktop.ini
+.DS_Store
+.vscode/
+.idea/
+
+# Test output
+test-results/
+playwright-report/
+coverage/

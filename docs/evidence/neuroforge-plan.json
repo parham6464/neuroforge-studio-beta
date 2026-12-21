@@ -1,0 +1,3106 @@
+{
+  "request": "پروژهٔ NeuroForge Studio ساخته و تأیید شده است؛ بک‌اند FastAPI/SQLite با موتور بدون تغییر NeuroForge، رابط React/TypeScript، میزبان Electron، Installer NSIS و مستندات کامل. تغییر نهایی: حذف نویز .neuroforge از scans تغییرات و شواهد تأیید تازه.",
+  "project": "D:\\NeuroForge-Studio",
+  "mode": "full_engineering",
+  "run_id": "run-378d3986f8f8",
+  "started_at": "2026-12-21T05:34:25Z",
+  "duration_ms": 16666,
+  "intent": {
+    "mode": "full_engineering",
+    "confidence": 1.0,
+    "reason": "explicit mode selected by the caller",
+    "signals": [
+      "explicit:full_engineering"
+    ],
+    "explicit": true
+  },
+  "sections": {
+    "overview": {
+      "root": "D:\\NeuroForge-Studio",
+      "built_at": "2026-12-21T05:34:40Z",
+      "file_count": 1186,
+      "languages": {
+        "text": 806,
+        "binary": 331,
+        "typescript": 23,
+        "python": 21,
+        "javascript": 3,
+        "powershell": 2
+      },
+      "symbol_count": 1971,
+      "route_count": 1,
+      "model_count": 0,
+      "test_file_count": 2,
+      "test_files": [
+        "backend/tests/conftest.py",
+        "backend/tests/test_studio_backend.py"
+      ],
+      "edge_count": 119,
+      "api_call_count": 0,
+      "api_contract_edge_count": 0,
+      "symbol_engines": {
+        "regex": 24,
+        "tree-sitter": 2
+      },
+      "parse_errors": [],
+      "largest_files": [
+        {
+          "file": "release/win-unpacked/locales/ja.pak",
+          "size": 764565,
+          "language": "binary"
+        },
+        {
+          "file": "release/win-unpacked/locales/vi.pak",
+          "size": 746833,
+          "language": "binary"
+        },
+        {
+          "file": ".npm-cache/_cacache/content-v2/sha512/30/7f/e5c58072165498328e00fa65240787fc4454c11c9ce1f42c89f558853fec1f416e866aae116ff2f92f58290f6e4d5bc903fcbbe0de73d617293c03e88061",
+          "size": 727452,
+          "language": "text"
+        },
+        {
+          "file": ".npm-cache/_cacache/content-v2/sha512/cd/3b/9fd708f7c6d99c1c1af2c6c3d1e135db0c2fa0c549ddc9818745ae548da9c2551dc032fb4673c1722dd2b3cf4527d298d9e01e8ceba619a482f64a7ad36f",
+          "size": 714170,
+          "language": "text"
+        },
+        {
+          "file": "release/win-unpacked/v8_context_snapshot.bin",
+          "size": 712173,
+          "language": "binary"
+        },
+        {
+          "file": "release/win-unpacked/locales/lt.pak",
+          "size": 700807,
+          "language": "binary"
+        },
+        {
+          "file": "release/win-unpacked/locales/lv.pak",
+          "size": 699375,
+          "language": "binary"
+        },
+        {
+          "file": "release/win-unpacked/locales/hu.pak",
+          "size": 694038,
+          "language": "binary"
+        },
+        {
+          "file": "release/win-unpacked/locales/fr.pak",
+          "size": 690567,
+          "language": "binary"
+        },
+        {
+          "file": ".npm-cache/_cacache/content-v2/sha512/b5/21/c5655d0996984042839607f8ef12122ce9bd9f52c52b618937035cce3f2db032281600db87db8df8be708895d367e354dd1dea909dba4a33e209b4d804e9",
+          "size": 685509,
+          "language": "text"
+        },
+        {
+          "file": "release/win-unpacked/locales/sk.pak",
+          "size": 681962,
+          "language": "binary"
+        },
+        {
+          "file": "release/win-unpacked/locales/pl.pak",
+          "size": 671305,
+          "language": "binary"
+        }
+      ]
+    },
+    "architecture": {
+      "primary_language": "typescript",
+      "backend": [
+        "httpx",
+        "FastAPI"
+      ],
+      "frontend": [
+        "React",
+        "Vite"
+      ],
+      "mobile": [],
+      "databases": [
+        "SQLite"
+      ],
+      "infrastructure": [
+        "Uvicorn"
+      ],
+      "testing": [
+        "pytest",
+        "Playwright"
+      ],
+      "architecture_style": "API + SPA (React frontend, httpx backend)",
+      "entry_points": [
+        "backend/studio_backend/app.py",
+        "desktop/frontend/src/main.tsx"
+      ],
+      "evidence": [
+        "httpx imported in backend/studio_backend/adapters/openai_compatible.py",
+        "FastAPI imported in backend/studio_backend/app.py",
+        "pytest imported in backend/tests/conftest.py",
+        "react imported in desktop/frontend/src/components/MarkdownView.tsx",
+        "vite imported in desktop/frontend/vite.config.ts",
+        "Playwright imported in scripts/ui_verify.py",
+        "backend/requirements.txt declares Uvicorn",
+        "sqlite3 detected"
+      ],
+      "unknowns": [],
+      "frameworks": [
+        "FastAPI",
+        "React",
+        "Vite",
+        "httpx"
+      ],
+      "stack": [
+        "FastAPI",
+        "Playwright",
+        "React",
+        "SQLite",
+        "Uvicorn",
+        "Vite",
+        "httpx",
+        "pytest"
+      ]
+    },
+    "architecture_markdown": "# Architecture Map\n\n- **Primary language:** typescript\n- **Style:** API + SPA (React frontend, httpx backend)\n- **Backend:** httpx, FastAPI\n- **Frontend:** React, Vite\n- **Mobile:** _none detected_\n- **Databases / stores:** SQLite\n- **Infrastructure:** Uvicorn\n- **Testing:** pytest, Playwright\n- **Entry points:** backend/studio_backend/app.py, desktop/frontend/src/main.tsx\n\n## Evidence\n- httpx imported in backend/studio_backend/adapters/openai_compatible.py\n- FastAPI imported in backend/studio_backend/app.py\n- pytest imported in backend/tests/conftest.py\n- react imported in desktop/frontend/src/components/MarkdownView.tsx\n- vite imported in desktop/frontend/vite.config.ts\n- Playwright imported in scripts/ui_verify.py\n- backend/requirements.txt declares Uvicorn\n- sqlite3 detected\n",
+    "mermaid": "flowchart LR\n  n0[\".gitignore\"]\n  n1[\".npm-cache/_cacache/content-v2/sha512/00/2f/fb2687c9bd91abae779635a12725e38b531f89946b7bb4d6b4c198913d3e0c635c267ca8eddbee8eda9daecf6fac92597c39966624c36a7a47bb90a6cd81\"]\n  n2[\".npm-cache/_cacache/content-v2/sha512/00/aa/5a6251e7f2de1255b3870b2f9be7e28a82f478bebb03f2f6efadb890269b3b7ca0d3923903af2ea38b4ad42630b49336cd78f2f0cf1abc8b2a68e35a9e58\"]\n  n3[\".npm-cache/_cacache/content-v2/sha512/01/28/08b909ceab846e0fc8cc852f612342d2dc43114f523f33947abadaa27c1fc11cdf3421c0a305db7e0c40fe36634fbe606012dae51315d98ad35d03b9173a\"]\n  n4[\".npm-cache/_cacache/content-v2/sha512/01/56/f0dd42767bd6eaeb8bd2692f409b47e37b53daf296c6a934ec9977da2223299ebe4394385f24eb8b8fd49ff7964f5430147ab0df124f3c30f98f7bb50242\"]\n  n5[\".npm-cache/_cacache/content-v2/sha512/03/d2/37ec8d178f98898dec807bd92e004a92f43ab1199b3936602484f2cb65ea54771092fe2f49f167b4c60bb7d3660d00a976c98fa8155108ea15bf3140d563\"]\n  n6[\".npm-cache/_cacache/content-v2/sha512/04/b2/374e5d535b73ef97bd25df2ab763ae22f9ac29c17aac181616924a8cb676d782b303fb28fbae15b492e103c7325a6171a3116e6881aa4a34c10a34c8e26c\"]\n  n7[\".npm-cache/_cacache/content-v2/sha512/04/ba/e011c453c17da8ea01b118e08dc8cbc64a9df96287ee633c3d87520c4d198aaadb40659554ebb6dd6fd3ebdaf50703cfa3de2dad25f8cee82ebee26c864c\"]\n  n8[\".npm-cache/_cacache/content-v2/sha512/04/d8/3d10ddc30f71ac0d75fb01af0ee29f76b2bca3926cd86209a04c073a080e2e18b103cc57f13b1ba0bb6d5a90ec697171e2120b18902ea73ec42f2cb2e612\"]\n  n9[\".npm-cache/_cacache/content-v2/sha512/04/f3/3eda1a6f9410722151fcd1de8dab73e6aa7641e324ab38ae614c908e64c844b83ecfa88495d94dc57cb372a0ae4d1bcdd850ee615590cdc24c1099c87259\"]\n  n10[\".npm-cache/_cacache/content-v2/sha512/05/0e/5a64d482a63ec3e8ada4b2b4424e62912c4a673ef58388b3dfa06ca167efbc62d88af5dff70c128f260af2df9f57fcfd4f7ebbb2630be7bf0163b8488422\"]\n  n11[\".npm-cache/_cacache/content-v2/sha512/05/27/8d9f2bacef90b8fff350f6042dd7f72c4d7ca8ffc49bf9a7cb024cc0a6d16e32ca1df4716890636e759a62fe8415ef786754afac47ee4f55131df83afb61\"]\n  n12[\".npm-cache/_cacache/content-v2/sha512/05/93/abde74501ce9ed5234eb1fcf8b879e2c98a1e81f2babf167b557c0d2315ae5e40da66a538ec2e2519ca4438d29e4a1e061e1ab7a0701276f923b265df5c2\"]\n  n13[\".npm-cache/_cacache/content-v2/sha512/05/aa/9383811964720f73581ce5beab703fbdd9190183776d92af6376b3f667366a3d030541788b88e2b6cf0a41a853384203dcee1f203f534e8106b4997c64b3\"]\n  n14[\".npm-cache/_cacache/content-v2/sha512/05/af/2a0ac357c6f7e7189c84c5bab0b2d9f9205c2af170b61e4cd69896acb6d0f2d01fb00cf859e827f0712a5251c8230a189cf1504f406d32ba6161a1f4f4ad\"]\n  n15[\".npm-cache/_cacache/content-v2/sha512/05/b2/0ef7382a8b6baa9195dffbbfa4282ba8bc40c3aae73e3710b35bd0413d086eee61a8282aeb52a799101cbad980ba555eea0a9b8e741677200c1dd53cffb8\"]\n  n16[\".npm-cache/_cacache/content-v2/sha512/05/bb/9b7821324ee42354c6a4bc943f4b16dcf77176a7099bb3138d4ff651af053b51adfc77cba7613c17a5354b00a278043b87f481b3b428d071dfcdff7f43be\"]\n  n17[\".npm-cache/_cacache/content-v2/sha512/06/3e/ce89958425b04ffcc3e7a751692c7171176c407e23bee0db650cbb585f60c91bfdf420b3712c3b89cc567b382de790f4f9375dbf0558e38f971c5efca203\"]\n  n18[\".npm-cache/_cacache/content-v2/sha512/06/79/43cc3610a29953b194af3e2f3a08dce66dc6f4ed7f2e7d1f1f935ce2bda8842655c9922ab5310c830959a559cb166e3e9a597a879ebc307af6eb9bf49a8a\"]\n  n19[\".npm-cache/_cacache/content-v2/sha512/08/78/4f87e50d1c3d864d735884f58b9d4f0e347748fb90c8fb811820039a883eb7ac7798959bf287c3fe8a7e7df7d4d348581462e294023cd123899d87fa7ed8\"]\n  n20[\".npm-cache/_cacache/content-v2/sha512/08/a2/c34ee4ac374fabd5384cd16933cc123b7673c8eb11067dafc99d56082bd24d040d4dd4dc8fc17547a2bfff34a0ffcb7b03c69efae2c65d2e114aee91fc5d\"]\n  n21[\".npm-cache/_cacache/content-v2/sha512/09/0c/8d46c9d6a558ab404ede6389d6de9e8a67831f5c0af9437776cf1523d7cf0c751cd56016c7d0c022faf4b2a8daa06be0806bb280afb28749db1eee6f3d5c\"]\n  n22[\".npm-cache/_cacache/content-v2/sha512/0b/75/445b06f2396cb5c03e5d359acfc5391886abd9d4a579747eb5165b2c7c37776b70f87325ba3be69f3c7583816b98fe877beeaea51d3160a954fa8997cfff\"]\n  n23[\".npm-cache/_cacache/content-v2/sha512/0b/79/8e920e789311817ee479a3923e4da6a4fccd10209d1645fa7c02f33cd980f789d28e33138629da28eaeb4670acd528ede652cd25386dbdb7dad13c08a363\"]\n  n24[\".npm-cache/_cacache/content-v2/sha512/0b/9b/63942fc70ad5543a2dca595a24778bc755588e9868ed2f0221e0cbb33e8fe73184d5fe9d6eaeddd19cccf62165c374a106247de4e7e28fc6da91b14606b6\"]\n  n25[\".npm-cache/_cacache/content-v2/sha512/0b/e5/268f28485fa93d32daf756dc683d4e859b1578e0c4845ffcbf4d2246ebb3a400061dac253205ff55f561867a38a72a6ff1def8fd098093985e4d57472adb\"]\n  n26[\".npm-cache/_cacache/content-v2/sha512/0c/7a/677b01327e398de0fec01d9cac71d52c133975a88cbf12184a1da8ed262bf6a03c073f5950d78d86ee5e0790b7d70b7bb952f4280aeeb558d45c31b183c8\"]\n  n27[\".npm-cache/_cacache/content-v2/sha512/0c/cf/373941ab6298eb5b4030cf1d7d9dadc8ce7e4321e09b65221ede08edd26576f279da2e09fa831fb9cf6ee0e4c10045711623078ba96d0756cbe50fcccc2c\"]\n  n28[\".npm-cache/_cacache/content-v2/sha512/0e/52/fe5f03b2dcdc4043cc6e0b4a243e02b8ea2b953402b4d5837b46e79806aa85786b018d5f5798203301d82dfbaebb6c297990f87d12a28a0f09da3c6d48ec\"]\n  n29[\".npm-cache/_cacache/content-v2/sha512/0e/92/ca6cd5385b2969c49ca442e8df09cc185a257f2619b9d06a28d30ad520b02fe633abf5df87f944773e14820f6ac2084220d2e73e1be9ae053c03e782610d\"]\n  n30[\".npm-cache/_cacache/content-v2/sha512/0e/ef/e3c886e83d5e305d5cd3aee48e685b8503ed9410462737a9dcebd20c45e5bc79c80451b0a855645b8005bdc6f6c0ecf4cd564b9becb12fd30064c0fb1ce5\"]\n  n31[\".npm-cache/_cacache/content-v2/sha512/0f/1c/4a80abe4ccd91c8782bae1eb84d5fe72952f085e464842e6d0b581ed2d8ed8698dd701c194f04fcc65afa92c51069ef9006424a1463eec16b2c2da496487\"]\n  n32[\".npm-cache/_cacache/content-v2/sha512/0f/21/4fdc133fdd81d340e0942ffc343991d1d25a4a786af1a2d70759ca8d11d9e5b6a1705d57e110143de1e228df801f429a34ac6922e1cc8889fb58d3a87616\"]\n  n33[\".npm-cache/_cacache/content-v2/sha512/0f/a6/334005b178eb84d99725edb692a93a19768daed4f27e137145eb7de6111ed98e6986588c8c33736b92d17f19bae4f0ac252ace575482f8103b12c962c607\"]\n  n34[\".npm-cache/_cacache/content-v2/sha512/10/38/6d0c14e12cc3a19b7c55133e2086a85a943ace7476706af2514c49f4bc6fb63bebc5fcb159014157b6af2bf35371d010b957acdc610a14e79bd655a349e7\"]\n  n35[\".npm-cache/_cacache/content-v2/sha512/10/f0/f9ab5b97c85c49a42acb9c27359c79eade039ae83641a1c008888d93692080ed5089d5424331a802cc891736c5187c3d5d68afff2d3110f318886eb1ed73\"]\n  n36[\".npm-cache/_cacache/content-v2/sha512/12/2f/1257c32d88abcfe4d3a3ea91eece7c3c29d84b04c12a93a7ee88ac0057fb4e98320d66cdeb001429d9d9a1891829abb1e599fd4d85ca17e2083b2c4c10c3\"]\n  n37[\".npm-cache/_cacache/content-v2/sha512/12/3d/493b5b7430155f2138c35b238ac0153b83bb38eaf6f49fc5aeadba599295af73fb78468edfde8d6b6624b6b293310d7d89009a515be78bb06a200ece4985\"]\n  n38[\".npm-cache/_cacache/content-v2/sha512/12/42/bc391f7a7765bacb654bf4e9bee670679b2c9fd8ec5a6e6a51870eb061a81ae303e135a0fadaad10eaf00b2c8e495f9f364f2c842f0e872a44ecaf8e0594\"]\n  n39[\".npm-cache/_cacache/content-v2/sha512/12/ed/449d194850f8b6f2fa755b0e9ef0f375e2929a1429af6a8472a6402458b0926a4681d1197de4ff6b208dfdfd1f83b3e574673fe8dca2c8acf7861df18e6f\"]\n  %% truncated: showing 40 of 1186 files",
+    "product": {
+      "request": "پروژهٔ NeuroForge Studio ساخته و تأیید شده است؛ بک‌اند FastAPI/SQLite با موتور بدون تغییر NeuroForge، رابط React/TypeScript، میزبان Electron، Installer NSIS و مستندات کامل. تغییر نهایی: حذف نویز .neuroforge از scans تغییرات و شواهد تأیید تازه.",
+      "generated_at": "2026-12-21T05:34:41Z",
+      "domains": [
+        {
+          "domain": "booking_reservation",
+          "title": "Booking / Reservations",
+          "title_fa": "رزرو و نوبت‌دهی",
+          "score": 4.5,
+          "confidence": "high",
+          "request_hits": [
+            "میز"
+          ],
+          "codebase_hits": [
+            "room"
+          ]
+        }
+      ],
+      "domain_confident": true,
+      "roles": [
+        "customer",
+        "staff_member",
+        "receptionist",
+        "manager",
+        "system"
+      ],
+      "entities": [
+        "Resource",
+        "Service",
+        "AvailabilityRule",
+        "Slot",
+        "Booking",
+        "Customer",
+        "Payment",
+        "CancellationPolicy",
+        "Reminder"
+      ],
+      "requirements": [
+        {
+          "id": "book.availability_rules",
+          "title": "Availability derived from resource working hours, breaks and exceptions",
+          "title_fa": "محاسبه زمان‌های آزاد از ساعات کاری، استراحت و تعطیلات",
+          "category": "essential",
+          "domain": "booking_reservation",
+          "rationale": "Booking calendar must match the real resource schedule.",
+          "risk_if_missing": "Customers book outside working hours.",
+          "signals": [
+            "availability",
+            "working_hours",
+            "schedule",
+            "holiday",
+            "slot",
+            "break"
+          ],
+          "mentioned_in_request": false,
+          "requires_confirmation": false,
+          "coverage": "covered",
+          "signal_matches": [
+            "availability",
+            "hours",
+            "working"
+          ],
+          "discovered": true
+        },
+        {
+          "id": "book.cancellation_policy",
+          "title": "Explicit cancellation/reschedule deadlines and fee rules",
+          "title_fa": "قواعد مشخص لغو و جابجایی با مهلت و جریمه",
+          "category": "essential",
+          "domain": "booking_reservation",
+          "rationale": "Without a policy, staff and customers disagree about refunds at the desk.",
+          "risk_if_missing": "Refund disputes and unnecessary staffing cost.",
+          "signals": [
+            "cancel",
+            "cancellation",
+            "policy",
+            "deadline",
+            "refund",
+            "لغو"
+          ],
+          "mentioned_in_request": false,
+          "requires_confirmation": false,
+          "coverage": "missing",
+          "signal_matches": [],
+          "discovered": true
+        },
+        {
+          "id": "book.double_booking_prevention",
+          "title": "Atomic slot reservation preventing double booking under concurrency",
+          "title_fa": "جلوگیری از رزرو هم‌زمان یک نوبت",
+          "category": "essential",
+          "domain": "booking_reservation",
+          "rationale": "Two users can submit the same open slot simultaneously.",
+          "risk_if_missing": "Two customers arrive for one chair/room.",
+          "signals": [
+            "lock",
+            "unique",
+            "conflict",
+            "overlap",
+            "transaction",
+            "capacity"
+          ],
+          "mentioned_in_request": false,
+          "requires_confirmation": false,
+          "coverage": "covered",
+          "signal_matches": [
+            "lock"
+          ],
+          "discovered": true
+        },
+        {
+          "id": "book.timezone_handling",
+          "title": "Store times in UTC with explicit business timezone and DST rules",
+          "title_fa": "ذخیره زمان به UTC با منطقه زمانی مرکز و قواعد تغییر ساعت",
+          "category": "essential",
+          "domain": "booking_reservation",
+          "rationale": "Daylight-saving shifts and remote bookings create hour errors.",
+          "risk_if_missing": "Reminders and bookings land an hour off.",
+          "signals": [
+            "timezone",
+            "utc",
+            "tz",
+            "zoneinfo",
+            "dst"
+          ],
+          "mentioned_in_request": false,
+          "requires_confirmation": false,
+          "coverage": "missing",
+          "signal_matches": [],
+          "discovered": true
+        },
+        {
+          "id": "universal.access_control",
+          "title": "Server-side authorization on privileged and object-scoped actions",
+          "title_fa": "کنترل دسترسی سمت سرور روی عملیات حساس و رکوردهای کاربران",
+          "category": "essential",
+          "domain": "universal",
+          "rationale": "Hidden buttons are not security; every sensitive action needs a server-side ownership/role check.",
+          "risk_if_missing": "Users can read or change other people's records by changing an id.",
+          "signals": [
+            "permission",
+            "role",
+            "login_required",
+            "authorize",
+            "owner",
+            "staff"
+          ],
+          "mentioned_in_request": false,
+          "requires_confirmation": false,
+          "coverage": "covered",
+          "signal_matches": [
+            "owner"
+          ],
+          "discovered": true
+        },
+        {
+          "id": "universal.input_validation",
+          "title": "Validate untrusted input at every trust boundary",
+          "title_fa": "اعتبارسنجی ورودی نامعتبر در تمام مرزهای اعتماد",
+          "category": "essential",
+          "domain": "universal",
+          "rationale": "Client-side validation is only a convenience; the server must reject malformed and hostile input.",
+          "risk_if_missing": "Corrupt data, crashes and injection vulnerabilities.",
+          "signals": [
+            "validate",
+            "validation",
+            "serializer",
+            "form",
+            "schema"
+          ],
+          "mentioned_in_request": false,
+          "requires_confirmation": false,
+          "coverage": "covered",
+          "signal_matches": [
+            "form",
+            "schema"
+          ],
+          "discovered": true
+        },
+        {
+          "id": "book.no_show_handling",
+          "title": "No-show marking and deposit/fee effect",
+          "title_fa": "ثبت عدم حضور مشتری و اعمال قاعده بیعانه",
+          "category": "expected",
+          "domain": "booking_reservation",
+          "rationale": "No-shows have a direct cost and need a consistent record.",
+          "risk_if_missing": "Staff cannot track repeat offenders or explain fees.",
+          "signals": [
+            "no_show",
+            "checked_in",
+            "attendance",
+            "deposit"
+          ],
+          "mentioned_in_request": false,
+          "requires_confirmation": false,
+          "coverage": "covered",
+          "signal_matches": [
+            "checked"
+          ],
+          "discovered": true
+        },
+        {
+          "id": "book.reschedule",
+          "title": "Reschedule as cancel-and-rebook with audit trail",
+          "title_fa": "جابجایی نوبت با ثبت سابقه",
+          "category": "expected",
+          "domain": "booking_reservation",
+          "rationale": "Customers need to move appointments without phone calls.",
+          "risk_if_missing": "Support overhead and lost bookings.",
+          "signals": [
+            "reschedule",
+            "move",
+            "change_time"
+          ],
+          "mentioned_in_request": false,
+          "requires_confirmation": false,
+          "coverage": "covered",
+          "signal_matches": [
+            "change",
+            "move",
+            "time"
+          ],
+          "discovered": true
+        },
+        {
+          "id": "universal.backup_restore",
+          "title": "Backups with a tested restore procedure for persistent data",
+          "title_fa": "پشتیبان‌گیری با فرآیند بازیابی آزموده‌شده",
+          "category": "expected",
+          "domain": "universal",
+          "rationale": "A backup that has never been restored is only a hope.",
+          "risk_if_missing": "Permanent data loss after a bad deploy or failure.",
+          "signals": [
+            "backup",
+            "restore",
+            "dumpdata",
+            "pg_dump"
+          ],
+          "mentioned_in_request": false,
+          "requires_confirmation": false,
+          "coverage": "covered",
+          "signal_matches": [
+            "restore"
+          ],
+          "discovered": true
+        },
+        {
+          "id": "universal.error_handling",
+          "title": "Consistent error responses without leaking stack traces or internals",
+          "title_fa": "پاسخ‌های خطای یکدست بدون افشای جزئیات داخلی",
+          "category": "expected",
+          "domain": "universal",
+          "rationale": "Users need understandable failures; attackers must not learn internals.",
+          "risk_if_missing": "Confusing UI and information disclosure.",
+          "signals": [
+            "error_handler",
+            "exception_handler",
+            "errors",
+            "handle_error"
+          ],
+          "mentioned_in_request": false,
+          "requires_confirmation": false,
+          "coverage": "covered",
+          "signal_matches": [
+            "error",
+            "handler"
+          ],
+          "discovered": true
+        },
+        {
+          "id": "universal.observability",
+          "title": "Structured logs/traces for important actions and failures",
+          "title_fa": "لاگ و ردگیری ساختاریافته برای اقدامات مهم و خطاها",
+          "category": "expected",
+          "domain": "universal",
+          "rationale": "Production issues cannot be diagnosed without evidence.",
+          "risk_if_missing": "Slow incident response and invisible abuse.",
+          "signals": [
+            "logging",
+            "logger",
+            "trace",
+            "monitor",
+            "audit"
+          ],
+          "mentioned_in_request": false,
+          "requires_confirmation": false,
+          "coverage": "covered",
+          "signal_matches": [
+            "audit"
+          ],
+          "discovered": true
+        },
+        {
+          "id": "book.reminders",
+          "title": "Configurable reminders before the appointment",
+          "title_fa": "یادآوری پیش از نوبت",
+          "category": "optional",
+          "domain": "booking_reservation",
+          "rationale": "Reminders reduce no-shows.",
+          "risk_if_missing": "Higher no-show rate.",
+          "signals": [
+            "reminder",
+            "notify",
+            "sms",
+            "email",
+            "یادآوری"
+          ],
+          "mentioned_in_request": false,
+          "requires_confirmation": false,
+          "coverage": "unknown",
+          "signal_matches": [],
+          "discovered": true
+        },
+        {
+          "id": "book.deposit_payment",
+          "title": "Optional deposit or prepayment linked to the booking",
+          "title_fa": "بیعانه یا پیش‌پرداخت (در صورت نیاز)",
+          "category": "assumption",
+          "domain": "booking_reservation",
+          "rationale": "Whether a deposit is needed is a product decision, not a default.",
+          "risk_if_missing": "Higher no-show cost if the business needs commitment.",
+          "signals": [
+            "deposit",
+            "prepay",
+            "payment",
+            "requires_payment",
+            "بیعانه"
+          ],
+          "mentioned_in_request": false,
+          "requires_confirmation": true,
+          "coverage": "unknown",
+          "signal_matches": [],
+          "discovered": true
+        }
+      ],
+      "lifecycles": [
+        {
+          "name": "booking",
+          "states": [
+            "held",
+            "pending_payment",
+            "confirmed",
+            "checked_in",
+            "completed",
+            "cancelled",
+            "no_show",
+            "expired"
+          ],
+          "transitions": [
+            {
+              "from": "held",
+              "to": "pending_payment",
+              "actors": [
+                "customer"
+              ],
+              "condition": "deposit required",
+              "side_effects": [
+                "expire_hold_after_timeout"
+              ]
+            },
+            {
+              "from": "held",
+              "to": "confirmed",
+              "actors": [
+                "customer",
+                "staff_member",
+                "system"
+              ],
+              "condition": "slot locked and any payment captured",
+              "side_effects": [
+                "notify_customer",
+                "notify_staff",
+                "block_slot"
+              ]
+            },
+            {
+              "from": "confirmed",
+              "to": "checked_in",
+              "actors": [
+                "customer",
+                "staff_member"
+              ],
+              "condition": "within arrival window",
+              "side_effects": [
+                "record_arrival_time"
+              ]
+            },
+            {
+              "from": "confirmed",
+              "to": "cancelled",
+              "actors": [
+                "customer",
+                "staff_member"
+              ],
+              "condition": "before cancellation deadline or staff override",
+              "side_effects": [
+                "release_slot",
+                "apply_cancellation_policy",
+                "refund_if_due"
+              ]
+            },
+            {
+              "from": "confirmed",
+              "to": "no_show",
+              "actors": [
+                "staff_member",
+                "system"
+              ],
+              "condition": "grace period after start time with no arrival",
+              "side_effects": [
+                "release_slot",
+                "apply_no_show_policy"
+              ]
+            }
+          ],
+          "failure_handling": "Stale holds must expire and release capacity. A payment failure after hold expiry must not keep the slot blocked.",
+          "audit": "Staff overrides of availability, refunds and policy exceptions are logged.",
+          "domain": "booking_reservation"
+        }
+      ],
+      "journeys": [
+        {
+          "actor": "customer",
+          "name": "Book an appointment",
+          "steps": [
+            "choose_service",
+            "choose_staff_or_resource",
+            "pick_slot",
+            "confirm_identity",
+            "pay_deposit_if_needed",
+            "receive_reminder",
+            "arrive"
+          ],
+          "domain": "booking_reservation"
+        },
+        {
+          "actor": "receptionist",
+          "name": "Manage the day",
+          "steps": [
+            "view_calendar",
+            "reschedule",
+            "check_in",
+            "mark_no_show",
+            "apply_policy_exception"
+          ],
+          "domain": "booking_reservation"
+        }
+      ],
+      "edge_cases": [
+        "Two customers click 'reserve' on the same last slot within milliseconds.",
+        "Customer reschedules to a slot overlapping their old slot.",
+        "Staff changes working hours after bookings already exist.",
+        "Daylight-saving change falls inside a reminder window."
+      ],
+      "security_requirements": [
+        "Only staff with permission can create bookings on behalf of others or override availability.",
+        "Cancellation and reschedule tokens must be unguessable and scoped to one booking."
+      ],
+      "testing_scenarios": [
+        "Fire two concurrent bookings for the same slot; assert exactly one confirmation.",
+        "Run availability across a DST boundary and assert local clock times match policy.",
+        "Cancel inside and outside the deadline and assert refund/fee rules."
+      ],
+      "open_questions": [
+        "What are the working hours, slot lengths, and the cancellation or no-show fee policy?",
+        "Are bookings for one staff member or a shared resource (room, chair, table, equipment)?",
+        "Confirm whether 'Optional deposit or prepayment linked to the booking' applies to this product: Whether a deposit is needed is a product decision, not a default."
+      ],
+      "references": [
+        {
+          "title": "OWASP Application Security Verification Standard",
+          "url": "https://owasp.org/www-project-application-security-verification-standard/"
+        },
+        {
+          "title": "OWASP Web Security Testing Guide",
+          "url": "https://owasp.org/www-project-web-security-testing-guide/"
+        },
+        {
+          "title": "EventStorming (domain discovery)",
+          "url": "https://www.eventstorming.com/"
+        },
+        {
+          "title": "W3C WCAG 2.2 Quick Reference",
+          "url": "https://www.w3.org/WAI/WCAG22/quickref/"
+        }
+      ]
+    },
+    "product_markdown": "# Product Requirements Blueprint\n\n**Request:** پروژهٔ NeuroForge Studio ساخته و تأیید شده است؛ بک‌اند FastAPI/SQLite با موتور بدون تغییر NeuroForge، رابط React/TypeScript، میزبان Electron، Installer NSIS و مستندات کامل. تغییر نهایی: حذف نویز .neuroforge از scans تغییرات و شواهد تأیید تازه.\n\n## Detected domains\n| Domain | Score | Confidence | Request signals |\n|---|---|---|---|\n| Booking / Reservations (رزرو و نوبت‌دهی) | 4.5 | high | میز |\n\n**Roles:** customer, staff_member, receptionist, manager, system\n**Key entities:** Resource, Service, AvailabilityRule, Slot, Booking, Customer, Payment, CancellationPolicy, Reminder\n\n## Requirements\n\n| # | Category | Requirement | Mentioned? | Coverage (signal-based) |\n|---|---|---|---|---|\n| 1 | `essential` | Availability derived from resource working hours, breaks and exceptions | **discovered** | covered |\n| 2 | `essential` | Explicit cancellation/reschedule deadlines and fee rules | **discovered** | missing |\n| 3 | `essential` | Atomic slot reservation preventing double booking under concurrency | **discovered** | covered |\n| 4 | `essential` | Store times in UTC with explicit business timezone and DST rules | **discovered** | missing |\n| 5 | `essential` | Server-side authorization on privileged and object-scoped actions | **discovered** | covered |\n| 6 | `essential` | Validate untrusted input at every trust boundary | **discovered** | covered |\n| 7 | `expected` | No-show marking and deposit/fee effect | **discovered** | covered |\n| 8 | `expected` | Reschedule as cancel-and-rebook with audit trail | **discovered** | covered |\n| 9 | `expected` | Backups with a tested restore procedure for persistent data | **discovered** | covered |\n| 10 | `expected` | Consistent error responses without leaking stack traces or internals | **discovered** | covered |\n| 11 | `expected` | Structured logs/traces for important actions and failures | **discovered** | covered |\n| 12 | `optional` | Configurable reminders before the appointment | **discovered** | unknown |\n| 13 | `assumption` | Optional deposit or prepayment linked to the booking | **discovered** | unknown |\n\n_Coverage is inferred from identifiers/symbols and needs human verification; it is not a proof of behaviour._\n\n- **Why Availability derived from resource working hours, breaks and exceptions?** Booking calendar must match the real resource schedule. Risk if missing: Customers book outside working hours.\n- **Why Explicit cancellation/reschedule deadlines and fee rules?** Without a policy, staff and customers disagree about refunds at the desk. Risk if missing: Refund disputes and unnecessary staffing cost.\n- **Why Atomic slot reservation preventing double booking under concurrency?** Two users can submit the same open slot simultaneously. Risk if missing: Two customers arrive for one chair/room.\n- **Why Store times in UTC with explicit business timezone and DST rules?** Daylight-saving shifts and remote bookings create hour errors. Risk if missing: Reminders and bookings land an hour off.\n- **Why Server-side authorization on privileged and object-scoped actions?** Hidden buttons are not security; every sensitive action needs a server-side ownership/role check. Risk if missing: Users can read or change other people's records by changing an id.\n- **Why Validate untrusted input at every trust boundary?** Client-side validation is only a convenience; the server must reject malformed and hostile input. Risk if missing: Corrupt data, crashes and injection vulnerabilities.\n- **Why No-show marking and deposit/fee effect?** No-shows have a direct cost and need a consistent record. Risk if missing: Staff cannot track repeat offenders or explain fees.\n- **Why Reschedule as cancel-and-rebook with audit trail?** Customers need to move appointments without phone calls. Risk if missing: Support overhead and lost bookings.\n- **Why Backups with a tested restore procedure for persistent data?** A backup that has never been restored is only a hope. Risk if missing: Permanent data loss after a bad deploy or failure.\n- **Why Consistent error responses without leaking stack traces or internals?** Users need understandable failures; attackers must not learn internals. Risk if missing: Confusing UI and information disclosure.\n- **Why Structured logs/traces for important actions and failures?** Production issues cannot be diagnosed without evidence. Risk if missing: Slow incident response and invisible abuse.\n\n## Assumptions needing confirmation\n- Optional deposit or prepayment linked to the booking — Whether a deposit is needed is a product decision, not a default.\n\n## Lifecycles\n### booking (booking_reservation)\n- States: `held → pending_payment → confirmed → checked_in → completed → cancelled → no_show → expired`\n- `held` → `pending_payment` by customer when deposit required\n- `held` → `confirmed` by customer, staff_member, system when slot locked and any payment captured\n- `confirmed` → `checked_in` by customer, staff_member when within arrival window\n- `confirmed` → `cancelled` by customer, staff_member when before cancellation deadline or staff override\n- `confirmed` → `no_show` by staff_member, system when grace period after start time with no arrival\n- Failure handling: Stale holds must expire and release capacity. A payment failure after hold expiry must not keep the slot blocked.\n\n## User journeys\n- **customer / Book an appointment:** choose_service → choose_staff_or_resource → pick_slot → confirm_identity → pay_deposit_if_needed → receive_reminder → arrive\n- **receptionist / Manage the day:** view_calendar → reschedule → check_in → mark_no_show → apply_policy_exception\n\n## Edge cases to design and test\n- Two customers click 'reserve' on the same last slot within milliseconds.\n- Customer reschedules to a slot overlapping their old slot.\n- Staff changes working hours after bookings already exist.\n- Daylight-saving change falls inside a reminder window.\n\n## Security requirements\n- Only staff with permission can create bookings on behalf of others or override availability.\n- Cancellation and reschedule tokens must be unguessable and scoped to one booking.\n\n## Testing scenarios\n- Fire two concurrent bookings for the same slot; assert exactly one confirmation.\n- Run availability across a DST boundary and assert local clock times match policy.\n- Cancel inside and outside the deadline and assert refund/fee rules.\n\n## Open questions for the product owner\n- What are the working hours, slot lengths, and the cancellation or no-show fee policy?\n- Are bookings for one staff member or a shared resource (room, chair, table, equipment)?\n- Confirm whether 'Optional deposit or prepayment linked to the booking' applies to this product: Whether a deposit is needed is a product decision, not a default.\n\n## Reference sources\n- [OWASP Application Security Verification Standard](https://owasp.org/www-project-application-security-verification-standard/)\n- [OWASP Web Security Testing Guide](https://owasp.org/www-project-web-security-testing-guide/)\n- [EventStorming (domain discovery)](https://www.eventstorming.com/)\n- [W3C WCAG 2.2 Quick Reference](https://www.w3.org/WAI/WCAG22/quickref/)\n",
+    "coverage": {
+      "total_assessed": 11,
+      "covered": 9,
+      "missing_essential": [
+        {
+          "id": "book.cancellation_policy",
+          "title": "Explicit cancellation/reschedule deadlines and fee rules",
+          "domain": "booking_reservation",
+          "risk_if_missing": "Refund disputes and unnecessary staffing cost."
+        },
+        {
+          "id": "book.timezone_handling",
+          "title": "Store times in UTC with explicit business timezone and DST rules",
+          "domain": "booking_reservation",
+          "risk_if_missing": "Reminders and bookings land an hour off."
+        }
+      ],
+      "missing_expected": [],
+      "coverage_percent": 81.8,
+      "note": "Signal-based review from code identifiers, routes and models; verify behaviour with tests."
+    },
+    "coverage_markdown": "# Product Completeness Review\n\n**Coverage (essential + expected):** 81.8% (9/11)\n_Signal-based review from code identifiers, routes and models; verify behaviour with tests._\n\n## Missing essential requirements\n| Requirement | Why it matters |\n|---|---|\n| Explicit cancellation/reschedule deadlines and fee rules | Refund disputes and unnecessary staffing cost. |\n| Store times in UTC with explicit business timezone and DST rules | Reminders and bookings land an hour off. |\n\n",
+    "impact": {
+      "changed_files": [
+        "backend/tests/test_studio_backend.py",
+        "backend/studio_backend/__main__.py",
+        "backend/studio_backend/adapters/neuroforge_core.py",
+        "backend/studio_backend/neuroforge_bridge.py",
+        "backend/tests/conftest.py",
+        "release/NeuroForge-Studio-Setup-0.1.0.exe.blockmap",
+        "backend/studio_backend/vault.py",
+        "desktop/frontend/src/state/StudioContext.tsx"
+      ],
+      "changed_symbols": [],
+      "seed_files": [
+        "backend/studio_backend/__main__.py",
+        "backend/studio_backend/adapters/neuroforge_core.py",
+        "backend/studio_backend/neuroforge_bridge.py",
+        "backend/studio_backend/vault.py",
+        "backend/tests/conftest.py",
+        "backend/tests/test_studio_backend.py",
+        "desktop/frontend/src/state/StudioContext.tsx",
+        "release/NeuroForge-Studio-Setup-0.1.0.exe.blockmap"
+      ],
+      "direct_dependents": [
+        "backend/studio_backend/adapters/openai_compatible.py",
+        "backend/studio_backend/store.py",
+        "desktop/frontend/src/App.tsx",
+        "desktop/frontend/src/main.tsx",
+        "desktop/frontend/src/pages/AIHub.tsx",
+        "desktop/frontend/src/pages/Agents.tsx",
+        "desktop/frontend/src/pages/Benchmarks.tsx",
+        "desktop/frontend/src/pages/Changes.tsx",
+        "desktop/frontend/src/pages/Dashboard.tsx",
+        "desktop/frontend/src/pages/Memory.tsx",
+        "desktop/frontend/src/pages/Privacy.tsx",
+        "desktop/frontend/src/pages/Projects.tsx",
+        "desktop/frontend/src/pages/SharedChat.tsx",
+        "desktop/frontend/src/pages/Subagents.tsx",
+        "desktop/frontend/src/pages/Tasks.tsx",
+        "desktop/frontend/src/pages/Timeline.tsx",
+        "desktop/frontend/src/pages/Voice.tsx",
+        "desktop/frontend/src/pages/Workflows.tsx",
+        "packaging/runtime_entry.py"
+      ],
+      "transitive_dependents": [
+        "backend/studio_backend/app.py"
+      ],
+      "dependencies": [
+        "backend/studio_backend/__init__.py",
+        "backend/studio_backend/adapters/base.py",
+        "backend/studio_backend/app.py",
+        "backend/studio_backend/config.py",
+        "backend/studio_backend/store.py",
+        "desktop/frontend/src/lib/api.ts",
+        "desktop/frontend/src/lib/types.ts"
+      ],
+      "affected_routes": [
+        {
+          "file": "desktop/frontend/src/pages/Projects.tsx",
+          "method": "GET",
+          "path": "/Projects",
+          "handler": "Projects.tsx",
+          "framework": "nextjs",
+          "line": 1
+        }
+      ],
+      "affected_models": [],
+      "affected_tests": [
+        "backend/tests/conftest.py",
+        "backend/tests/test_studio_backend.py"
+      ],
+      "migration_required": false,
+      "risk": "high",
+      "risk_reasons": [
+        "1 HTTP route(s)/API boundary(ies) are affected",
+        "19 file(s) import the changed code directly",
+        "20 files depend on it transitively"
+      ],
+      "unknowns": []
+    },
+    "impact_markdown": "# Impact Analysis\n\n**Risk:** `high`  •  **Migration required:** `False`\n\n## Changed / seeded files\n- `backend/studio_backend/__main__.py`\n- `backend/studio_backend/adapters/neuroforge_core.py`\n- `backend/studio_backend/neuroforge_bridge.py`\n- `backend/studio_backend/vault.py`\n- `backend/tests/conftest.py`\n- `backend/tests/test_studio_backend.py`\n- `desktop/frontend/src/state/StudioContext.tsx`\n- `release/NeuroForge-Studio-Setup-0.1.0.exe.blockmap`\n\n## Direct dependents (import this code)\n- `backend/studio_backend/adapters/openai_compatible.py`\n- `backend/studio_backend/store.py`\n- `desktop/frontend/src/App.tsx`\n- `desktop/frontend/src/main.tsx`\n- `desktop/frontend/src/pages/AIHub.tsx`\n- `desktop/frontend/src/pages/Agents.tsx`\n- `desktop/frontend/src/pages/Benchmarks.tsx`\n- `desktop/frontend/src/pages/Changes.tsx`\n- `desktop/frontend/src/pages/Dashboard.tsx`\n- `desktop/frontend/src/pages/Memory.tsx`\n- `desktop/frontend/src/pages/Privacy.tsx`\n- `desktop/frontend/src/pages/Projects.tsx`\n- `desktop/frontend/src/pages/SharedChat.tsx`\n- `desktop/frontend/src/pages/Subagents.tsx`\n- `desktop/frontend/src/pages/Tasks.tsx`\n- `desktop/frontend/src/pages/Timeline.tsx`\n- `desktop/frontend/src/pages/Voice.tsx`\n- `desktop/frontend/src/pages/Workflows.tsx`\n- `packaging/runtime_entry.py`\n\n## Indirect dependents\n- `backend/studio_backend/app.py`\n\n## Affected HTTP routes / API contract\n- `GET /Projects` (nextjs) in `desktop/frontend/src/pages/Projects.tsx`\n\n## Tests to execute\n- `backend/tests/conftest.py`\n- `backend/tests/test_studio_backend.py`\n\n## Why this risk level\n- 1 HTTP route(s)/API boundary(ies) are affected\n- 19 file(s) import the changed code directly\n- 20 files depend on it transitively\n",
+    "relevant_files_from_request": [
+      "backend/tests/test_studio_backend.py",
+      "backend/studio_backend/__main__.py",
+      "backend/studio_backend/adapters/neuroforge_core.py",
+      "backend/studio_backend/neuroforge_bridge.py",
+      "backend/tests/conftest.py",
+      "release/NeuroForge-Studio-Setup-0.1.0.exe.blockmap",
+      "backend/studio_backend/vault.py",
+      "desktop/frontend/src/state/StudioContext.tsx"
+    ],
+    "knowledge": [
+      {
+        "chunk_id": "payments-idempotency#1",
+        "title": "Payment correctness, idempotency and reconciliation",
+        "heading": "Idempotency for money-moving operations",
+        "url": "https://cheatsheetseries.owasp.org/",
+        "publisher": "OWASP Cheat Sheet Series",
+        "category": "payments",
+        "text": "Networks time out, users double-click and gateways retry callbacks. Any operation that charges, refunds or pays out should accept an idempotency key from the client or derive a deterministic key from the business event. The server stores the key with the result in the same transaction as the money state change, and a repeated request returns the original result instead of performing the action again. A unique database constraint on the key is the safety net; an in-memory check alone races under concurrency.",
+        "score": 14.6322,
+        "source_file": "payments-idempotency.md"
+      },
+      {
+        "chunk_id": "owasp-authz#2",
+        "title": "Access control, authorization and session security",
+        "heading": "Object-level authorization (IDOR / BOLA)",
+        "url": "https://owasp.org/www-project-web-security-testing-guide/",
+        "publisher": "OWASP Web Security Testing Guide",
+        "category": "security",
+        "text": "Sequential database ids in URLs make horizontal privilege escalation easy to attempt: change `/orders/1042` to `/orders/1043`. The fix is a server-side check that the authenticated subject is allowed to act on that specific object, ideally through a scoped query such as filtering by owner in the same database lookup. OWASP API Security Top 10 lists Broken Object Level Authorization as API1. Tests should create two users and assert that one cannot read, modify or delete the other's object, including via export, file download and nested routes.",
+        "score": 14.2544,
+        "source_file": "owasp-authz.md"
+      },
+      {
+        "chunk_id": "django-data-integrity#1",
+        "title": "Data integrity in Django and PostgreSQL",
+        "heading": "Atomic operations and locking",
+        "url": "https://docs.djangoproject.com/en/stable/topics/db/transactions/",
+        "publisher": "Django documentation and PostgreSQL documentation",
+        "category": "database",
+        "text": "Django's `transaction.atomic()` groups database writes so either all of them commit or none do. For counters such as stock, a read-then-write in Python is a race under concurrent requests: use `select_for_update()` inside `atomic()` (on PostgreSQL or MySQL; SQLite serializes writes) or an atomic database update such as `F('stock') - 1` with a check that the result never goes negative. Keep transactions short and never call an external payment gateway while holding a row lock.",
+        "score": 13.3345,
+        "source_file": "django-data-integrity.md"
+      },
+      {
+        "chunk_id": "owasp-authz#1",
+        "title": "Access control, authorization and session security",
+        "heading": "Deny by default and authorize on the server",
+        "url": "https://owasp.org/www-project-web-security-testing-guide/",
+        "publisher": "OWASP Web Security Testing Guide",
+        "category": "security",
+        "text": "Access control must be enforced on the server for every request that touches a protected resource. Hiding a button or route in the frontend is user experience, not security. OWASP calls broken access control one of the most common and serious web risks: testers should try changing object ids and calling endpoints directly without the UI. Deny by default, use a central authorization check where practical, and verify object ownership (not only \"is logged in\") for every record read, changed or deleted.",
+        "score": 13.2213,
+        "source_file": "owasp-authz.md"
+      }
+    ],
+    "memory_hits": [
+      {
+        "category": "sessions",
+        "id": "20261221T041053Z-run-333d345b0699",
+        "title": "20261221T041053Z-run-333d345b0699",
+        "excerpt": "{\"saved_at\": \"2026-12-21t04:10:53z\", \"run\": {\"request\": \"پروژهٔ جدید neuroforge studio: محیط دسکتاپ قابل نصب ویندوز که کل موتور فعلی neuroforge را بدون تغییر در بک‌اند بسته‌بندی می‌کند و رابط چندعاملی",
+        "score": 500,
+        "file": "sessions/20261221T041053Z-run-333d345b0699.json"
+      },
+      {
+        "category": "architecture",
+        "id": "latest",
+        "title": "architecture map",
+        "excerpt": "{\"captured_at\": \"2026-12-21t04:58:49z\", \"source\": \"analyze\", \"facts\": {\"overview\": {\"root\": \"d:\\\\neuroforge-studio\", \"built_at\": \"2026-12-21t04:58:49z\", \"file_count\": 1106, \"languages\": {\"text\": 790, ",
+        "score": 27,
+        "file": "architecture/latest.json"
+      },
+      {
+        "category": "state",
+        "id": "current",
+        "title": "پروژهٔ جدید NeuroForge Studio: محیط دسکتاپ قابل نصب ویندوز که کل موتور فعلی NeuroForge را بدون تغییر در بک‌اند بسته‌بندی می‌کند و رابط چندعا",
+        "excerpt": "{\"last_run_id\": \"run-333d345b0699\", \"last_mode\": \"report\", \"last_request\": \"پروژهٔ جدید neuroforge studio: محیط دسکتاپ قابل نصب ویندوز که کل موتور فعلی neuroforge را بدون تغییر در بک‌اند بسته‌بندی می‌",
+        "score": 20,
+        "file": "state/current.json"
+      }
+    ],
+    "context": {
+      "sections": [
+        {
+          "name": "task",
+          "priority": 0,
+          "content": "Request: پروژهٔ NeuroForge Studio ساخته و تأیید شده است؛ بک‌اند FastAPI/SQLite با موتور بدون تغییر NeuroForge، رابط React/TypeScript، میزبان Electron، Installer NSIS و مستندات کامل. تغییر نهایی: حذف نویز .neuroforge از scans تغییرات و شواهد تأیید تازه.\nMode: full_engineering\nGoal: پروژهٔ NeuroForge Studio ساخته و تأیید شده است؛ بک‌اند FastAPI/SQLite با موتور بدون تغییر NeuroForge، رابط React/TypeScript، میزبان Electron، Installer NSIS و م",
+          "truncated": false
+        },
+        {
+          "name": "blueprint",
+          "priority": 1,
+          "content": "# Engineering Blueprint — پروژهٔ NeuroForge Studio ساخته و تأیید شده است؛ بک‌اند FastAPI/SQLite با موتور بدون تغییر NeuroForge، رابط React/TypeScript، میزبان Electron، Installer NSIS و م\n\n- **Task:** `task-8d0381fa8647`  •  **Mode:** `full_engineering`  •  **Revision:** 1\n- **Created:** 2026-12-21T05:34:42Z  •  **Updated:** 2026-12-21T05:34:42Z\n- **Decision authority:** AI  •  **Advisory only:** yes\n\n**Request:** پروژهٔ NeuroForge Studio ساخته و تأیید شده است؛ بک‌اند FastAPI/SQLite با موتور بدون تغییر NeuroForge، رابط React/TypeScript، میزبان Electron، Installer NSIS و مستندات کامل. تغییر نهایی: حذف نویز .neuroforge از scans تغییرات و شواهد تأیید تازه.\n\n> This blueprint is a suggested strategy, not a mandatory workflow. The AI may reorder, replace, skip or add steps and may use native host tools outside NeuroForge.\n\n## Current state\n1186 indexed files (text (806), binary (331), typescript (23)); 1971 symbols; 1 routes; 0 models; 2 test files; stack: FastAPI, Playwright, React, SQLite, Uvicorn, Vite, httpx; style: API + SPA (React frontend, httpx backend).\n\n## Suggested steps (AI may choose another strategy)\n1. **Understand and confirm scope** — Inspect affected modules, dependency edges, routes and tests. Treat the request as the starting point, not the whole spec.\n   - Files: `backend/tests/test_studio_backend.py`, `backend/studio_backend/__main__.py`, `backend/studio_backend/adapters/neuroforge_core.py`, `backend/studio_backend/neuroforge_bridge.py`, `backend/tests/conftest.py`, `release/NeuroForge-Studio-Setup-0.1.0.exe.blockmap`\n   - Done when: affected files and unknowns are mapped\n2. **Complete product discovery** — Separate essential/expected requirements from optional ideas and assumptions. Add discovered essentials to scope.\n   - Done when: Product Requirements Blueprint is explicit\n3. **Design the best-first change** — Choose the best justified approach for this architecture; record significant technology/architecture decisions as ADRs. Keep API/migration compatibility.\n   - Files: `backend/tests/test_studio_backend.py`, `backend/studio_backend/__main__.py`, `backend/studio_backend/adapters/neuroforge_core.py`, `backend/studio_backend/neuroforge_bridge.py`, `backend/tests/conftest.py`, `release/NeuroForge-Studio-Setup-0.1.0.exe.blockmap`, `backend/studio_backend/vault.py`, `desktop/frontend/src/state/StudioContext.tsx`\n   - Done when: design covers data model, API/UI contracts, error states, security and rollback\n4. **Implement completely** — Implement the requested work plus discovered essential requirements in one coherent change. No intentional quality deferral.\n   - Files: `backend/tests/test_studio_backend.py`, `backend/studio_backend/__main__.py`, `backend/studio_backend/adapters/neuroforge_core.py`, `backend/studio_backend/neuroforge_bridge.py`, `backend/tests/conftest.py`, `release/NeuroForge-Studio-Setup-0.1.0.exe.blockmap`, `backend/studio_backend/vault.py`, `desktop/frontend/src/state/StudioContext.tsx`, `backend/studio_backend/adapters/openai_compatible.py`, `backend/studio_backend/store.py`\n   - Done when: happy path, validation, authorization, errors and edge cases are implemented\n5. **Add tests with the change** — Write/update unit, database, API and browser tests for the new behaviour and its failure modes.\n   - Files: `backend/tests/test_studio_backend.py`, `backend/studio_backend/__main__.py`, `backend/studio_backend/adapters/neuroforge_core.py`, `backend/studio_backend/neuroforge_bridge.py`, `backend/tests/conftest.py`, `release/NeuroForge-Studio-Setup-0.1.0.exe.blockmap`, `backend/studio_backend/vault.py`, `desktop/frontend/src/state/StudioContext.tsx`, `backend/studio_backend/adapters/openai_compatible.py`, `backend/studio_backend/store.py`\n   - Done when: tests fail without the feature where practical and pass with it\n6. **Verify in the real world** — Run test commands, verify persisted DB state through real operations, and verify UI flows in a real browser at mobile and desktop sizes.\n   - Tests: configured test command, real DB check, real browser flow\n   - Done when: fresh evidence exists for each executed check\n7. **Independent review and quality gate** — Review the actual diff against the blueprint, scan for secrets/security issues and deferral language, then evaluate the Quality Gate.\n   - Done when: gate is PASS, or incomplete checks are reported and not called done\n8. **Hand over** — Record decisions, failures and next steps in project memory.\n   - Done when: session handover and evidence are saved\n\n## Affected files\n- `backend/tests/test_studio_backend.py`\n- `backend/studio_backend/__main__.py`\n- `backend/studio_backend/adapters/neuroforge_core.py`\n- `backend/studio_backend/neuroforge_bridge.py`\n- `backend/tests/conftest.py`\n- `release/NeuroForge-Studio-Setup-0.1.0.exe.blockmap`\n- `backend/studio_backend/vault.py`\n- `desktop/frontend/src/state/StudioContext.tsx`\n- `backend/studio_backend/adapters/openai_compatible.py`\n- `backend/studio_backend/store.py`\n- `desktop/frontend/src/App.tsx`\n- `desktop/frontend/src/main.tsx`\n- `desktop/frontend/src/pages/AIHub.tsx`\n- `desktop/frontend/src/pages/Agents.tsx`\n- `desktop/frontend/src/pages/Benchmarks.tsx`\n\n## Must not touch\n- `.env`\n- `.env.*`\n- `**/*.pem`\n- `**/*.key`\n- `**/migrations/0*.py`\n\n## Dependencies\n- Internal import dependency: backend/studio_backend/__init__.py\n- Internal import dependency: backend/studio_backend/adapters/base.py\n- Internal import dependency: backend/studio_backend/app.py\n- Internal import dependency: backend/studio_backend/config.py\n- Internal import dependency: backend/studio_backend/store.py\n- Internal import dependency: desktop/frontend/src/lib/api.ts\n- Internal import dependency: desktop/frontend/src/lib/types.ts\n- Stack compatibility: FastAPI, Playwright, React, SQLite, Uvicorn, Vite\n\n## Business rules to protect\n- booking: Stale holds must expire and release capacity. A payment failure after hold expiry must not keep the slot blocked.\n- Only staff with permission can create bookings on behalf of others or override availability.\n- Cancellation and reschedule tokens must be unguessable and scoped to one booking.\n\n## Proactively discovered scope\n- [A_essential_completion] Availability derived from resource working hours, breaks and exceptions — present in code signals. Risk if missing: Customers book outside working hours.\n- [A_essential_completion] Explicit cancellation/reschedule deadlines and fee rules — no implementation signal found. Risk if missing: Refund disputes and unnecessary staffing cost.\n- [A_essential_completion] Atomic slot reservation preventing double booking under concurrency — present in code signals. Risk if missing: Two customers arrive for one chair/room.\n- [A_essential_completion] Store times in UTC with explicit business timezone and DST rules — no implementation signal found. Risk if missing: Reminders and bookings land an hour off.\n- [A_essential_completion] Server-side authorization on privileged and object-scoped actions — present in code signals. Risk if missing: Users can read or change other people's records by changing an id.\n- [A_essential_completion] Validate untrusted input at every trust boundary — present in code signals. Risk if missing: Corrupt data, crashes and injection vulnerabilities.\n- [B_high_value_improvement] No-show marking and deposit/fee effect — present in code signals. Risk if missing: Staff cannot track repeat offenders or explain fees.\n- [B_high_value_improvement] Reschedule as cancel-and-rebook with audit trail — present in code signals. Risk if missing: Support overhead and lost bookings.\n- [B_high_value_improvement] Backups with a tested restore procedure for persistent data — present in code signals. Risk if missing: Permanent data loss after a bad deploy or failure.\n- [B_high_value_improvement] Consistent error responses without leaking stack traces or internals — present in code signals. Risk if missing: Confusing UI and information disclosure.\n- [B_high_value_improvement] Structured logs/traces for important actions and failures — present in code signals. Risk if missing: Slow incident response and invisible abuse.\n- [C_independent_capability] Optional aligned capability: Configurable reminders before the appointment — implement if clearly valuable and feasible; otherwise record as an accepted product choice.\n\n## Recorded ideas (not auto-built)\n- Needs product confirmation (Category D): Optional deposit or prepayment linked to the booking — Whether a deposit is needed is a product decision, not a default.\n\n## Risks\n- Blast radius: 1 HTTP route(s)/API boundary(ies) are affected\n- Blast radius: 19 file(s) import the changed code directly\n- Blast radius: 20 files depend on it transitively\n\n## Alternatives considered\n- Minimal literal change touching only the obvious file (rejected when dependents, contracts or essential requirements are affected)\n- Best-first complete change with tests, rollback and explicit unknowns (selected for this blueprint)\n\n## Alternative strategies available to the AI\n- DEO suggestion: discover scope, design the best-first change, implement with tests, review and verify.\n- Incremental native slices: deliver a small working change first, verify it, then extend.\n- Risk-first: tackle the highest-uncertainty integration or data boundary with an experiment before broad edits.\n- Parallel workstreams: split independent modules or verification tasks across native tools or subagents.\n\n## Test requirements\n- Automated tests covering: backend/tests/test_studio_backend.py, backend/studio_backend/__main__.py, backend/studio_backend/adapters/neuroforge_core.py, backend/studio_backend/neuroforge_bridge.py, backend/tests/conftest.py\n- Real database verification for any created/updated records, with run-scoped cleanup even on failure\n- Real HTTP/API checks including invalid, missing, boundary and duplicate inputs\n- Real browser flow at mobile (390/320px) and desktop viewports for UI changes\n- Security regression: authorization, object ownership and secret/static scan\n- Product scenario: Fire two concurrent bookings for the same slot; assert exactly one confirmation.\n- Product scenario: Run availability across a DST boundary and assert local clock times match policy.\n- Product scenario: Cancel inside and outside the deadline and assert refund/fee rules.\n\n## Acceptance criteria\n- All original requested behaviour works end to end\n- Discovered essential requirements are implemented, or explicitly approved for deferral with a recorded reason\n- Fresh test/verification evidence passes; failures have been addressed at the root cause\n- Database state is verified, and UI/backend integration checked in a browser where UI is affected\n- Independent review returns approved and Quality Gate returns PASS\n- Docs/memory updated; remaining risks and untested areas stated\n\n## Open questions for the human\n- What are the working hours, slot lengths, and the cancellation or no-show fee policy?\n- Are bookings for one staff member or a shared resource (room, chair, table, equipment)?\n- Confirm whether 'Optional deposit or prepayment linked to the booking' applies to this product: Whether a deposit is needed is a product decision, not a default.\n- Confirm scope for missing essentials: Explicit cancellation/reschedule deadlines and fee rules, Store times in UTC with explicit business timezone and DST rules (implement now by default; ask only if a product decision changes the plan).\n\n## Rollback\nDeploy changes in a reversible git change set. Back up the database before migrations; use expand-and-contract so old and new code overlap; roll back the app to the previous release and apply a reverse migration only if verified on a backup copy.\n",
+          "truncated": false
+        },
+        {
+          "name": "affected_code_outline",
+          "priority": 2,
+          "content": "### backend/tests/test_studio_backend.py (python)\n- class Handler (line 257)\n- method Handler.log_message (line 258)\n- method Handler._json (line 261)\n- method Handler.do_GET (line 269)\n- method Handler.do_POST (line 276)\n- function _wait_for (line 19)\n- test test_health_auth_and_runtime_identity (line 30)\n- test test_legacy_agent_contract_and_no_fake_availability (line 61)\n- test test_project_room_sessions_files_and_websocket (line 79)\n- test test_shared_chat_dispatches_real_neuroforge_agents (line 131)\n- test test_cross_agent_review (line 157)\n- test test_agent_control_subagent_visibility_and_honesty (line 184)\n- test test_direct_agent_message_and_missing_project (line 219)\n- test test_provider_key_never_in_sqlite_and_vault_roundtrip (line 226)\n- function _start_mock_openai (line 254)\n- test test_openai_compatible_test_chat_audit_and_redaction (line 297)\n- test test_external_cli_honest_detection_and_configured_command (line 338)\n- test test_tasks_workflows_and_subagent_tree (line 365)\n### backend/studio_backend/__main__.py (python)\n- function _run_neuroforge_cli (line 21)\n- function _run_mcp (line 35)\n- function main (line 48)\n### backend/studio_backend/adapters/neuroforge_core.py (python)\n- constant FILE_RE (line 15)\n- constant TEST_CMD_RE (line 16)\n- constant LINT_CMD_RE (line 17)\n- function _pick_action (line 20)\n- function _format_plan (line 46)\n- function _format_analyze (line 75)\n- function _format_security (line 98)\n- function _format_impact (line 110)\n- function _format_verify (line 129)\n- function _format_deps (line 143)\n- function _format_benchmark (line 158)\n- function _format_assist (line 175)\n- function respond (line 186)\n### backend/studio_backend/neuroforge_bridge.py (python)\n- class NeuroForgeBridge (line 66)\n- method NeuroForgeBridge._env (line 72)\n- method NeuroForgeBridge.version (line 83)\n- method NeuroForgeBridge.info (line 94)\n- method NeuroForgeBridge.run (line 107)\n- method NeuroForgeBridge.run_json (line 149)\n- method NeuroForgeBridge.plan (line 164)\n- method NeuroForgeBridge.analyze (line 171)\n- method NeuroForgeBridge.impact (line 174)\n- method NeuroForgeBridge.security (line 181)\n- method NeuroForgeBridge.verify (line 184)\n- method NeuroForgeBridge.deps (line 194)\n- method NeuroForgeBridge.assist (line 200)\n- method NeuroForgeBridge.benchmark_ai_first (line 203)\n- constant ANSI_RE (line 19)\n- function _strip_ansi (line 22)\n- function extract_json (line 26)\n- function _is_frozen (line 46)\n### backend/tests/conftest.py (python)\n- constant BACKEND_DIR (line 11)\n- constant NEUROFORGE_SOURCE (line 19)\n- function sample_project (line 23)\n- function settings (line 38)\n- function store (line 43)\n- function client (line 48)\n### release/NeuroForge-Studio-Setup-0.1.0.exe.blockmap (binary)",
+          "truncated": false
+        },
+        {
+          "name": "product_requirements",
+          "priority": 3,
+          "content": "- [essential/discovered] Availability derived from resource working hours, breaks and exceptions (coverage signal: covered)\n- [essential/discovered] Explicit cancellation/reschedule deadlines and fee rules (coverage signal: missing)\n- [essential/discovered] Atomic slot reservation preventing double booking under concurrency (coverage signal: covered)\n- [essential/discovered] Store times in UTC with explicit business timezone and DST rules (coverage signal: missing)\n- [essential/discovered] Server-side authorization on privileged and object-scoped actions (coverage signal: covered)\n- [essential/discovered] Validate untrusted input at every trust boundary (coverage signal: covered)\n- [expected/discovered] No-show marking and deposit/fee effect (coverage signal: covered)\n- [expected/discovered] Reschedule as cancel-and-rebook with audit trail (coverage signal: covered)\n- [expected/discovered] Backups with a tested restore procedure for persistent data (coverage signal: covered)\n- [expected/discovered] Consistent error responses without leaking stack traces or internals (coverage signal: covered)\n- [expected/discovered] Structured logs/traces for important actions and failures (coverage signal: covered)\n- [needs-confirmation] Optional deposit or prepayment linked to the booking",
+          "truncated": false
+        },
+        {
+          "name": "knowledge",
+          "priority": 4,
+          "content": "- Payment correctness, idempotency and reconciliation — OWASP Cheat Sheet Series (https://cheatsheetseries.owasp.org/)\n  Idempotency for money-moving operations: Networks time out, users double-click and gateways retry callbacks. Any operation that charges, refunds or pays out should accept an idempotency key from the client or derive a deterministic key from the business event. The server stores the key with the result in the same transaction as the money state change, and a repeated request returns the original result instead of performing the action again. A unique databas\n- Access control, authorization and session security — OWASP Web Security Testing Guide (https://owasp.org/www-project-web-security-testing-guide/)\n  Object-level authorization (IDOR / BOLA): Sequential database ids in URLs make horizontal privilege escalation easy to attempt: change `/orders/1042` to `/orders/1043`. The fix is a server-side check that the authenticated subject is allowed to act on that specific object, ideally through a scoped query such as filtering by owner in the same database lookup. OWASP API Security Top 10 lists Broken Object Level Authorization as API1. Tests should create two us\n- Data integrity in Django and PostgreSQL — Django documentation and PostgreSQL documentation (https://docs.djangoproject.com/en/stable/topics/db/transactions/)\n  Atomic operations and locking: Django's `transaction.atomic()` groups database writes so either all of them commit or none do. For counters such as stock, a read-then-write in Python is a race under concurrent requests: use `select_for_update()` inside `atomic()` (on PostgreSQL or MySQL; SQLite serializes writes) or an atomic database update such as `F('stock') - 1` with a check that the result never goes negative. Keep transactions short and neve",
+          "truncated": false
+        },
+        {
+          "name": "architecture",
+          "priority": 4,
+          "content": "# Architecture Map\n\n- **Primary language:** typescript\n- **Style:** API + SPA (React frontend, httpx backend)\n- **Backend:** httpx, FastAPI\n- **Frontend:** React, Vite\n- **Mobile:** _none detected_\n- **Databases / stores:** SQLite\n- **Infrastructure:** Uvicorn\n- **Testing:** pytest, Playwright\n- **Entry points:** backend/studio_backend/app.py, desktop/frontend/src/main.tsx\n\n## Evidence\n- httpx imported in backend/studio_backend/adapters/openai_compatible.py\n- FastAPI imported in backend/studio_backend/app.py\n- pytest imported in backend/tests/conftest.py\n- react imported in desktop/frontend/src/components/MarkdownView.tsx\n- vite imported in desktop/frontend/vite.config.ts\n- Playwright imported in scripts/ui_verify.py\n- backend/requirements.txt declares Uvicorn\n- sqlite3 detected\n",
+          "truncated": false
+        },
+        {
+          "name": "project_memory",
+          "priority": 5,
+          "content": "- [sessions/20261221T041053Z-run-333d345b0699] 20261221T041053Z-run-333d345b0699: {\"saved_at\": \"2026-12-21t04:10:53z\", \"run\": {\"request\": \"پروژهٔ جدید neuroforge studio: محیط دسکتاپ قابل نصب ویندوز که کل موتور فعلی neuroforge را بدون تغییر در\n- [architecture/latest] architecture map: {\"captured_at\": \"2026-12-21t04:58:49z\", \"source\": \"analyze\", \"facts\": {\"overview\": {\"root\": \"d:\\\\neuroforge-studio\", \"built_at\": \"2026-12-21t04:58:49z\", \"file_c\n- [state/current] پروژهٔ جدید NeuroForge Studio: محیط دسکتاپ قابل نصب ویندوز که کل موتور فعلی NeuroForge را بدون تغییر در بک‌اند بسته‌بندی می‌کند و رابط چندعا: {\"last_run_id\": \"run-333d345b0699\", \"last_mode\": \"report\", \"last_request\": \"پروژهٔ جدید neuroforge studio: محیط دسکتاپ قابل نصب ویندوز که کل موتور فعلی neurofor",
+          "truncated": false
+        }
+      ],
+      "dropped": [],
+      "max_chars": 48000,
+      "total_chars": 19572,
+      "estimated_tokens": 4893,
+      "rendered": "<!-- section: task (priority 0) -->\nRequest: پروژهٔ NeuroForge Studio ساخته و تأیید شده است؛ بک‌اند FastAPI/SQLite با موتور بدون تغییر NeuroForge، رابط React/TypeScript، میزبان Electron، Installer NSIS و مستندات کامل. تغییر نهایی: حذف نویز .neuroforge از scans تغییرات و شواهد تأیید تازه.\nMode: full_engineering\nGoal: پروژهٔ NeuroForge Studio ساخته و تأیید شده است؛ بک‌اند FastAPI/SQLite با موتور بدون تغییر NeuroForge، رابط React/TypeScript، میزبان Electron، Installer NSIS و م\n\n<!-- section: blueprint (priority 1) -->\n# Engineering Blueprint — پروژهٔ NeuroForge Studio ساخته و تأیید شده است؛ بک‌اند FastAPI/SQLite با موتور بدون تغییر NeuroForge، رابط React/TypeScript، میزبان Electron، Installer NSIS و م\n\n- **Task:** `task-8d0381fa8647`  •  **Mode:** `full_engineering`  •  **Revision:** 1\n- **Created:** 2026-12-21T05:34:42Z  •  **Updated:** 2026-12-21T05:34:42Z\n- **Decision authority:** AI  •  **Advisory only:** yes\n\n**Request:** پروژهٔ NeuroForge Studio ساخته و تأیید شده است؛ بک‌اند FastAPI/SQLite با موتور بدون تغییر NeuroForge، رابط React/TypeScript، میزبان Electron، Installer NSIS و مستندات کامل. تغییر نهایی: حذف نویز .neuroforge از scans تغییرات و شواهد تأیید تازه.\n\n> This blueprint is a suggested strategy, not a mandatory workflow. The AI may reorder, replace, skip or add steps and may use native host tools outside NeuroForge.\n\n## Current state\n1186 indexed files (text (806), binary (331), typescript (23)); 1971 symbols; 1 routes; 0 models; 2 test files; stack: FastAPI, Playwright, React, SQLite, Uvicorn, Vite, httpx; style: API + SPA (React frontend, httpx backend).\n\n## Suggested steps (AI may choose another strategy)\n1. **Understand and confirm scope** — Inspect affected modules, dependency edges, routes and tests. Treat the request as the starting point, not the whole spec.\n   - Files: `backend/tests/test_studio_backend.py`, `backend/studio_backend/__main__.py`, `backend/studio_backend/adapters/neuroforge_core.py`, `backend/studio_backend/neuroforge_bridge.py`, `backend/tests/conftest.py`, `release/NeuroForge-Studio-Setup-0.1.0.exe.blockmap`\n   - Done when: affected files and unknowns are mapped\n2. **Complete product discovery** — Separate essential/expected requirements from optional ideas and assumptions. Add discovered essentials to scope.\n   - Done when: Product Requirements Blueprint is explicit\n3. **Design the best-first change** — Choose the best justified approach for this architecture; record significant technology/architecture decisions as ADRs. Keep API/migration compatibility.\n   - Files: `backend/tests/test_studio_backend.py`, `backend/studio_backend/__main__.py`, `backend/studio_backend/adapters/neuroforge_core.py`, `backend/studio_backend/neuroforge_bridge.py`, `backend/tests/conftest.py`, `release/NeuroForge-Studio-Setup-0.1.0.exe.blockmap`, `backend/studio_backend/vault.py`, `desktop/frontend/src/state/StudioContext.tsx`\n   - Done when: design covers data model, API/UI contracts, error states, security and rollback\n4. **Implement completely** — Implement the requested work plus discovered essential requirements in one coherent change. No intentional quality deferral.\n   - Files: `backend/tests/test_studio_backend.py`, `backend/studio_backend/__main__.py`, `backend/studio_backend/adapters/neuroforge_core.py`, `backend/studio_backend/neuroforge_bridge.py`, `backend/tests/conftest.py`, `release/NeuroForge-Studio-Setup-0.1.0.exe.blockmap`, `backend/studio_backend/vault.py`, `desktop/frontend/src/state/StudioContext.tsx`, `backend/studio_backend/adapters/openai_compatible.py`, `backend/studio_backend/store.py`\n   - Done when: happy path, validation, authorization, errors and edge cases are implemented\n5. **Add tests with the change** — Write/update unit, database, API and browser tests for the new behaviour and its failure modes.\n   - Files: `backend/tests/test_studio_backend.py`, `backend/studio_backend/__main__.py`, `backend/studio_backend/adapters/neuroforge_core.py`, `backend/studio_backend/neuroforge_bridge.py`, `backend/tests/conftest.py`, `release/NeuroForge-Studio-Setup-0.1.0.exe.blockmap`, `backend/studio_backend/vault.py`, `desktop/frontend/src/state/StudioContext.tsx`, `backend/studio_backend/adapters/openai_compatible.py`, `backend/studio_backend/store.py`\n   - Done when: tests fail without the feature where practical and pass with it\n6. **Verify in the real world** — Run test commands, verify persisted DB state through real operations, and verify UI flows in a real browser at mobile and desktop sizes.\n   - Tests: configured test command, real DB check, real browser flow\n   - Done when: fresh evidence exists for each executed check\n7. **Independent review and quality gate** — Review the actual diff against the blueprint, scan for secrets/security issues and deferral language, then evaluate the Quality Gate.\n   - Done when: gate is PASS, or incomplete checks are reported and not called done\n8. **Hand over** — Record decisions, failures and next steps in project memory.\n   - Done when: session handover and evidence are saved\n\n## Affected files\n- `backend/tests/test_studio_backend.py`\n- `backend/studio_backend/__main__.py`\n- `backend/studio_backend/adapters/neuroforge_core.py`\n- `backend/studio_backend/neuroforge_bridge.py`\n- `backend/tests/conftest.py`\n- `release/NeuroForge-Studio-Setup-0.1.0.exe.blockmap`\n- `backend/studio_backend/vault.py`\n- `desktop/frontend/src/state/StudioContext.tsx`\n- `backend/studio_backend/adapters/openai_compatible.py`\n- `backend/studio_backend/store.py`\n- `desktop/frontend/src/App.tsx`\n- `desktop/frontend/src/main.tsx`\n- `desktop/frontend/src/pages/AIHub.tsx`\n- `desktop/frontend/src/pages/Agents.tsx`\n- `desktop/frontend/src/pages/Benchmarks.tsx`\n\n## Must not touch\n- `.env`\n- `.env.*`\n- `**/*.pem`\n- `**/*.key`\n- `**/migrations/0*.py`\n\n## Dependencies\n- Internal import dependency: backend/studio_backend/__init__.py\n- Internal import dependency: backend/studio_backend/adapters/base.py\n- Internal import dependency: backend/studio_backend/app.py\n- Internal import dependency: backend/studio_backend/config.py\n- Internal import dependency: backend/studio_backend/store.py\n- Internal import dependency: desktop/frontend/src/lib/api.ts\n- Internal import dependency: desktop/frontend/src/lib/types.ts\n- Stack compatibility: FastAPI, Playwright, React, SQLite, Uvicorn, Vite\n\n## Business rules to protect\n- booking: Stale holds must expire and release capacity. A payment failure after hold expiry must not keep the slot blocked.\n- Only staff with permission can create bookings on behalf of others or override availability.\n- Cancellation and reschedule tokens must be unguessable and scoped to one booking.\n\n## Proactively discovered scope\n- [A_essential_completion] Availability derived from resource working hours, breaks and exceptions — present in code signals. Risk if missing: Customers book outside working hours.\n- [A_essential_completion] Explicit cancellation/reschedule deadlines and fee rules — no implementation signal found. Risk if missing: Refund disputes and unnecessary staffing cost.\n- [A_essential_completion] Atomic slot reservation preventing double booking under concurrency — present in code signals. Risk if missing: Two customers arrive for one chair/room.\n- [A_essential_completion] Store times in UTC with explicit business timezone and DST rules — no implementation signal found. Risk if missing: Reminders and bookings land an hour off.\n- [A_essential_completion] Server-side authorization on privileged and object-scoped actions — present in code signals. Risk if missing: Users can read or change other people's records by changing an id.\n- [A_essential_completion] Validate untrusted input at every trust boundary — present in code signals. Risk if missing: Corrupt data, crashes and injection vulnerabilities.\n- [B_high_value_improvement] No-show marking and deposit/fee effect — present in code signals. Risk if missing: Staff cannot track repeat offenders or explain fees.\n- [B_high_value_improvement] Reschedule as cancel-and-rebook with audit trail — present in code signals. Risk if missing: Support overhead and lost bookings.\n- [B_high_value_improvement] Backups with a tested restore procedure for persistent data — present in code signals. Risk if missing: Permanent data loss after a bad deploy or failure.\n- [B_high_value_improvement] Consistent error responses without leaking stack traces or internals — present in code signals. Risk if missing: Confusing UI and information disclosure.\n- [B_high_value_improvement] Structured logs/traces for important actions and failures — present in code signals. Risk if missing: Slow incident response and invisible abuse.\n- [C_independent_capability] Optional aligned capability: Configurable reminders before the appointment — implement if clearly valuable and feasible; otherwise record as an accepted product choice.\n\n## Recorded ideas (not auto-built)\n- Needs product confirmation (Category D): Optional deposit or prepayment linked to the booking — Whether a deposit is needed is a product decision, not a default.\n\n## Risks\n- Blast radius: 1 HTTP route(s)/API boundary(ies) are affected\n- Blast radius: 19 file(s) import the changed code directly\n- Blast radius: 20 files depend on it transitively\n\n## Alternatives considered\n- Minimal literal change touching only the obvious file (rejected when dependents, contracts or essential requirements are affected)\n- Best-first complete change with tests, rollback and explicit unknowns (selected for this blueprint)\n\n## Alternative strategies available to the AI\n- DEO suggestion: discover scope, design the best-first change, implement with tests, review and verify.\n- Incremental native slices: deliver a small working change first, verify it, then extend.\n- Risk-first: tackle the highest-uncertainty integration or data boundary with an experiment before broad edits.\n- Parallel workstreams: split independent modules or verification tasks across native tools or subagents.\n\n## Test requirements\n- Automated tests covering: backend/tests/test_studio_backend.py, backend/studio_backend/__main__.py, backend/studio_backend/adapters/neuroforge_core.py, backend/studio_backend/neuroforge_bridge.py, backend/tests/conftest.py\n- Real database verification for any created/updated records, with run-scoped cleanup even on failure\n- Real HTTP/API checks including invalid, missing, boundary and duplicate inputs\n- Real browser flow at mobile (390/320px) and desktop viewports for UI changes\n- Security regression: authorization, object ownership and secret/static scan\n- Product scenario: Fire two concurrent bookings for the same slot; assert exactly one confirmation.\n- Product scenario: Run availability across a DST boundary and assert local clock times match policy.\n- Product scenario: Cancel inside and outside the deadline and assert refund/fee rules.\n\n## Acceptance criteria\n- All original requested behaviour works end to end\n- Discovered essential requirements are implemented, or explicitly approved for deferral with a recorded reason\n- Fresh test/verification evidence passes; failures have been addressed at the root cause\n- Database state is verified, and UI/backend integration checked in a browser where UI is affected\n- Independent review returns approved and Quality Gate returns PASS\n- Docs/memory updated; remaining risks and untested areas stated\n\n## Open questions for the human\n- What are the working hours, slot lengths, and the cancellation or no-show fee policy?\n- Are bookings for one staff member or a shared resource (room, chair, table, equipment)?\n- Confirm whether 'Optional deposit or prepayment linked to the booking' applies to this product: Whether a deposit is needed is a product decision, not a default.\n- Confirm scope for missing essentials: Explicit cancellation/reschedule deadlines and fee rules, Store times in UTC with explicit business timezone and DST rules (implement now by default; ask only if a product decision changes the plan).\n\n## Rollback\nDeploy changes in a reversible git change set. Back up the database before migrations; use expand-and-contract so old and new code overlap; roll back the app to the previous release and apply a reverse migration only if verified on a backup copy.\n\n\n<!-- section: affected_code_outline (priority 2) -->\n### backend/tests/test_studio_backend.py (python)\n- class Handler (line 257)\n- method Handler.log_message (line 258)\n- method Handler._json (line 261)\n- method Handler.do_GET (line 269)\n- method Handler.do_POST (line 276)\n- function _wait_for (line 19)\n- test test_health_auth_and_runtime_identity (line 30)\n- test test_legacy_agent_contract_and_no_fake_availability (line 61)\n- test test_project_room_sessions_files_and_websocket (line 79)\n- test test_shared_chat_dispatches_real_neuroforge_agents (line 131)\n- test test_cross_agent_review (line 157)\n- test test_agent_control_subagent_visibility_and_honesty (line 184)\n- test test_direct_agent_message_and_missing_project (line 219)\n- test test_provider_key_never_in_sqlite_and_vault_roundtrip (line 226)\n- function _start_mock_openai (line 254)\n- test test_openai_compatible_test_chat_audit_and_redaction (line 297)\n- test test_external_cli_honest_detection_and_configured_command (line 338)\n- test test_tasks_workflows_and_subagent_tree (line 365)\n### backend/studio_backend/__main__.py (python)\n- function _run_neuroforge_cli (line 21)\n- function _run_mcp (line 35)\n- function main (line 48)\n### backend/studio_backend/adapters/neuroforge_core.py (python)\n- constant FILE_RE (line 15)\n- constant TEST_CMD_RE (line 16)\n- constant LINT_CMD_RE (line 17)\n- function _pick_action (line 20)\n- function _format_plan (line 46)\n- function _format_analyze (line 75)\n- function _format_security (line 98)\n- function _format_impact (line 110)\n- function _format_verify (line 129)\n- function _format_deps (line 143)\n- function _format_benchmark (line 158)\n- function _format_assist (line 175)\n- function respond (line 186)\n### backend/studio_backend/neuroforge_bridge.py (python)\n- class NeuroForgeBridge (line 66)\n- method NeuroForgeBridge._env (line 72)\n- method NeuroForgeBridge.version (line 83)\n- method NeuroForgeBridge.info (line 94)\n- method NeuroForgeBridge.run (line 107)\n- method NeuroForgeBridge.run_json (line 149)\n- method NeuroForgeBridge.plan (line 164)\n- method NeuroForgeBridge.analyze (line 171)\n- method NeuroForgeBridge.impact (line 174)\n- method NeuroForgeBridge.security (line 181)\n- method NeuroForgeBridge.verify (line 184)\n- method NeuroForgeBridge.deps (line 194)\n- method NeuroForgeBridge.assist (line 200)\n- method NeuroForgeBridge.benchmark_ai_first (line 203)\n- constant ANSI_RE (line 19)\n- function _strip_ansi (line 22)\n- function extract_json (line 26)\n- function _is_frozen (line 46)\n### backend/tests/conftest.py (python)\n- constant BACKEND_DIR (line 11)\n- constant NEUROFORGE_SOURCE (line 19)\n- function sample_project (line 23)\n- function settings (line 38)\n- function store (line 43)\n- function client (line 48)\n### release/NeuroForge-Studio-Setup-0.1.0.exe.blockmap (binary)\n\n<!-- section: product_requirements (priority 3) -->\n- [essential/discovered] Availability derived from resource working hours, breaks and exceptions (coverage signal: covered)\n- [essential/discovered] Explicit cancellation/reschedule deadlines and fee rules (coverage signal: missing)\n- [essential/discovered] Atomic slot reservation preventing double booking under concurrency (coverage signal: covered)\n- [essential/discovered] Store times in UTC with explicit business timezone and DST rules (coverage signal: missing)\n- [essential/discovered] Server-side authorization on privileged and object-scoped actions (coverage signal: covered)\n- [essential/discovered] Validate untrusted input at every trust boundary (coverage signal: covered)\n- [expected/discovered] No-show marking and deposit/fee effect (coverage signal: covered)\n- [expected/discovered] Reschedule as cancel-and-rebook with audit trail (coverage signal: covered)\n- [expected/discovered] Backups with a tested restore procedure for persistent data (coverage signal: covered)\n- [expected/discovered] Consistent error responses without leaking stack traces or internals (coverage signal: covered)\n- [expected/discovered] Structured logs/traces for important actions and failures (coverage signal: covered)\n- [needs-confirmation] Optional deposit or prepayment linked to the booking\n\n<!-- section: knowledge (priority 4) -->\n- Payment correctness, idempotency and reconciliation — OWASP Cheat Sheet Series (https://cheatsheetseries.owasp.org/)\n  Idempotency for money-moving operations: Networks time out, users double-click and gateways retry callbacks. Any operation that charges, refunds or pays out should accept an idempotency key from the client or derive a deterministic key from the business event. The server stores the key with the result in the same transaction as the money state change, and a repeated request returns the original result instead of performing the action again. A unique databas\n- Access control, authorization and session security — OWASP Web Security Testing Guide (https://owasp.org/www-project-web-security-testing-guide/)\n  Object-level authorization (IDOR / BOLA): Sequential database ids in URLs make horizontal privilege escalation easy to attempt: change `/orders/1042` to `/orders/1043`. The fix is a server-side check that the authenticated subject is allowed to act on that specific object, ideally through a scoped query such as filtering by owner in the same database lookup. OWASP API Security Top 10 lists Broken Object Level Authorization as API1. Tests should create two us\n- Data integrity in Django and PostgreSQL — Django documentation and PostgreSQL documentation (https://docs.djangoproject.com/en/stable/topics/db/transactions/)\n  Atomic operations and locking: Django's `transaction.atomic()` groups database writes so either all of them commit or none do. For counters such as stock, a read-then-write in Python is a race under concurrent requests: use `select_for_update()` inside `atomic()` (on PostgreSQL or MySQL; SQLite serializes writes) or an atomic database update such as `F('stock') - 1` with a check that the result never goes negative. Keep transactions short and neve\n\n<!-- section: architecture (priority 4) -->\n# Architecture Map\n\n- **Primary language:** typescript\n- **Style:** API + SPA (React frontend, httpx backend)\n- **Backend:** httpx, FastAPI\n- **Frontend:** React, Vite\n- **Mobile:** _none detected_\n- **Databases / stores:** SQLite\n- **Infrastructure:** Uvicorn\n- **Testing:** pytest, Playwright\n- **Entry points:** backend/studio_backend/app.py, desktop/frontend/src/main.tsx\n\n## Evidence\n- httpx imported in backend/studio_backend/adapters/openai_compatible.py\n- FastAPI imported in backend/studio_backend/app.py\n- pytest imported in backend/tests/conftest.py\n- react imported in desktop/frontend/src/components/MarkdownView.tsx\n- vite imported in desktop/frontend/vite.config.ts\n- Playwright imported in scripts/ui_verify.py\n- backend/requirements.txt declares Uvicorn\n- sqlite3 detected\n\n\n<!-- section: project_memory (priority 5) -->\n- [sessions/20261221T041053Z-run-333d345b0699] 20261221T041053Z-run-333d345b0699: {\"saved_at\": \"2026-12-21t04:10:53z\", \"run\": {\"request\": \"پروژهٔ جدید neuroforge studio: محیط دسکتاپ قابل نصب ویندوز که کل موتور فعلی neuroforge را بدون تغییر در\n- [architecture/latest] architecture map: {\"captured_at\": \"2026-12-21t04:58:49z\", \"source\": \"analyze\", \"facts\": {\"overview\": {\"root\": \"d:\\\\neuroforge-studio\", \"built_at\": \"2026-12-21t04:58:49z\", \"file_c\n- [state/current] پروژهٔ جدید NeuroForge Studio: محیط دسکتاپ قابل نصب ویندوز که کل موتور فعلی NeuroForge را بدون تغییر در بک‌اند بسته‌بندی می‌کند و رابط چندعا: {\"last_run_id\": \"run-333d345b0699\", \"last_mode\": \"report\", \"last_request\": \"پروژهٔ جدید neuroforge studio: محیط دسکتاپ قابل نصب ویندوز که کل موتور فعلی neurofor"
+    },
+    "stats": {
+      "total": 1186,
+      "changed": 86,
+      "unchanged": 1100,
+      "removed": 0,
+      "parse_errors": 0,
+      "edges": 119,
+      "duration_ms": 2920,
+      "built_at": "2026-12-21T05:34:40Z",
+      "languages": {
+        "text": 806,
+        "binary": 331,
+        "python": 21,
+        "javascript": 3,
+        "typescript": 23,
+        "powershell": 2
+      }
+    },
+    "external_dependencies": {
+      "python": [
+        "PIL",
+        "__future__",
+        "argparse",
+        "asyncio",
+        "collections",
+        "contextlib",
+        "ctypes",
+        "dataclasses",
+        "datetime",
+        "fastapi",
+        "hashlib",
+        "http",
+        "httpx",
+        "json",
+        "keyring",
+        "mimetypes",
+        "neuroforge",
+        "os",
+        "pathlib",
+        "playwright",
+        "pytest",
+        "re",
+        "shlex",
+        "shutil",
+        "socket",
+        "sqlite3",
+        "starlette",
+        "subprocess",
+        "sys",
+        "tempfile",
+        "threading",
+        "time",
+        "typing",
+        "urllib",
+        "uuid",
+        "uvicorn"
+      ],
+      "javascript": [
+        "electron",
+        "node:child_process",
+        "node:crypto",
+        "node:fs",
+        "node:http",
+        "node:net",
+        "node:os",
+        "node:path"
+      ],
+      "typescript": [
+        "@tailwindcss/vite",
+        "@vitejs/plugin-react",
+        "lucide-react",
+        "react",
+        "react-dom",
+        "vite"
+      ]
+    },
+    "research": null,
+    "deep_engineering": {
+      "plan_id": "deep-10f425c16b52",
+      "request": "پروژهٔ NeuroForge Studio ساخته و تأیید شده است؛ بک‌اند FastAPI/SQLite با موتور بدون تغییر NeuroForge، رابط React/TypeScript، میزبان Electron، Installer NSIS و مستندات کامل. تغییر نهایی: حذف نویز .neuroforge از scans تغییرات و شواهد تأیید تازه.",
+      "mode": "full_engineering",
+      "profile": "full_engineering",
+      "deep_engineering": true,
+      "read_only": false,
+      "requires_changes": true,
+      "intent": {
+        "primary_intent": "full_project_engineering",
+        "confidence": 0.78,
+        "mode": "full_engineering",
+        "profile": "full_engineering",
+        "requested_outcome": "پروژهٔ NeuroForge Studio ساخته و تأیید شده است؛ بک‌اند FastAPI/SQLite با موتور بدون تغییر NeuroForge، رابط React/TypeScript، میزبان Electron، Installer NSIS و مستندات کامل. تغییر نهایی: حذف نویز .neuroforge از scans تغییرات و شواهد تأیید تازه.",
+        "secondary_intents": [],
+        "signals": [
+          "explicit:full_engineering",
+          "scope:read_only",
+          "language:change"
+        ],
+        "assumptions": [
+          "Deep Engineering is the default invariant; irrelevant checks may be skipped only with an explicit reason in the plan/report.",
+          "Conversation language is not treated as the business jurisdiction."
+        ],
+        "missing_information": [],
+        "needs_clarification": false,
+        "clarification_question": "",
+        "risk": "medium",
+        "permissions": [
+          "read.project",
+          "run.tests",
+          "write.memory",
+          "write.source"
+        ],
+        "approval_requirements": [],
+        "context_used": {
+          "primary_language": "typescript",
+          "is_polyglot": true,
+          "frameworks": [
+            "Electron",
+            "FastAPI",
+            "React"
+          ]
+        },
+        "explicit_mode": true,
+        "read_only": false
+      },
+      "context_summary": {
+        "primary_language": "typescript",
+        "is_polyglot": true,
+        "frameworks": [
+          "Electron",
+          "FastAPI",
+          "React"
+        ],
+        "components": 3,
+        "files": {
+          "assets": 18,
+          "binary": 324,
+          "config": 10,
+          "docs": 28,
+          "generated": 2,
+          "oversized": 43,
+          "source": 801,
+          "tests": 3
+        },
+        "mode": "full_engineering",
+        "read_only": false
+      },
+      "domain_intelligence": {
+        "request": "پروژهٔ NeuroForge Studio ساخته و تأیید شده است؛ بک‌اند FastAPI/SQLite با موتور بدون تغییر NeuroForge، رابط React/TypeScript، میزبان Electron، Installer NSIS و مستندات کامل. تغییر نهایی: حذف نویز .neuroforge از scans تغییرات و شواهد تأیید تازه.",
+        "root": "D:\\NeuroForge-Studio",
+        "domains": [
+          {
+            "id": "desktop_software",
+            "title": "Desktop Software Engineering",
+            "confidence": "high",
+            "evidence": [
+              "request keyword: electron",
+              "package.json declares desktop framework dependency"
+            ],
+            "purpose": "Build maintainable desktop applications with packaging, updates and diagnostics.",
+            "roles": [
+              "user",
+              "admin",
+              "support"
+            ],
+            "revenue_models": [
+              "perpetual license",
+              "subscription",
+              "internal tool"
+            ],
+            "workflows": [
+              "install/launch",
+              "core task",
+              "update",
+              "diagnostics/export logs",
+              "uninstall"
+            ],
+            "entities": [
+              "Application",
+              "Settings",
+              "Document/Project",
+              "Update",
+              "CrashReport"
+            ],
+            "integrations": [
+              "OS keychain",
+              "filesystem",
+              "auto-updater",
+              "crash reporting"
+            ],
+            "operational_requirements": [
+              "installer/portable builds",
+              "code signing",
+              "staged updates",
+              "offline behavior"
+            ],
+            "security_constraints": [
+              "no embedded signing secrets",
+              "signed updates",
+              "least-privilege filesystem access"
+            ],
+            "scalability": [
+              "startup time and memory measured",
+              "background work off UI thread"
+            ],
+            "failure_recovery": [
+              "rollback installer/update",
+              "crash log without secrets",
+              "offline recovery"
+            ]
+          }
+        ],
+        "blueprints": [
+          {
+            "name": "Desktop Application",
+            "domains": [
+              "desktop_software"
+            ],
+            "purpose": "Design or improve cross-platform desktop software with maintainable UI and packaging.",
+            "domain_model": [
+              "UI shell, application services, local storage/settings, updater, diagnostics/logs",
+              "Offline behavior and OS integration"
+            ],
+            "architecture_options": [
+              "Native toolkit (Qt/PySide6, .NET, Java, Flutter desktop)",
+              "Web shell (Electron/Tauri) when web skills and offline constraints fit",
+              "Lightweight Tkinter/Flet for simple internal tools"
+            ],
+            "required_capabilities": [
+              "Framework packaging/build validation",
+              "UI tests or smoke launch",
+              "Installer/update smoke check",
+              "Crash/log inspection"
+            ],
+            "technology_candidates": [
+              "PySide6/Qt",
+              "Tauri",
+              "Electron",
+              ".NET desktop",
+              "Flutter desktop"
+            ],
+            "security_requirements": [
+              "Do not embed private signing keys or update credentials in the client",
+              "Verify update signatures; least-privilege filesystem access",
+              "Protect local secrets with OS keychain where possible"
+            ],
+            "testing_strategy": [
+              "Unit-test domain logic",
+              "UI smoke test on target OS",
+              "Installer/portable launch and upgrade checks",
+              "Offline behavior tests"
+            ],
+            "quality_criteria": [
+              "Startup time and memory measured when relevant",
+              "Accessible keyboard/focus behavior",
+              "Deterministic crash logs without secrets"
+            ],
+            "common_failure_patterns": [
+              "Cross-platform path/permission assumptions",
+              "Blocking UI thread",
+              "Broken auto-update rollback",
+              "Unverified native dependencies"
+            ],
+            "deployment_considerations": [
+              "Installer/portable artifact per OS",
+              "Code signing where required",
+              "Staged rollout with rollback artifact and crash reporting"
+            ],
+            "acceptance_criteria": [
+              "App launches and core workflow works offline",
+              "Packaging/build check passes",
+              "No secrets embedded in client bundle"
+            ]
+          }
+        ],
+        "architecture": {
+          "decision": "Choose the simplest modular architecture that satisfies verified requirements; do not default to microservices, event-driven or Kubernetes.",
+          "components": [
+            "Modular monolith boundaries",
+            "Relational data store when persistence is justified",
+            "Authentication/authorization only if required",
+            "Observability and backup/restore"
+          ],
+          "options": [
+            {
+              "name": "Modular monolith",
+              "trade_offs": "Simplest deployment and transactions; split only when scaling/team boundaries justify it.",
+              "fit": "default for most products"
+            },
+            {
+              "name": "Service-oriented/distributed",
+              "trade_offs": "Independent scaling but much higher operational and consistency complexity.",
+              "fit": "only with measured/team constraints"
+            }
+          ],
+          "risks": [
+            "Do not invent authentication, payments, subscriptions or analytics requirements without product evidence.",
+            "Cross-platform path/permission assumptions",
+            "Blocking UI thread"
+          ],
+          "adr": {
+            "id": "ADR-DOMAIN-001",
+            "title": "Architecture selection for desktop_software",
+            "context": "Request: پروژهٔ neuroforge studio ساخته و تأیید شده است؛ بک اند fastapi/sqlite با موتور بدون تغییر neuroforge، رابط react/typescript، میزبان electron، installer nsis و مستندات کامل. تغییر نهایی: حذف نویز .neuroforge از scans تغییرات و شواهد تأیید تازه.",
+            "decision": "Choose the simplest modular architecture that satisfies verified requirements; do not default to microservices, event-driven or Kubernetes.",
+            "alternatives": [
+              "Modular monolith: Simplest deployment and transactions; split only when scaling/team boundaries justify it.",
+              "Service-oriented/distributed: Independent scaling but much higher operational and consistency complexity."
+            ],
+            "consequences": "Do not invent authentication, payments, subscriptions or analytics requirements without product evidence.; Cross-platform path/permission assumptions; Blocking UI thread",
+            "status": "proposed"
+          }
+        },
+        "technology_assessments": [
+          {
+            "name": "PySide6 / Qt",
+            "documentation_url": "https://doc.qt.io/qtforpython-6/",
+            "license": "LGPL-3.0/GPL-3.0/commercial (Qt terms apply)",
+            "maintenance": "Qt Group",
+            "compatibility": "Windows/Linux/macOS; Python bindings",
+            "maturity": "recognized",
+            "recognized": true,
+            "documentation_available": true,
+            "prototype_validated": false,
+            "execution_validated": false,
+            "integration_validated": false,
+            "production_readiness": "unverified",
+            "requires_poc": false,
+            "evidence": [
+              "domain desktop_software implies candidate PySide6 / Qt",
+              "official docs: https://doc.qt.io/qtforpython-6/"
+            ],
+            "notes": "Recognition and documentation links do not imply runtime support; execute a POC and conformance tests before integration."
+          },
+          {
+            "name": "Tauri",
+            "documentation_url": "https://v2.tauri.app/",
+            "license": "Apache-2.0/MIT",
+            "maintenance": "Tauri community",
+            "compatibility": "Rust + system webview; desktop/mobile",
+            "maturity": "recognized",
+            "recognized": true,
+            "documentation_available": true,
+            "prototype_validated": false,
+            "execution_validated": false,
+            "integration_validated": false,
+            "production_readiness": "unverified",
+            "requires_poc": true,
+            "evidence": [
+              "domain desktop_software implies candidate Tauri",
+              "official docs: https://v2.tauri.app/"
+            ],
+            "notes": "Recognition and documentation links do not imply runtime support; execute a POC and conformance tests before integration."
+          },
+          {
+            "name": "Electron",
+            "documentation_url": "https://www.electronjs.org/docs/latest/",
+            "license": "MIT",
+            "maintenance": "OpenJS Foundation",
+            "compatibility": "Chromium + Node.js desktop shell",
+            "maturity": "documentation_available",
+            "recognized": true,
+            "documentation_available": true,
+            "prototype_validated": false,
+            "execution_validated": false,
+            "integration_validated": false,
+            "production_readiness": "unverified",
+            "requires_poc": false,
+            "evidence": [
+              "request mentions Electron",
+              "official docs: https://www.electronjs.org/docs/latest/"
+            ],
+            "notes": "Recognition and documentation links do not imply runtime support; execute a POC and conformance tests before integration."
+          },
+          {
+            "name": ".NET desktop",
+            "documentation_url": "https://learn.microsoft.com/dotnet/desktop/",
+            "license": "MIT (.NET runtime/tooling; third-party terms may differ)",
+            "maintenance": "Microsoft/.NET Foundation",
+            "compatibility": "Windows/Linux/macOS depending on UI framework",
+            "maturity": "recognized",
+            "recognized": true,
+            "documentation_available": true,
+            "prototype_validated": false,
+            "execution_validated": false,
+            "integration_validated": false,
+            "production_readiness": "unverified",
+            "requires_poc": false,
+            "evidence": [
+              "domain desktop_software implies candidate .NET desktop",
+              "official docs: https://learn.microsoft.com/dotnet/desktop/"
+            ],
+            "notes": "Recognition and documentation links do not imply runtime support; execute a POC and conformance tests before integration."
+          }
+        ],
+        "required_capabilities": [
+          "Framework packaging/build validation",
+          "UI tests or smoke launch",
+          "Installer/update smoke check",
+          "Crash/log inspection"
+        ],
+        "security_requirements": [
+          "Do not embed private signing keys or update credentials in the client",
+          "Verify update signatures; least-privilege filesystem access",
+          "Protect local secrets with OS keychain where possible"
+        ],
+        "testing_strategy": [
+          "Unit-test domain logic",
+          "UI smoke test on target OS",
+          "Installer/portable launch and upgrade checks",
+          "Offline behavior tests"
+        ],
+        "quality_criteria": [
+          "Startup time and memory measured when relevant",
+          "Accessible keyboard/focus behavior",
+          "Deterministic crash logs without secrets"
+        ],
+        "requirements": [
+          {
+            "id": "domain.desktop_software.purpose",
+            "statement": "Build maintainable desktop applications with packaging, updates and diagnostics.",
+            "classification": "STANDARD_EXPECTATION",
+            "source": [
+              "domain:desktop_software"
+            ]
+          },
+          {
+            "id": "capability.1",
+            "statement": "Capability required: Framework packaging/build validation",
+            "classification": "IMPLIED_REQUIREMENT",
+            "source": [
+              "blueprint_required_capabilities"
+            ]
+          },
+          {
+            "id": "capability.2",
+            "statement": "Capability required: UI tests or smoke launch",
+            "classification": "IMPLIED_REQUIREMENT",
+            "source": [
+              "blueprint_required_capabilities"
+            ]
+          },
+          {
+            "id": "capability.3",
+            "statement": "Capability required: Installer/update smoke check",
+            "classification": "IMPLIED_REQUIREMENT",
+            "source": [
+              "blueprint_required_capabilities"
+            ]
+          },
+          {
+            "id": "capability.4",
+            "statement": "Capability required: Crash/log inspection",
+            "classification": "IMPLIED_REQUIREMENT",
+            "source": [
+              "blueprint_required_capabilities"
+            ]
+          },
+          {
+            "id": "assumption.unconfirmed_business_rules",
+            "statement": "Business rules and constraints not stated in the request or repository remain unverified assumptions until confirmed.",
+            "classification": "UNVERIFIED_ASSUMPTION",
+            "source": [
+              "engineering_policy"
+            ]
+          }
+        ],
+        "questions": [],
+        "safety_boundaries": [],
+        "acceptance_criteria": [
+          "App launches and core workflow works offline",
+          "Packaging/build check passes",
+          "No secrets embedded in client bundle"
+        ],
+        "evidence": [
+          "request keyword: electron",
+          "package.json declares desktop framework dependency"
+        ],
+        "limitations": [
+          "Tauri: recognized only; prototype/execution/integration validation not performed, isolated POC required before claiming support."
+        ],
+        "unsupported_claims": []
+      },
+      "market_intelligence": {
+        "context": {
+          "conversation_language": "fa",
+          "interface_languages": [],
+          "source_languages": [],
+          "operating_country": null,
+          "legal_entity_jurisdiction": null,
+          "primary_market": null,
+          "secondary_markets": [],
+          "customer_countries": [],
+          "settlement_country": null,
+          "deployment_region": null,
+          "regulatory_jurisdictions": [],
+          "currency": null,
+          "settlement_currencies": [],
+          "time_zone": null,
+          "default_language": null,
+          "evidence": [],
+          "confidence": {
+            "operating_country": "unknown",
+            "legal_entity_jurisdiction": "unknown",
+            "primary_market": "unknown",
+            "customer_countries": "unknown",
+            "conversation_language": "high"
+          },
+          "assumptions": [],
+          "unresolved": [
+            "Which country will the business legally operate from (where is the entity registered)?",
+            "Which countries are the primary customers/target markets in?"
+          ],
+          "questions": [
+            {
+              "id": "market.operating_country",
+              "type": "business_decision",
+              "question": "Which country will the business legally operate from (where is the entity registered)?",
+              "why_it_matters": "Merchant eligibility, settlement, tax, invoicing and regulatory applicability depend on the operating/legal country, not on conversation language.",
+              "options": [
+                {
+                  "label": "AE",
+                  "consequences": "Use AE merchant/legal policy and verify providers for AE."
+                },
+                {
+                  "label": "DE",
+                  "consequences": "Use DE merchant/legal policy and verify providers for DE."
+                },
+                {
+                  "label": "FR",
+                  "consequences": "Use FR merchant/legal policy and verify providers for FR."
+                },
+                {
+                  "label": "GB",
+                  "consequences": "Use GB merchant/legal policy and verify providers for GB."
+                },
+                {
+                  "label": "IR",
+                  "consequences": "Use IR merchant/legal policy and verify providers for IR."
+                }
+              ],
+              "recommended_option": null,
+              "reason": "No explicit operating country or project market config was found; conversation language is not sufficient evidence.",
+              "required": true,
+              "safe_default": ""
+            },
+            {
+              "id": "market.customer_countries",
+              "type": "business_decision",
+              "question": "Which countries are the primary customers/target markets in?",
+              "why_it_matters": "Customer country affects currency, payment methods, shipping, localization and international SEO, separately from merchant settlement eligibility.",
+              "options": [
+                {
+                  "label": "AE",
+                  "consequences": "Localize and route customer experience for AE."
+                },
+                {
+                  "label": "DE",
+                  "consequences": "Localize and route customer experience for DE."
+                },
+                {
+                  "label": "FR",
+                  "consequences": "Localize and route customer experience for FR."
+                },
+                {
+                  "label": "GB",
+                  "consequences": "Localize and route customer experience for GB."
+                },
+                {
+                  "label": "IR",
+                  "consequences": "Localize and route customer experience for IR."
+                }
+              ],
+              "recommended_option": null,
+              "reason": "No target/customer market was stated in the request or project config.",
+              "required": true,
+              "safe_default": ""
+            }
+          ],
+          "needs_clarification": true,
+          "generated_at": "2026-12-21T05:34:37Z"
+        },
+        "policies": {},
+        "payment_routing": {
+          "merchant": {
+            "market": null,
+            "role": "merchant",
+            "status": "unknown_market",
+            "selected_provider": null,
+            "candidates": [],
+            "degraded_providers": [],
+            "live_activation_allowed": false,
+            "approval_required": true,
+            "notes": [
+              "Register/confirm the market country before selecting payment providers."
+            ]
+          },
+          "customers": {},
+          "settlement": {
+            "currencies": [],
+            "policy": "Each market may require a separate settlement currency/entity; verify provider settlement eligibility. No live payment activation or transaction is performed."
+          }
+        },
+        "localization": {
+          "supports_rtl_and_ltr": true,
+          "rtl_locales": [],
+          "ltr_locales": [],
+          "per_market": {},
+          "requirements": [
+            "Translation catalogs keyed by locale; no hardcoded user-visible strings.",
+            "Locale-aware number, currency, date, address and phone formatting/validation.",
+            "Pluralization and localized validation/error messages.",
+            "RTL requires logical CSS properties (inline-start/end), bidi isolation, local typography and mirrored icon audit, not only mirrored CSS.",
+            "Per-market content and design tokens only where justified by usability evidence; avoid stereotypes."
+          ]
+        },
+        "seo": {
+          "hreflang": [
+            {
+              "hreflang": "x-default",
+              "locale": "x-default",
+              "country": "*",
+              "url_pattern": "/",
+              "validated_against_official_docs": true,
+              "official_source": "https://developers.google.com/search/docs/specialty/international/localized-versions"
+            }
+          ],
+          "hreflang_official_source": "https://developers.google.com/search/docs/specialty/international/localized-versions",
+          "canonical_strategy": "Each localized page self-canonicals; hreflang cluster cross-references language/region variants and x-default.",
+          "url_structure": "Subdirectories with locale-region prefixes by default; country-code TLDs only when market/brand operations justify them.",
+          "sitemap": "Localized XML sitemap entries with hreflang alternates; submit per verified search ecosystem.",
+          "structured_data": "Localized Organization/Product/Breadcrumb structured data with market-appropriate currency and availability.",
+          "search_engines": {},
+          "notes": [
+            "Search ecosystem differs by market; do not assume Google-only and verify market share/search-engine support before adopting a technical SEO feature.",
+            "hreflang/canonical recommendations reference official Google Search Central localized-versions documentation.",
+            "Keywords and intent require local-language research; translation alone is not localization."
+          ],
+          "warnings": [
+            "Do not create separate country pages with duplicated or machine-translated content without local intent, review and canonical handling.",
+            "Do not apply hreflang to pages that do not actually target that language/region."
+          ]
+        },
+        "compliance_notes": [
+          "Country packs and official source links are discovery starting points, not legal, tax or financial advice.",
+          "High-impact tax, privacy, consumer-protection and payment eligibility requirements are UNVERIFIED for the specific business until confirmed from current official sources and qualified local review.",
+          "No payment provider is recommended as eligible until merchant/entity/settlement eligibility is explicitly verified; customer availability is not merchant eligibility.",
+          "No live payment account, gateway activation, financial transaction or production data-residency change occurs without explicit approval."
+        ],
+        "evidence": [],
+        "questions": [
+          {
+            "id": "market.operating_country",
+            "type": "business_decision",
+            "question": "Which country will the business legally operate from (where is the entity registered)?",
+            "why_it_matters": "Merchant eligibility, settlement, tax, invoicing and regulatory applicability depend on the operating/legal country, not on conversation language.",
+            "options": [
+              {
+                "label": "AE",
+                "consequences": "Use AE merchant/legal policy and verify providers for AE."
+              },
+              {
+                "label": "DE",
+                "consequences": "Use DE merchant/legal policy and verify providers for DE."
+              },
+              {
+                "label": "FR",
+                "consequences": "Use FR merchant/legal policy and verify providers for FR."
+              },
+              {
+                "label": "GB",
+                "consequences": "Use GB merchant/legal policy and verify providers for GB."
+              },
+              {
+                "label": "IR",
+                "consequences": "Use IR merchant/legal policy and verify providers for IR."
+              }
+            ],
+            "recommended_option": null,
+            "reason": "No explicit operating country or project market config was found; conversation language is not sufficient evidence.",
+            "required": true,
+            "safe_default": ""
+          },
+          {
+            "id": "market.customer_countries",
+            "type": "business_decision",
+            "question": "Which countries are the primary customers/target markets in?",
+            "why_it_matters": "Customer country affects currency, payment methods, shipping, localization and international SEO, separately from merchant settlement eligibility.",
+            "options": [
+              {
+                "label": "AE",
+                "consequences": "Localize and route customer experience for AE."
+              },
+              {
+                "label": "DE",
+                "consequences": "Localize and route customer experience for DE."
+              },
+              {
+                "label": "FR",
+                "consequences": "Localize and route customer experience for FR."
+              },
+              {
+                "label": "GB",
+                "consequences": "Localize and route customer experience for GB."
+              },
+              {
+                "label": "IR",
+                "consequences": "Localize and route customer experience for IR."
+              }
+            ],
+            "recommended_option": null,
+            "reason": "No target/customer market was stated in the request or project config.",
+            "required": true,
+            "safe_default": ""
+          }
+        ],
+        "research_requirements": {
+          "trigger": "market-dependent decisions (payments, tax, localization, SEO, compliance, logistics)",
+          "baseline": {
+            "query_families": 5,
+            "substantively_inspected": 30,
+            "primary_sources": 10,
+            "source_categories": 3,
+            "counter_research_rounds": 3,
+            "provider_alternatives": 3
+          },
+          "queries": [
+            "target market business merchant eligibility official payment providers",
+            "target market VAT tax e-invoicing official authority",
+            "target market data protection consumer protection official regulator",
+            "target market international SEO hreflang official search documentation",
+            "target market local payment methods fees settlement alternatives limitations"
+          ],
+          "note": "Use DeepResearchEngine with official/local-language sources; catalog packs alone do not satisfy these numerical floors."
+        },
+        "generated_at": "2026-12-21T05:34:37Z"
+      },
+      "research_plan": {
+        "required": false,
+        "status": "not_required"
+      },
+      "capability_plan": {
+        "required": [
+          "codebase.index",
+          "quality.gate",
+          "dependency.intelligence",
+          "universal.language-registry",
+          "root_cause.investigation",
+          "repair.transactional",
+          "test.runner",
+          "Framework packaging/build validation",
+          "UI tests or smoke launch",
+          "Installer/update smoke check",
+          "Crash/log inspection"
+        ],
+        "active_acquired": [],
+        "missing": [
+          {
+            "gap_id": "parser.toml",
+            "category": "missing_parser",
+            "description": "No active TOML parser capability is registered; parse and validate toml configuration files.",
+            "capability_kind": "parser",
+            "target": "toml",
+            "evidence": [
+              "2 TOML file(s) observed",
+              "file: pyproject.toml",
+              "file: adapters/codex/config.example.toml"
+            ],
+            "source": "project_scan",
+            "required_approval": false,
+            "metadata": {
+              "detected_files": [
+                "pyproject.toml",
+                "adapters/codex/config.example.toml"
+              ]
+            }
+          },
+          {
+            "gap_id": "parser.yaml",
+            "category": "missing_parser",
+            "description": "No active YAML parser capability is registered; parse yaml safely with safe_load.",
+            "capability_kind": "parser",
+            "target": "yaml",
+            "evidence": [
+              "1 YAML file(s) observed",
+              "file: release/builder-debug.yml"
+            ],
+            "source": "project_scan",
+            "required_approval": false,
+            "metadata": {
+              "detected_files": [
+                "release/builder-debug.yml"
+              ]
+            }
+          }
+        ],
+        "gaps": [
+          {
+            "gap_id": "parser.toml",
+            "category": "missing_parser",
+            "description": "No active TOML parser capability is registered; parse and validate toml configuration files.",
+            "capability_kind": "parser",
+            "target": "toml",
+            "evidence": [
+              "2 TOML file(s) observed",
+              "file: pyproject.toml",
+              "file: adapters/codex/config.example.toml"
+            ],
+            "source": "project_scan",
+            "required_approval": false,
+            "metadata": {
+              "detected_files": [
+                "pyproject.toml",
+                "adapters/codex/config.example.toml"
+              ]
+            }
+          },
+          {
+            "gap_id": "parser.yaml",
+            "category": "missing_parser",
+            "description": "No active YAML parser capability is registered; parse yaml safely with safe_load.",
+            "capability_kind": "parser",
+            "target": "yaml",
+            "evidence": [
+              "1 YAML file(s) observed",
+              "file: release/builder-debug.yml"
+            ],
+            "source": "project_scan",
+            "required_approval": false,
+            "metadata": {
+              "detected_files": [
+                "release/builder-debug.yml"
+              ]
+            }
+          }
+        ],
+        "actions": [
+          {
+            "gap_id": "parser.toml",
+            "action": "acquire_safe_internal_adapter",
+            "automatic_allowed": true,
+            "requires_approval": false
+          },
+          {
+            "gap_id": "parser.yaml",
+            "action": "acquire_safe_internal_adapter",
+            "automatic_allowed": true,
+            "requires_approval": false
+          }
+        ],
+        "policy": "Reuse verified active capabilities; acquire low-risk internal adapters through isolated POC/conformance/security review; privileged installs only with explicit approval."
+      },
+      "agents": [
+        {
+          "role": "repository_investigator",
+          "responsibility": "Owns repository discovery, structure and evidence collection."
+        },
+        {
+          "role": "domain_analyst",
+          "responsibility": "Owns business rules, workflows, domain gaps and requirement classification."
+        },
+        {
+          "role": "product_architect",
+          "responsibility": "Owns product scope, requirements and acceptance criteria."
+        },
+        {
+          "role": "software_architect",
+          "responsibility": "Owns architecture options, module boundaries and trade-offs."
+        },
+        {
+          "role": "implementation_engineer",
+          "responsibility": "Owns complete implementation and regression tests."
+        },
+        {
+          "role": "test_engineer",
+          "responsibility": "Owns behavior-focused verification."
+        },
+        {
+          "role": "independent_code_reviewer",
+          "responsibility": "Owns independent review and truthful completion."
+        }
+      ],
+      "task_graph": {
+        "revision": 1,
+        "counts": {
+          "pending": 7
+        },
+        "tasks": [
+          {
+            "id": "discover",
+            "title": "Discover project technologies, files and constraints",
+            "kind": "discovery",
+            "description": "",
+            "priority": 1,
+            "risk": "low",
+            "depends_on": [],
+            "status": "pending",
+            "evidence": [],
+            "expected_outcome": "Weighted language/framework inventory, dependency traps and candidate repair defects recorded",
+            "actual_outcome": "",
+            "verification_status": "not_run",
+            "metadata": {
+              "advisory": true,
+              "decision_owner": "AI"
+            },
+            "objective": "Weighted language/framework inventory, dependency traps and candidate repair defects recorded",
+            "inputs": [
+              "user request",
+              "validated repository context",
+              "universal technology inventory",
+              "existing tests and evidence"
+            ],
+            "assigned_agent": "repository_investigator",
+            "required_capabilities": [
+              "codebase.index",
+              "test.runner",
+              "UI tests or smoke launch"
+            ],
+            "evidence_requirements": [
+              "Observed facts must cite repository/tool evidence and timestamps where relevant.",
+              "Executed checks must record command, status and output; unexecuted checks are NOT_RUN/BLOCKED.",
+              "Independent review verdict for any project file change."
+            ],
+            "permission_requirements": [
+              "read.project",
+              "run.tests",
+              "write.memory",
+              "write.source"
+            ],
+            "acceptance_criteria": [
+              "Weighted language/framework inventory, dependency traps and candidate repair defects recorded",
+              "No unverified completion claim; unresolved items reported honestly."
+            ],
+            "validation_procedure": "Execute applicable Dynamic Quality Gate checks and review actual diff/evidence.",
+            "retry_policy": "Bounded retries (max 2 strategy-changing attempts); never repeat an identical failed hypothesis/action signature.",
+            "rollback_procedure": "State persistence is atomic; invalidated evidence triggers re-planning.",
+            "created_at": "2026-12-21T05:34:37Z",
+            "updated_at": "2026-12-21T05:34:37Z"
+          },
+          {
+            "id": "analyze",
+            "title": "Analyze architecture, dependencies and static risks",
+            "kind": "analysis",
+            "description": "",
+            "priority": 2,
+            "risk": "low",
+            "depends_on": [
+              "discover"
+            ],
+            "status": "pending",
+            "evidence": [],
+            "expected_outcome": "Evidence-backed architecture profile and findings",
+            "actual_outcome": "",
+            "verification_status": "not_run",
+            "metadata": {
+              "advisory": true,
+              "decision_owner": "AI"
+            },
+            "objective": "Evidence-backed architecture profile and findings",
+            "inputs": [
+              "user request",
+              "validated repository context",
+              "universal technology inventory",
+              "existing tests and evidence"
+            ],
+            "assigned_agent": "software_architect",
+            "required_capabilities": [
+              "codebase.index",
+              "test.runner",
+              "UI tests or smoke launch"
+            ],
+            "evidence_requirements": [
+              "Observed facts must cite repository/tool evidence and timestamps where relevant.",
+              "Executed checks must record command, status and output; unexecuted checks are NOT_RUN/BLOCKED.",
+              "Independent review verdict for any project file change."
+            ],
+            "permission_requirements": [
+              "read.project",
+              "run.tests",
+              "write.memory",
+              "write.source"
+            ],
+            "acceptance_criteria": [
+              "Evidence-backed architecture profile and findings",
+              "No unverified completion claim; unresolved items reported honestly."
+            ],
+            "validation_procedure": "Execute applicable Dynamic Quality Gate checks and review actual diff/evidence.",
+            "retry_policy": "Bounded retries (max 2 strategy-changing attempts); never repeat an identical failed hypothesis/action signature.",
+            "rollback_procedure": "State persistence is atomic; invalidated evidence triggers re-planning.",
+            "created_at": "2026-12-21T05:34:37Z",
+            "updated_at": "2026-12-21T05:34:37Z"
+          },
+          {
+            "id": "investigate",
+            "title": "Investigate applicable checks and test needs",
+            "kind": "investigation",
+            "description": "",
+            "priority": 2,
+            "risk": "low",
+            "depends_on": [
+              "analyze"
+            ],
+            "status": "pending",
+            "evidence": [],
+            "expected_outcome": "Quality plan and behavior-oriented test needs discovered",
+            "actual_outcome": "",
+            "verification_status": "not_run",
+            "metadata": {
+              "advisory": true,
+              "decision_owner": "AI"
+            },
+            "objective": "Quality plan and behavior-oriented test needs discovered",
+            "inputs": [
+              "user request",
+              "validated repository context",
+              "universal technology inventory",
+              "existing tests and evidence"
+            ],
+            "assigned_agent": "repository_investigator",
+            "required_capabilities": [
+              "codebase.index",
+              "test.runner",
+              "UI tests or smoke launch"
+            ],
+            "evidence_requirements": [
+              "Observed facts must cite repository/tool evidence and timestamps where relevant.",
+              "Executed checks must record command, status and output; unexecuted checks are NOT_RUN/BLOCKED.",
+              "Independent review verdict for any project file change."
+            ],
+            "permission_requirements": [
+              "read.project",
+              "run.tests",
+              "write.memory",
+              "write.source"
+            ],
+            "acceptance_criteria": [
+              "Quality plan and behavior-oriented test needs discovered",
+              "No unverified completion claim; unresolved items reported honestly."
+            ],
+            "validation_procedure": "Execute applicable Dynamic Quality Gate checks and review actual diff/evidence.",
+            "retry_policy": "Bounded retries (max 2 strategy-changing attempts); never repeat an identical failed hypothesis/action signature.",
+            "rollback_procedure": "State persistence is atomic; invalidated evidence triggers re-planning.",
+            "created_at": "2026-12-21T05:34:37Z",
+            "updated_at": "2026-12-21T05:34:37Z"
+          },
+          {
+            "id": "plan",
+            "title": "Select the next evidence-driven action",
+            "kind": "planning",
+            "description": "",
+            "priority": 2,
+            "risk": "low",
+            "depends_on": [
+              "investigate"
+            ],
+            "status": "pending",
+            "evidence": [],
+            "expected_outcome": "Task graph prioritized with explicit next state",
+            "actual_outcome": "",
+            "verification_status": "not_run",
+            "metadata": {
+              "advisory": true,
+              "decision_owner": "AI"
+            },
+            "objective": "Task graph prioritized with explicit next state",
+            "inputs": [
+              "user request",
+              "validated repository context",
+              "universal technology inventory",
+              "existing tests and evidence"
+            ],
+            "assigned_agent": "software_architect",
+            "required_capabilities": [
+              "codebase.index",
+              "test.runner",
+              "UI tests or smoke launch"
+            ],
+            "evidence_requirements": [
+              "Observed facts must cite repository/tool evidence and timestamps where relevant.",
+              "Executed checks must record command, status and output; unexecuted checks are NOT_RUN/BLOCKED.",
+              "Independent review verdict for any project file change."
+            ],
+            "permission_requirements": [
+              "read.project",
+              "run.tests",
+              "write.memory",
+              "write.source"
+            ],
+            "acceptance_criteria": [
+              "Task graph prioritized with explicit next state",
+              "No unverified completion claim; unresolved items reported honestly."
+            ],
+            "validation_procedure": "Cross-check findings/plan against repository evidence and explicit report sections.",
+            "retry_policy": "Bounded retries (max 2 strategy-changing attempts); never repeat an identical failed hypothesis/action signature.",
+            "rollback_procedure": "State persistence is atomic; invalidated evidence triggers re-planning.",
+            "created_at": "2026-12-21T05:34:37Z",
+            "updated_at": "2026-12-21T05:34:37Z"
+          },
+          {
+            "id": "baseline",
+            "title": "Execute discovered native quality checks",
+            "kind": "verification",
+            "description": "",
+            "priority": 2,
+            "risk": "low",
+            "depends_on": [
+              "plan"
+            ],
+            "status": "pending",
+            "evidence": [],
+            "expected_outcome": "Each applicable check has executed evidence or an explicit blocked/not-run result",
+            "actual_outcome": "",
+            "verification_status": "not_run",
+            "metadata": {
+              "advisory": true,
+              "decision_owner": "AI"
+            },
+            "objective": "Each applicable check has executed evidence or an explicit blocked/not-run result",
+            "inputs": [
+              "user request",
+              "validated repository context",
+              "universal technology inventory",
+              "existing tests and evidence"
+            ],
+            "assigned_agent": "test_engineer",
+            "required_capabilities": [
+              "codebase.index",
+              "test.runner",
+              "UI tests or smoke launch"
+            ],
+            "evidence_requirements": [
+              "Observed facts must cite repository/tool evidence and timestamps where relevant.",
+              "Executed checks must record command, status and output; unexecuted checks are NOT_RUN/BLOCKED.",
+              "Independent review verdict for any project file change."
+            ],
+            "permission_requirements": [
+              "read.project",
+              "run.tests",
+              "write.memory",
+              "write.source"
+            ],
+            "acceptance_criteria": [
+              "Each applicable check has executed evidence or an explicit blocked/not-run result",
+              "No unverified completion claim; unresolved items reported honestly."
+            ],
+            "validation_procedure": "Execute applicable Dynamic Quality Gate checks and review actual diff/evidence.",
+            "retry_policy": "Bounded retries (max 2 strategy-changing attempts); never repeat an identical failed hypothesis/action signature.",
+            "rollback_procedure": "State persistence is atomic; invalidated evidence triggers re-planning.",
+            "created_at": "2026-12-21T05:34:37Z",
+            "updated_at": "2026-12-21T05:34:37Z"
+          },
+          {
+            "id": "review",
+            "title": "Independently review actual changes",
+            "kind": "review",
+            "description": "",
+            "priority": 2,
+            "risk": "low",
+            "depends_on": [
+              "plan"
+            ],
+            "status": "pending",
+            "evidence": [],
+            "expected_outcome": "Diff scope, added secrets, shortcuts and post-repair drift verified",
+            "actual_outcome": "",
+            "verification_status": "not_run",
+            "metadata": {
+              "advisory": true,
+              "decision_owner": "AI"
+            },
+            "objective": "Diff scope, added secrets, shortcuts and post-repair drift verified",
+            "inputs": [
+              "user request",
+              "validated repository context",
+              "universal technology inventory",
+              "existing tests and evidence"
+            ],
+            "assigned_agent": "independent_code_reviewer",
+            "required_capabilities": [
+              "codebase.index",
+              "test.runner",
+              "UI tests or smoke launch"
+            ],
+            "evidence_requirements": [
+              "Observed facts must cite repository/tool evidence and timestamps where relevant.",
+              "Executed checks must record command, status and output; unexecuted checks are NOT_RUN/BLOCKED.",
+              "Independent review verdict for any project file change."
+            ],
+            "permission_requirements": [
+              "read.project",
+              "run.tests",
+              "write.memory",
+              "write.source"
+            ],
+            "acceptance_criteria": [
+              "Diff scope, added secrets, shortcuts and post-repair drift verified",
+              "No unverified completion claim; unresolved items reported honestly."
+            ],
+            "validation_procedure": "Execute applicable Dynamic Quality Gate checks and review actual diff/evidence.",
+            "retry_policy": "Bounded retries (max 2 strategy-changing attempts); never repeat an identical failed hypothesis/action signature.",
+            "rollback_procedure": "RepairEngine exact byte snapshot rollback on failed validation/review; Report Mode makes no changes.",
+            "created_at": "2026-12-21T05:34:37Z",
+            "updated_at": "2026-12-21T05:34:37Z"
+          },
+          {
+            "id": "verify",
+            "title": "Evaluate final completion and produce report",
+            "kind": "verification",
+            "description": "",
+            "priority": 1,
+            "risk": "low",
+            "depends_on": [
+              "baseline",
+              "review"
+            ],
+            "status": "pending",
+            "evidence": [],
+            "expected_outcome": "PASS/FAIL/BLOCKED verdict supported by fresh evidence",
+            "actual_outcome": "",
+            "verification_status": "not_run",
+            "metadata": {
+              "advisory": true,
+              "decision_owner": "AI"
+            },
+            "objective": "PASS/FAIL/BLOCKED verdict supported by fresh evidence",
+            "inputs": [
+              "user request",
+              "validated repository context",
+              "universal technology inventory",
+              "existing tests and evidence"
+            ],
+            "assigned_agent": "test_engineer",
+            "required_capabilities": [
+              "codebase.index",
+              "test.runner",
+              "UI tests or smoke launch"
+            ],
+            "evidence_requirements": [
+              "Observed facts must cite repository/tool evidence and timestamps where relevant.",
+              "Executed checks must record command, status and output; unexecuted checks are NOT_RUN/BLOCKED.",
+              "Independent review verdict for any project file change."
+            ],
+            "permission_requirements": [
+              "read.project",
+              "run.tests",
+              "write.memory",
+              "write.source"
+            ],
+            "acceptance_criteria": [
+              "PASS/FAIL/BLOCKED verdict supported by fresh evidence",
+              "No unverified completion claim; unresolved items reported honestly."
+            ],
+            "validation_procedure": "Execute applicable Dynamic Quality Gate checks and review actual diff/evidence.",
+            "retry_policy": "Bounded retries (max 2 strategy-changing attempts); never repeat an identical failed hypothesis/action signature.",
+            "rollback_procedure": "State persistence is atomic; invalidated evidence triggers re-planning.",
+            "created_at": "2026-12-21T05:34:37Z",
+            "updated_at": "2026-12-21T05:34:37Z"
+          }
+        ]
+      },
+      "questions": [],
+      "assumptions": [
+        "Deep Engineering is the default invariant; irrelevant checks may be skipped only with an explicit reason in the plan/report.",
+        "Conversation language is not treated as the business jurisdiction.",
+        "Deep Engineering is applied by default; phases/tools are selected by relevance with explicit reasons, not by a shallow mode."
+      ],
+      "decisions": [
+        {
+          "id": "dec-plan-65709c0993ac",
+          "decision_type": "assumption",
+          "statement": "Deep Engineering is applied by default; phases/tools are selected by relevance with explicit reasons, not by a shallow mode.",
+          "source": "ENGINEERING_INFERENCE",
+          "evidence": [
+            "DEO invariant"
+          ],
+          "status": "active"
+        }
+      ],
+      "risk": "medium",
+      "permissions": [
+        "read.project",
+        "run.tests",
+        "write.memory",
+        "write.source"
+      ],
+      "evidence_requirements": [
+        "Every finding cites concrete repository/tool/test/browser evidence or is labelled inference/hypothesis/assumption.",
+        "Missing capability, unavailable tool, disabled network or unexecuted check is reported BLOCKED/NOT_RUN/NEEDS_EXTERNAL_VERIFICATION, never PASS.",
+        "Changes require targeted validation, broader regression checks and independent review."
+      ],
+      "acceptance_criteria": [
+        "Requested outcome is addressed in the appropriate Report/Debug/Full Engineering scope.",
+        "All executed required checks pass with fresh evidence; unresolved items are listed with reasons.",
+        "Report separates current status, root causes, applied fixes, project gaps, upgrade proposals and validation."
+      ],
+      "validation_procedure": "Dynamic Quality Gate discovered checks + specialized evidence (browser/research/security/performance) + independent diff review for changes.",
+      "retry_policy": "Bounded attempts with changed hypothesis/strategy; identical failed signatures are not retried.",
+      "rollback_procedure": "Transactional RepairEngine exact rollback; Report Mode read-only; no production/external side effects without approval.",
+      "report_sections": [
+        "current_status",
+        "root_causes",
+        "debug_and_fixes",
+        "project_gaps",
+        "upgrade_proposals",
+        "validation",
+        "finding_classification"
+      ],
+      "needs_human_input": false,
+      "status": "ready",
+      "created_at": "2026-12-21T05:34:37Z",
+      "decision_authority": "AI",
+      "assistance_model": "AI-First, NeuroForge-Assisted",
+      "task_graph_advisory": true,
+      "strategy_is_suggestion": true,
+      "alternative_strategies": [
+        "DEO suggestion: discover scope, design the best-first change, implement with tests, review and verify.",
+        "Incremental native slices: deliver a small working change first, verify it, then extend.",
+        "Risk-first: tackle the highest-uncertainty integration or data boundary with an experiment before broad edits.",
+        "Parallel workstreams: split independent modules or verification tasks across native tools or subagents."
+      ],
+      "cognitive_sovereignty": {
+        "principle": "COGNITIVE_SOVEREIGNTY",
+        "model": "AI-First, NeuroForge-Assisted",
+        "statement": "The AI is the engineering lead and owns intent understanding, reasoning, strategy, tool selection, investigation, debugging, implementation decisions and final engineering judgment. NeuroForge is an optional, model-independent assistance and oversight layer.",
+        "ai_owns": [
+          "understand_user_intent",
+          "choose_engineering_strategy",
+          "research_and_source_selection",
+          "tool_selection_and_execution",
+          "architecture_and_technology_selection",
+          "debugging_and_root_cause_analysis",
+          "implementation_decisions",
+          "verification_strategy",
+          "final_engineering_judgment"
+        ],
+        "neuroforge_provides": [
+          "protocol_reminders",
+          "blind_spot_detection",
+          "evidence_and_quality_checks",
+          "security_and_approval_reminders"
+        ],
+        "human_authority": "Human authority over protected operations remains mandatory.",
+        "non_exclusive": [
+          "The AI may use NeuroForge capabilities, ignore non-mandatory suggestions, or continue without them.",
+          "The AI may choose its own strategy, tools, research methods and native host capabilities.",
+          "NeuroForge tracks work; it does not control reasoning or force fixed workflows.",
+          "Missing tools or zero scanner results never end independent investigation."
+        ],
+        "safety_boundaries": [
+          "Git push and release publication require explicit user authorization.",
+          "Deployment, destructive operations, production database changes and irreversible operations require explicit approval.",
+          "Secrets, real financial transactions, real SMS/email actions and privileged installations require explicit approval.",
+          "High-risk dependency upgrades require approval; read-only inspection, local analysis and reversible local work are not blocked.",
+          "AI autonomy never overrides genuine security policies or user restrictions."
+        ],
+        "anti_patterns": [
+          "NeuroForge-only execution",
+          "Mandatory internal tool routing",
+          "Planner-controlled reasoning",
+          "Treating tool output as unquestionable truth",
+          "Empty result interpreted as absence",
+          "Fixed workflows treated as universal",
+          "Internal workflow completion presented as engineering completion",
+          "NeuroForge becoming a prerequisite for basic AI engineering"
+        ]
+      }
+    },
+    "assistance": {
+      "identity": "AI-First, NeuroForge-Assisted",
+      "cognitive_sovereignty": "COGNITIVE_SOVEREIGNTY",
+      "decision_authority": "AI",
+      "assistance_role": "optional_advisory_and_oversight",
+      "statement": "The AI is the engineering lead and owns intent understanding, reasoning, strategy, tool selection, investigation, debugging, implementation decisions and final engineering judgment. NeuroForge is an optional, model-independent assistance and oversight layer.",
+      "principles": [
+        "Cognitive Sovereignty: the AI owns engineering thinking and decisions.",
+        "Non-Exclusive Assistance: NeuroForge is optional; native host tools and external methods remain valid.",
+        "Proactive Blind-Spot Awareness: NeuroForge surfaces possible omissions as reminders, not commands.",
+        "Evidence-Based Oversight: tool results are evidence to evaluate, not unquestionable truth.",
+        "Human Authority: safety, authorization and approval boundaries remain in force."
+      ],
+      "anti_patterns": [
+        "NeuroForge-only execution",
+        "Mandatory internal tool routing",
+        "Planner-controlled reasoning",
+        "Treating tool output as unquestionable truth",
+        "Empty result interpreted as absence",
+        "Fixed workflows treated as universal",
+        "Internal workflow completion presented as engineering completion",
+        "NeuroForge becoming a prerequisite for basic AI engineering"
+      ],
+      "authority_map": {
+        "understand_user_intent": "AI",
+        "choose_engineering_strategy": "AI",
+        "research_and_source_selection": "AI",
+        "tool_selection_and_execution": "AI",
+        "architecture_and_technology_selection": "AI",
+        "debugging_and_root_cause_analysis": "AI",
+        "implementation_decisions": "AI",
+        "verification_strategy": "AI",
+        "final_engineering_judgment": "AI",
+        "protocol_reminders": "NeuroForge (optional assistance)",
+        "blind_spot_detection": "NeuroForge (optional assistance)",
+        "evidence_and_quality_checks": "NeuroForge (optional assistance)",
+        "security_and_approval_reminders": "NeuroForge (optional assistance)",
+        "protected_operation_authorization": "User"
+      },
+      "safety_boundaries": [
+        "Git push and release publication require explicit user authorization.",
+        "Deployment, destructive operations, production database changes and irreversible operations require explicit approval.",
+        "Secrets, real financial transactions, real SMS/email actions and privileged installations require explicit approval.",
+        "High-risk dependency upgrades require approval; read-only inspection, local analysis and reversible local work are not blocked.",
+        "AI autonomy never overrides genuine security policies or user restrictions."
+      ],
+      "host_capabilities": {
+        "filesystem": {
+          "status": "unknown",
+          "reported_by_host": false,
+          "native_tools_permitted": true,
+          "note": "Unknown is not claimed as available; the AI may still use native host tools where they exist."
+        },
+        "shell": {
+          "status": "unknown",
+          "reported_by_host": false,
+          "native_tools_permitted": true,
+          "note": "Unknown is not claimed as available; the AI may still use native host tools where they exist."
+        },
+        "browser": {
+          "status": "unknown",
+          "reported_by_host": false,
+          "native_tools_permitted": true,
+          "note": "Unknown is not claimed as available; the AI may still use native host tools where they exist."
+        },
+        "image_view": {
+          "status": "unknown",
+          "reported_by_host": false,
+          "native_tools_permitted": true,
+          "note": "Unknown is not claimed as available; the AI may still use native host tools where they exist."
+        },
+        "network": {
+          "status": "unknown",
+          "reported_by_host": false,
+          "native_tools_permitted": true,
+          "note": "Unknown is not claimed as available; the AI may still use native host tools where they exist."
+        },
+        "database": {
+          "status": "unknown",
+          "reported_by_host": false,
+          "native_tools_permitted": true,
+          "note": "Unknown is not claimed as available; the AI may still use native host tools where they exist."
+        },
+        "tests": {
+          "status": "unknown",
+          "reported_by_host": false,
+          "native_tools_permitted": true,
+          "note": "Unknown is not claimed as available; the AI may still use native host tools where they exist."
+        },
+        "package_metadata": {
+          "status": "unknown",
+          "reported_by_host": false,
+          "native_tools_permitted": true,
+          "note": "Unknown is not claimed as available; the AI may still use native host tools where they exist."
+        }
+      },
+      "host_capability_policy": "Host capabilities are reported only from actual host facts; unknown is not claimed as available. NeuroForge never replaces or gates native host tools.",
+      "assistance": {
+        "decision_authority": "AI",
+        "non_exclusive": true,
+        "optional_by_default": true,
+        "catalog": [
+          "repository_inspection",
+          "dependency_scan",
+          "test_quality_review",
+          "result_consistency_review",
+          "deployment_readiness",
+          "performance_analysis",
+          "browser_audit",
+          "security_review",
+          "protocol_reminders",
+          "evidence_and_decision_ledger",
+          "capability_acquisition",
+          "global_knowledge",
+          "hpei"
+        ]
+      },
+      "catalog": [
+        {
+          "name": "repository_inspection",
+          "purpose": "Index project structure, symbols, routes and dependency graphs as optional context.",
+          "inputs": [
+            "project root"
+          ],
+          "outputs": [
+            "architecture summary",
+            "indexed evidence"
+          ],
+          "limitations": [
+            "Heuristics can miss dynamic behavior or unsupported syntax."
+          ],
+          "side_effects": "Reads project files; may write index state under .neuroforge.",
+          "optional": true,
+          "native_alternative": "Read files, ripgrep and inspect the repository directly with native host tools."
+        },
+        {
+          "name": "dependency_scan",
+          "purpose": "Resolve nested Python requirements references and optionally query OSV for pinned packages.",
+          "inputs": [
+            "project root",
+            "online opt-in"
+          ],
+          "outputs": [
+            "dependency inventory",
+            "advisory findings"
+          ],
+          "limitations": [
+            "Unpinned ranges remain unknown; non-Python ecosystems are partial."
+          ],
+          "side_effects": "Read-only; network only when online is explicitly enabled.",
+          "optional": true,
+          "native_alternative": "Inspect requirements files, package metadata and installed environments directly."
+        },
+        {
+          "name": "test_quality_review",
+          "purpose": "Statically review test methods including unittest class methods for weak patterns.",
+          "inputs": [
+            "test paths"
+          ],
+          "outputs": [
+            "per-test quality findings and coverage state"
+          ],
+          "limitations": [
+            "Static heuristics do not measure runtime flakiness or semantic adequacy."
+          ],
+          "side_effects": "Read-only.",
+          "optional": true,
+          "native_alternative": "Run tests, read assertions and perform mutation or manual test review."
+        },
+        {
+          "name": "result_consistency_review",
+          "purpose": "Flag suspicious zero or incomplete tool results and suggest independent verification.",
+          "inputs": [
+            "tool output",
+            "project evidence"
+          ],
+          "outputs": [
+            "blind-spot reminders with evidence and recommended checks"
+          ],
+          "limitations": [
+            "Reminders are advisory; they do not prove a defect or dictate work."
+          ],
+          "side_effects": "Read-only.",
+          "optional": true,
+          "native_alternative": "Challenge results yourself by reading the referenced files and running experiments."
+        },
+        {
+          "name": "deployment_readiness",
+          "purpose": "Review production configuration hygiene from repository evidence.",
+          "inputs": [
+            "project root",
+            "optional effective production config evidence"
+          ],
+          "outputs": [
+            "readiness items with pass/fail/unknown statuses"
+          ],
+          "limitations": [
+            "Repository inspection cannot prove live environment values without evidence."
+          ],
+          "side_effects": "Read-only.",
+          "optional": true,
+          "native_alternative": "Inspect environment, server config, headers and runtime settings directly."
+        },
+        {
+          "name": "performance_analysis",
+          "purpose": "Find static performance leads and run isolated query-plan measurements.",
+          "inputs": [
+            "project root",
+            "optional SQLite database and workload columns"
+          ],
+          "outputs": [
+            "candidate findings and measurement gaps"
+          ],
+          "limitations": [
+            "Static leads are not proof of a bottleneck; migrations and temp files are excluded."
+          ],
+          "side_effects": "Read-only; measurement helpers do not change production data.",
+          "optional": true,
+          "native_alternative": "Profile the application with native tools, query counters, traces and load measurements."
+        },
+        {
+          "name": "browser_audit",
+          "purpose": "Run optional real-browser audits for overflow, accessibility, console and network issues.",
+          "inputs": [
+            "isolated or authorized URL",
+            "viewports"
+          ],
+          "outputs": [
+            "issues and screenshots"
+          ],
+          "limitations": [
+            "Requires Playwright and explicit authorization for non-local targets."
+          ],
+          "side_effects": "Opens pages in a headless browser; read-only unless a separate repair is authorized.",
+          "optional": true,
+          "native_alternative": "Use native browser or Playwright tools directly and inspect the page yourself."
+        },
+        {
+          "name": "security_review",
+          "purpose": "Combine static secret/configuration checks with optional authorized HTTP header observations.",
+          "inputs": [
+            "project root",
+            "optional authorized URL"
+          ],
+          "outputs": [
+            "confirmed observations and potential findings"
+          ],
+          "limitations": [
+            "Not a penetration test; reachability and business impact need confirmation."
+          ],
+          "side_effects": "Read-only; network only for authorized URL checks.",
+          "optional": true,
+          "native_alternative": "Read auth code, inspect configuration, test callbacks and review advisories directly."
+        },
+        {
+          "name": "protocol_reminders",
+          "purpose": "Offer concise context-relevant checklists for common engineering disciplines.",
+          "inputs": [
+            "task context",
+            "optional topic"
+          ],
+          "outputs": [
+            "checklist reminders"
+          ],
+          "limitations": [
+            "Guidance only; never a mandatory execution template."
+          ],
+          "side_effects": "None.",
+          "optional": true,
+          "native_alternative": "Apply your own engineering checklist and judgment."
+        },
+        {
+          "name": "evidence_and_decision_ledger",
+          "purpose": "Separate observed facts, verified results, inferences, hypotheses and recommendations.",
+          "inputs": [
+            "claims",
+            "evidence sources"
+          ],
+          "outputs": [
+            "traceable ledger entries"
+          ],
+          "limitations": [
+            "Recording a hypothesis never converts it into a confirmed fact."
+          ],
+          "side_effects": "Writes optional state under .neuroforge.",
+          "optional": true,
+          "native_alternative": "Keep your own evidence notes and cite observed command output."
+        },
+        {
+          "name": "capability_acquisition",
+          "purpose": "Design, test in isolation and register optional adapters when a genuine capability gap exists.",
+          "inputs": [
+            "capability gap",
+            "approval for privileged installs"
+          ],
+          "outputs": [
+            "verified optional adapter or honest plan"
+          ],
+          "limitations": [
+            "Privileged installs require approval; missing capability is not a dead end."
+          ],
+          "side_effects": "May write installed adapters under .neuroforge/capabilities after conformance and security review.",
+          "optional": true,
+          "native_alternative": "Implement a small local script or experiment yourself without installing anything."
+        },
+        {
+          "name": "global_knowledge",
+          "purpose": "Offer governed prior experience as a non-primary research source.",
+          "inputs": [
+            "query",
+            "optional project context"
+          ],
+          "outputs": [
+            "candidate knowledge with provenance and validation level"
+          ],
+          "limitations": [
+            "Prior experience is not a substitute for current project evidence; always verify."
+          ],
+          "side_effects": "Reads local knowledge store.",
+          "optional": true,
+          "native_alternative": "Research primary sources or test the idea directly in the current project."
+        },
+        {
+          "name": "hpei",
+          "purpose": "Ask human-experience and product-quality questions when technical checks pass.",
+          "inputs": [
+            "UI/UX evidence",
+            "page metrics"
+          ],
+          "outputs": [
+            "experience gaps and reminder questions"
+          ],
+          "limitations": [
+            "Simulated heuristics are not human validation."
+          ],
+          "side_effects": "Read-only.",
+          "optional": true,
+          "native_alternative": "Review the rendered product with users and your own product judgment."
+        }
+      ],
+      "protocols": {
+        "debugging": [
+          "Reproduce the symptom from evidence before changing code.",
+          "List competing hypotheses and test them independently.",
+          "Verify the original symptom after the change."
+        ],
+        "root_cause_analysis": [
+          "Separate symptom, trigger and underlying cause.",
+          "Trace data and control flow to the origin; do not stop at the first plausible line.",
+          "State confidence and what would falsify the hypothesis."
+        ],
+        "software_architecture": [
+          "Check module boundaries, dependency direction and existing patterns.",
+          "Prefer the smallest coherent change that preserves working architecture.",
+          "Record material trade-offs and rollback options."
+        ],
+        "security": [
+          "Check authorization on every sensitive action, not only hidden UI.",
+          "Keep secrets out of code, logs reports and shared tables.",
+          "Verify dependency, configuration and callback assumptions with evidence."
+        ],
+        "performance": [
+          "Measure a baseline before optimizing.",
+          "Distinguish runtime hot paths from migrations, fixtures and temporary scripts.",
+          "Compare before/after on the same workload."
+        ],
+        "testing": [
+          "Write a failing regression test before fixing a defect where practical.",
+          "Exercise boundaries, invalid input and negative paths.",
+          "Never treat zero analyzed tests as perfect quality."
+        ],
+        "browser_engineering": [
+          "Verify rendered behavior in a real browser, not only HTML strings.",
+          "Check console, failed requests, overflow, broken images and key journeys.",
+          "Cover mobile and desktop viewports when layout is affected."
+        ],
+        "accessibility": [
+          "Ensure every input has a programmatic label and controls have accessible names.",
+          "Check contrast, focus order, keyboard use and text size.",
+          "Confirm fixes in the rendered page."
+        ],
+        "deployment": [
+          "Verify effective production configuration, not only presence of env hooks.",
+          "Confirm health checks, backups, TLS and secure cookie behavior.",
+          "Keep deployment and release behind explicit approval."
+        ],
+        "database_migrations": [
+          "Check migration state and reversibility before altering schemas.",
+          "Test against realistic data and back up before destructive changes.",
+          "Never silently rewrite existing migrations."
+        ],
+        "dependency_management": [
+          "Follow nested requirement and lock references recursively.",
+          "Compare declared and installed versions; verify advisories with OSV.",
+          "Run tests after upgrades and treat unpinned ranges as unknown."
+        ],
+        "business_logic": [
+          "Trace the actual workflow, roles and ownership rules.",
+          "Separate explicit requirements from assumptions and optional ideas.",
+          "Add regression tests for each business rule touched."
+        ],
+        "game_engineering": [
+          "Balance visual realism with measurable runtime budget.",
+          "Verify asset licenses and platform limits.",
+          "Test real input, timing and frame behavior on target hardware when available."
+        ],
+        "ai_computer_vision": [
+          "Evaluate with representative data and explicit error metrics.",
+          "Record dataset, model and environment provenance.",
+          "Check latency, privacy and failure modes before claiming improvement."
+        ],
+        "country_specific_requirements": [
+          "Separate interface language from operating jurisdiction.",
+          "Verify payment, tax and privacy requirements against official local sources.",
+          "Treat country packs as references requiring current confirmation."
+        ],
+        "human_perception_product_quality": [
+          "Technical passing is not proof of clarity, trust or polish.",
+          "Ask what a first-time user notices, understands and feels unsure about.",
+          "Never present simulated heuristics as real human validation."
+        ]
+      }
+    },
+    "delivery_lifecycle": {
+      "request": "پروژهٔ NeuroForge Studio ساخته و تأیید شده است؛ بک‌اند FastAPI/SQLite با موتور بدون تغییر NeuroForge، رابط React/TypeScript، میزبان Electron، Installer NSIS و مستندات کامل. تغییر نهایی: حذف نویز .neuroforge از scans تغییرات و شواهد تأیید تازه.",
+      "mode": "full_engineering",
+      "workflow": "general",
+      "phases": [
+        {
+          "phase": "DISCOVER",
+          "status": "execute",
+          "reason": "Validate repository, technologies, constraints and current state."
+        },
+        {
+          "phase": "UNDERSTAND",
+          "status": "execute",
+          "reason": "Resolve intent, scope, product requirements and ambiguity."
+        },
+        {
+          "phase": "MODEL",
+          "status": "execute",
+          "reason": "Build domain/workflow/architecture model; in debug scope keep it focused on affected behavior."
+        },
+        {
+          "phase": "PLAN",
+          "status": "execute",
+          "reason": "Create dependency-aware task graph with acceptance criteria and permissions."
+        },
+        {
+          "phase": "INVESTIGATE",
+          "status": "execute",
+          "reason": "Gather evidence, reproduce defects and research alternatives where uncertainty is material."
+        },
+        {
+          "phase": "IMPLEMENT",
+          "status": "execute",
+          "reason": "Implement verified changes transactionally."
+        },
+        {
+          "phase": "TEST",
+          "status": "execute",
+          "reason": "Report Mode runs no mutating checks; other modes execute focused and broader checks."
+        },
+        {
+          "phase": "REVIEW",
+          "status": "execute",
+          "reason": "Independent review of findings/changes; mandatory diff review for any edit."
+        },
+        {
+          "phase": "REPAIR",
+          "status": "conditional",
+          "reason": "Only when fresh validation fails and a bounded safe strategy exists; never repeat identical failed actions."
+        },
+        {
+          "phase": "VERIFY",
+          "status": "execute",
+          "reason": "Quality Gate and evidence-based completion; missing required checks cannot PASS."
+        },
+        {
+          "phase": "DOCUMENT",
+          "status": "conditional",
+          "reason": "Update docs/report when changes or decisions affect usage, architecture, operations or limitations."
+        },
+        {
+          "phase": "RELEASE",
+          "status": "requires_approval",
+          "reason": "No release requested; even so, any deployment/DNS/production change is out of scope and requires explicit approval."
+        }
+      ],
+      "research_required": false,
+      "release_policy": {
+        "requires_explicit_approval": true,
+        "auto_deploy": false,
+        "note": "Deployment, Git push, DNS, production infrastructure and destructive migrations always require explicit approval."
+      },
+      "principle": "Adaptive phases: execute only relevant work, but never skip essential verification silently."
+    },
+    "plan_file": "D:\\NeuroForge-Studio\\.neuroforge\\plans\\task-8d0381fa8647.md"
+  },
+  "blueprint": {
+    "request": "پروژهٔ NeuroForge Studio ساخته و تأیید شده است؛ بک‌اند FastAPI/SQLite با موتور بدون تغییر NeuroForge، رابط React/TypeScript، میزبان Electron، Installer NSIS و مستندات کامل. تغییر نهایی: حذف نویز .neuroforge از scans تغییرات و شواهد تأیید تازه.",
+    "goal": "پروژهٔ NeuroForge Studio ساخته و تأیید شده است؛ بک‌اند FastAPI/SQLite با موتور بدون تغییر NeuroForge، رابط React/TypeScript، میزبان Electron، Installer NSIS و م",
+    "mode": "full_engineering",
+    "current_state": "1186 indexed files (text (806), binary (331), typescript (23)); 1971 symbols; 1 routes; 0 models; 2 test files; stack: FastAPI, Playwright, React, SQLite, Uvicorn, Vite, httpx; style: API + SPA (React frontend, httpx backend).",
+    "steps": [
+      {
+        "order": 1,
+        "title": "Understand and confirm scope",
+        "description": "Inspect affected modules, dependency edges, routes and tests. Treat the request as the starting point, not the whole spec.",
+        "files": [
+          "backend/tests/test_studio_backend.py",
+          "backend/studio_backend/__main__.py",
+          "backend/studio_backend/adapters/neuroforge_core.py",
+          "backend/studio_backend/neuroforge_bridge.py",
+          "backend/tests/conftest.py",
+          "release/NeuroForge-Studio-Setup-0.1.0.exe.blockmap"
+        ],
+        "tests": [],
+        "done_when": "affected files and unknowns are mapped"
+      },
+      {
+        "order": 2,
+        "title": "Complete product discovery",
+        "description": "Separate essential/expected requirements from optional ideas and assumptions. Add discovered essentials to scope.",
+        "files": [],
+        "tests": [],
+        "done_when": "Product Requirements Blueprint is explicit"
+      },
+      {
+        "order": 3,
+        "title": "Design the best-first change",
+        "description": "Choose the best justified approach for this architecture; record significant technology/architecture decisions as ADRs. Keep API/migration compatibility.",
+        "files": [
+          "backend/tests/test_studio_backend.py",
+          "backend/studio_backend/__main__.py",
+          "backend/studio_backend/adapters/neuroforge_core.py",
+          "backend/studio_backend/neuroforge_bridge.py",
+          "backend/tests/conftest.py",
+          "release/NeuroForge-Studio-Setup-0.1.0.exe.blockmap",
+          "backend/studio_backend/vault.py",
+          "desktop/frontend/src/state/StudioContext.tsx"
+        ],
+        "tests": [],
+        "done_when": "design covers data model, API/UI contracts, error states, security and rollback"
+      },
+      {
+        "order": 4,
+        "title": "Implement completely",
+        "description": "Implement the requested work plus discovered essential requirements in one coherent change. No intentional quality deferral.",
+        "files": [
+          "backend/tests/test_studio_backend.py",
+          "backend/studio_backend/__main__.py",
+          "backend/studio_backend/adapters/neuroforge_core.py",
+          "backend/studio_backend/neuroforge_bridge.py",
+          "backend/tests/conftest.py",
+          "release/NeuroForge-Studio-Setup-0.1.0.exe.blockmap",
+          "backend/studio_backend/vault.py",
+          "desktop/frontend/src/state/StudioContext.tsx",
+          "backend/studio_backend/adapters/openai_compatible.py",
+          "backend/studio_backend/store.py"
+        ],
+        "tests": [],
+        "done_when": "happy path, validation, authorization, errors and edge cases are implemented"
+      },
+      {
+        "order": 5,
+        "title": "Add tests with the change",
+        "description": "Write/update unit, database, API and browser tests for the new behaviour and its failure modes.",
+        "files": [
+          "backend/tests/test_studio_backend.py",
+          "backend/studio_backend/__main__.py",
+          "backend/studio_backend/adapters/neuroforge_core.py",
+          "backend/studio_backend/neuroforge_bridge.py",
+          "backend/tests/conftest.py",
+          "release/NeuroForge-Studio-Setup-0.1.0.exe.blockmap",
+          "backend/studio_backend/vault.py",
+          "desktop/frontend/src/state/StudioContext.tsx",
+          "backend/studio_backend/adapters/openai_compatible.py",
+          "backend/studio_backend/store.py"
+        ],
+        "tests": [],
+        "done_when": "tests fail without the feature where practical and pass with it"
+      },
+      {
+        "order": 6,
+        "title": "Verify in the real world",
+        "description": "Run test commands, verify persisted DB state through real operations, and verify UI flows in a real browser at mobile and desktop sizes.",
+        "files": [],
+        "tests": [
+          "configured test command",
+          "real DB check",
+          "real browser flow"
+        ],
+        "done_when": "fresh evidence exists for each executed check"
+      },
+      {
+        "order": 7,
+        "title": "Independent review and quality gate",
+        "description": "Review the actual diff against the blueprint, scan for secrets/security issues and deferral language, then evaluate the Quality Gate.",
+        "files": [],
+        "tests": [],
+        "done_when": "gate is PASS, or incomplete checks are reported and not called done"
+      },
+      {
+        "order": 8,
+        "title": "Hand over",
+        "description": "Record decisions, failures and next steps in project memory.",
+        "files": [],
+        "tests": [],
+        "done_when": "session handover and evidence are saved"
+      }
+    ],
+    "affected_files": [
+      "backend/tests/test_studio_backend.py",
+      "backend/studio_backend/__main__.py",
+      "backend/studio_backend/adapters/neuroforge_core.py",
+      "backend/studio_backend/neuroforge_bridge.py",
+      "backend/tests/conftest.py",
+      "release/NeuroForge-Studio-Setup-0.1.0.exe.blockmap",
+      "backend/studio_backend/vault.py",
+      "desktop/frontend/src/state/StudioContext.tsx",
+      "backend/studio_backend/adapters/openai_compatible.py",
+      "backend/studio_backend/store.py",
+      "desktop/frontend/src/App.tsx",
+      "desktop/frontend/src/main.tsx",
+      "desktop/frontend/src/pages/AIHub.tsx",
+      "desktop/frontend/src/pages/Agents.tsx",
+      "desktop/frontend/src/pages/Benchmarks.tsx"
+    ],
+    "must_not_touch": [
+      ".env",
+      ".env.*",
+      "**/*.pem",
+      "**/*.key",
+      "**/migrations/0*.py"
+    ],
+    "dependencies": [
+      "Internal import dependency: backend/studio_backend/__init__.py",
+      "Internal import dependency: backend/studio_backend/adapters/base.py",
+      "Internal import dependency: backend/studio_backend/app.py",
+      "Internal import dependency: backend/studio_backend/config.py",
+      "Internal import dependency: backend/studio_backend/store.py",
+      "Internal import dependency: desktop/frontend/src/lib/api.ts",
+      "Internal import dependency: desktop/frontend/src/lib/types.ts",
+      "Stack compatibility: FastAPI, Playwright, React, SQLite, Uvicorn, Vite"
+    ],
+    "business_rules": [
+      "booking: Stale holds must expire and release capacity. A payment failure after hold expiry must not keep the slot blocked.",
+      "Only staff with permission can create bookings on behalf of others or override availability.",
+      "Cancellation and reschedule tokens must be unguessable and scoped to one booking."
+    ],
+    "risks": [
+      "Blast radius: 1 HTTP route(s)/API boundary(ies) are affected",
+      "Blast radius: 19 file(s) import the changed code directly",
+      "Blast radius: 20 files depend on it transitively"
+    ],
+    "alternatives": [
+      "Minimal literal change touching only the obvious file (rejected when dependents, contracts or essential requirements are affected)",
+      "Best-first complete change with tests, rollback and explicit unknowns (selected for this blueprint)"
+    ],
+    "test_requirements": [
+      "Automated tests covering: backend/tests/test_studio_backend.py, backend/studio_backend/__main__.py, backend/studio_backend/adapters/neuroforge_core.py, backend/studio_backend/neuroforge_bridge.py, backend/tests/conftest.py",
+      "Real database verification for any created/updated records, with run-scoped cleanup even on failure",
+      "Real HTTP/API checks including invalid, missing, boundary and duplicate inputs",
+      "Real browser flow at mobile (390/320px) and desktop viewports for UI changes",
+      "Security regression: authorization, object ownership and secret/static scan",
+      "Product scenario: Fire two concurrent bookings for the same slot; assert exactly one confirmation.",
+      "Product scenario: Run availability across a DST boundary and assert local clock times match policy.",
+      "Product scenario: Cancel inside and outside the deadline and assert refund/fee rules."
+    ],
+    "acceptance_criteria": [
+      "All original requested behaviour works end to end",
+      "Discovered essential requirements are implemented, or explicitly approved for deferral with a recorded reason",
+      "Fresh test/verification evidence passes; failures have been addressed at the root cause",
+      "Database state is verified, and UI/backend integration checked in a browser where UI is affected",
+      "Independent review returns approved and Quality Gate returns PASS",
+      "Docs/memory updated; remaining risks and untested areas stated"
+    ],
+    "rollback": "Deploy changes in a reversible git change set. Back up the database before migrations; use expand-and-contract so old and new code overlap; roll back the app to the previous release and apply a reverse migration only if verified on a backup copy.",
+    "discovered_scope": [
+      "[A_essential_completion] Availability derived from resource working hours, breaks and exceptions — present in code signals. Risk if missing: Customers book outside working hours.",
+      "[A_essential_completion] Explicit cancellation/reschedule deadlines and fee rules — no implementation signal found. Risk if missing: Refund disputes and unnecessary staffing cost.",
+      "[A_essential_completion] Atomic slot reservation preventing double booking under concurrency — present in code signals. Risk if missing: Two customers arrive for one chair/room.",
+      "[A_essential_completion] Store times in UTC with explicit business timezone and DST rules — no implementation signal found. Risk if missing: Reminders and bookings land an hour off.",
+      "[A_essential_completion] Server-side authorization on privileged and object-scoped actions — present in code signals. Risk if missing: Users can read or change other people's records by changing an id.",
+      "[A_essential_completion] Validate untrusted input at every trust boundary — present in code signals. Risk if missing: Corrupt data, crashes and injection vulnerabilities.",
+      "[B_high_value_improvement] No-show marking and deposit/fee effect — present in code signals. Risk if missing: Staff cannot track repeat offenders or explain fees.",
+      "[B_high_value_improvement] Reschedule as cancel-and-rebook with audit trail — present in code signals. Risk if missing: Support overhead and lost bookings.",
+      "[B_high_value_improvement] Backups with a tested restore procedure for persistent data — present in code signals. Risk if missing: Permanent data loss after a bad deploy or failure.",
+      "[B_high_value_improvement] Consistent error responses without leaking stack traces or internals — present in code signals. Risk if missing: Confusing UI and information disclosure.",
+      "[B_high_value_improvement] Structured logs/traces for important actions and failures — present in code signals. Risk if missing: Slow incident response and invisible abuse.",
+      "[C_independent_capability] Optional aligned capability: Configurable reminders before the appointment — implement if clearly valuable and feasible; otherwise record as an accepted product choice."
+    ],
+    "out_of_scope_ideas": [
+      "Needs product confirmation (Category D): Optional deposit or prepayment linked to the booking — Whether a deposit is needed is a product decision, not a default."
+    ],
+    "unknown_questions": [
+      "What are the working hours, slot lengths, and the cancellation or no-show fee policy?",
+      "Are bookings for one staff member or a shared resource (room, chair, table, equipment)?",
+      "Confirm whether 'Optional deposit or prepayment linked to the booking' applies to this product: Whether a deposit is needed is a product decision, not a default.",
+      "Confirm scope for missing essentials: Explicit cancellation/reschedule deadlines and fee rules, Store times in UTC with explicit business timezone and DST rules (implement now by default; ask only if a product decision changes the plan)."
+    ],
+    "decision_authority": "AI",
+    "advisory_only": true,
+    "strategy_is_suggestion": true,
+    "alternative_strategies": [
+      "DEO suggestion: discover scope, design the best-first change, implement with tests, review and verify.",
+      "Incremental native slices: deliver a small working change first, verify it, then extend.",
+      "Risk-first: tackle the highest-uncertainty integration or data boundary with an experiment before broad edits.",
+      "Parallel workstreams: split independent modules or verification tasks across native tools or subagents."
+    ],
+    "task_id": "task-8d0381fa8647",
+    "created_at": "2026-12-21T05:34:42Z",
+    "updated_at": "2026-12-21T05:34:42Z",
+    "revision": 1
+  },
+  "evidence": [],
+  "findings": [],
+  "gate": {
+    "status": "INCOMPLETE",
+    "checks": [
+      {
+        "name": "no failing evidence",
+        "status": "passed",
+        "reason": "all recorded evidence is non-failing",
+        "required": true
+      },
+      {
+        "name": "tests executed and passed",
+        "status": "not_run",
+        "reason": "no executed test evidence was supplied",
+        "required": true
+      },
+      {
+        "name": "real database verification",
+        "status": "not_applicable",
+        "reason": "not required for this task",
+        "required": false
+      },
+      {
+        "name": "real browser verification",
+        "status": "not_applicable",
+        "reason": "not required for this task",
+        "required": false
+      },
+      {
+        "name": "static/security scan",
+        "status": "not_applicable",
+        "reason": "not required for this task",
+        "required": false
+      },
+      {
+        "name": "no blocking findings",
+        "status": "passed",
+        "reason": "0 finding(s), none critical/high",
+        "required": true
+      }
+    ],
+    "summary": "missing required evidence: tests executed and passed"
+  },
+  "memory_updates": [
+    "session saved: D:\\NeuroForge-Studio\\.neuroforge\\memory\\sessions\\20261221T053442Z-run-378d3986f8f8.json",
+    "plan saved: D:\\NeuroForge-Studio\\.neuroforge\\plans\\task-8d0381fa8647.md"
+  ],
+  "events": [
+    {
+      "time": "2026-12-21T05:34:37Z",
+      "run_id": "run-378d3986f8f8",
+      "kind": "run.started",
+      "mode": "full_engineering",
+      "request_chars": 243
+    },
+    {
+      "time": "2026-12-21T05:34:37Z",
+      "run_id": "run-378d3986f8f8",
+      "kind": "intent.detected",
+      "mode": "full_engineering",
+      "confidence": 1.0,
+      "signals": [
+        "explicit:full_engineering"
+      ],
+      "explicit": true
+    },
+    {
+      "time": "2026-12-21T05:34:40Z",
+      "run_id": "run-378d3986f8f8",
+      "kind": "codebase.indexed",
+      "total": 1186,
+      "changed": 86,
+      "unchanged": 1100,
+      "removed": 0,
+      "parse_errors": 0
+    },
+    {
+      "time": "2026-12-21T05:34:41Z",
+      "run_id": "run-378d3986f8f8",
+      "kind": "product.analysed",
+      "domains": [
+        "booking_reservation"
+      ],
+      "requirements": 13,
+      "discovered": 13
+    },
+    {
+      "time": "2026-12-21T05:34:42Z",
+      "run_id": "run-378d3986f8f8",
+      "kind": "impact.analysed",
+      "seeds": [
+        "backend/tests/test_studio_backend.py",
+        "backend/studio_backend/__main__.py",
+        "backend/studio_backend/adapters/neuroforge_core.py",
+        "backend/studio_backend/neuroforge_bridge.py",
+        "backend/tests/conftest.py",
+        "release/NeuroForge-Studio-Setup-0.1.0.exe.blockmap",
+        "backend/studio_backend/vault.py",
+        "desktop/frontend/src/state/StudioContext.tsx"
+      ],
+      "risk": "high",
+      "dependents": 20
+    },
+    {
+      "time": "2026-12-21T05:34:42Z",
+      "run_id": "run-378d3986f8f8",
+      "kind": "knowledge.retrieved",
+      "hits": 4,
+      "memory_hits": 3
+    },
+    {
+      "time": "2026-12-21T05:34:42Z",
+      "run_id": "run-378d3986f8f8",
+      "kind": "blueprint.created",
+      "task_id": "task-8d0381fa8647",
+      "affected": 15,
+      "context_chars": 19572,
+      "dropped": []
+    },
+    {
+      "time": "2026-12-21T05:34:42Z",
+      "run_id": "run-378d3986f8f8",
+      "kind": "session.saved",
+      "session": "D:\\NeuroForge-Studio\\.neuroforge\\memory\\sessions\\20261221T053442Z-run-378d3986f8f8.json",
+      "handover": "D:\\NeuroForge-Studio\\.neuroforge\\memory\\sessions\\latest-handover.md"
+    },
+    {
+      "time": "2026-12-21T05:34:42Z",
+      "run_id": "run-378d3986f8f8",
+      "kind": "run.finished",
+      "duration_ms": 16666,
+      "gate": "INCOMPLETE",
+      "evidence": 0
+    }
+  ]
+}

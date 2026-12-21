@@ -1,0 +1,76 @@
+{
+  "name": "neuroforge-studio",
+  "version": "0.1.0",
+  "private": true,
+  "description": "NeuroForge Studio - AI-First multi-agent engineering desktop workspace with the real NeuroForge engine bundled as a sidecar runtime",
+  "main": "desktop/electron/main.js",
+  "author": "NeuroForge Studio contributors",
+  "license": "MIT",
+  "scripts": {
+    "dev:frontend": "npm --prefix desktop/frontend run dev",
+    "build:frontend": "npm --prefix desktop/frontend run build",
+    "build:runtime": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build_runtime.ps1",
+    "build:all": "npm run build:frontend && npm run build:runtime",
+    "start:electron": "electron .",
+    "dist": "npm run build:all && electron-builder --win nsis --x64 --publish never",
+    "test:backend": ".venv\\Scripts\\python.exe -m pytest backend/tests -q",
+    "verify": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify.ps1"
+  },
+  "devDependencies": {
+    "electron": "38.8.6",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "ai.neuroforge.studio",
+    "productName": "NeuroForge Studio",
+    "copyright": "Copyright © 2026 NeuroForge Studio contributors",
+    "asar": true,
+    "directories": {
+      "output": "release",
+      "buildResources": "packaging/resources"
+    },
+    "files": [
+      "desktop/electron/**/*",
+      "package.json",
+      "LICENSE",
+      "THIRD_PARTY_NOTICES.md"
+    ],
+    "extraResources": [
+      {
+        "from": "runtime-dist/neuroforge-studio-runtime.exe",
+        "to": "runtime/neuroforge-studio-runtime.exe"
+      },
+      {
+        "from": "desktop/frontend/dist",
+        "to": "renderer"
+      },
+      {
+        "from": "licenses",
+        "to": "licenses"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "packaging/resources/icon.ico",
+      "artifactName": "NeuroForge-Studio-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "NeuroForge Studio",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "uninstallDisplayName": "NeuroForge Studio"
+    }
+  }
+}

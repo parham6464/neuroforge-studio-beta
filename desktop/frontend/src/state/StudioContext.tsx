@@ -1,0 +1,282 @@
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { get, wsUrl } from '../lib/api';
+import type { Agent, Dashboard, PageId, Project, Provider, TimelineEvent } from '../lib/types';
+
+interface ToastItem {
+  id: number;
+  message: string;
+  kind: 'info' | 'ok' | 'error';
+}
+
+interface StudioContextValue {
+  page: PageId;
+  setPage: (page: PageId) => void;
+  projects: Project[];
+  selectedProjectId: string;
+  setSelectedProjectId: (id: string) => void;
+  selectedProject: Project | null;
+  refreshProjects: () => Promise<void>;
+  agents: Agent[];
+  refreshAgents: () => Promise<void>;
+  providers: Provider[];
+  refreshProviders: () => Promise<void>;
+  dashboard: Dashboard | null;
+  refreshDashboard: () => Promise<void>;
+  timeline: TimelineEvent[];
+  refreshTimeline: () => Promise<void>;
+  connected: boolean;
+  toasts: ToastItem[];
+  notify: (message: string, kind?: 'info' | 'ok' | 'error') => void;
+  dismissToast: (id: number) => void;
+  pendingRoomId: string | null;
+  openRoom: (roomId: string) => void;
+  clearPendingRoom: () => void;
+  refreshCore: () => Promise<void>;
+}
+
+const StudioContext = createContext<StudioContextValue | null>(null);
+
+export function useStudio(): StudioContextValue {
+  const context = useContext(StudioContext);
+  if (!context) throw new Error('useStudio must be used inside StudioProvider');
+  return context;
+}
+
+export function useStudioEvent(handler: (event: { type: string; payload: any; at?: string }) => void): void {
+  const ref = useRef(handler);
+  ref.current = handler;
+  useEffect(() => {
+    const listener = (event: Event) => {
+      const detail = (event as CustomEvent).detail;
+      if (detail) ref.current(detail);
+    };
+    window.addEventListener('studio:event', listener);
+    return () => window.removeEventListener('studio:event', listener);
+  }, []);
+}
+
+export function StudioProvider({ children }: { children: ReactNode }) {
+  const [page, setPageState] = useState<PageId>(() => {
+    const saved = window.localStorage.getItem('nf.studio.page') as PageId | null;
+    return saved || 'dashboard';
+  });
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [selectedProjectId, setSelectedProjectIdState] = useState<string>(() => window.localStorage.getItem('nf.studio.project') || '');
+  const [agents, setAgents] = useState<Agent[]>([]);
+  const [providers, setProviders] = useState<Provider[]>([]);
+  const [dashboard, setDashboard] = useState<Dashboard | null>(null);
+  const [timeline, setTimeline] = useState<TimelineEvent[]>([]);
+  const [connected, setConnected] = useState(false);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [pendingRoomId, setPendingRoomId] = useState<string | null>(null);
+  const toastSeq = useRef(0);
+
+  const setPage = useCallback((next: PageId) => {
+    setPageState(next);
+    window.localStorage.setItem('nf.studio.page', next);
+  }, []);
+
+  const setSelectedProjectId = useCallback((id: string) => {
+    setSelectedProjectIdState(id);
+    window.localStorage.setItem('nf.studio.project', id);
+  }, []);
+
+  const notify = useCallback((message: string, kind: 'info' | 'ok' | 'error' = 'info') => {
+    const id = ++toastSeq.current;
+    setToasts((items) => [...items, { id, message, kind }]);
+    window.setTimeout(() => setToasts((items) => items.filter((item) => item.id !== id)), kind === 'error' ? 6500 : 4200);
+  }, []);
+
+  const dismissToast = useCallback((id: number) => setToasts((items) => items.filter((item) => item.id !== id)), []);
+
+  const refreshProjects = useCallback(async () => {
+    try {
+      const list = await get<Project[]>('/api/projects');
+      setProjects(list);
+      setSelectedProjectIdState((current) => {
+        if (current && list.some((project) => project.id === current)) return current;
+        const stored = window.localStorage.getItem('nf.studio.project') || '';
+        if (stored && list.some((project) => project.id === stored)) return stored;
+        return list[0]?.id || '';
+      });
+    } catch {
+      // The topbar/connection indicator and page errors surface backend problems.
+    }
+  }, []);
+
+  const refreshAgents = useCallback(async () => {
+    try {
+      setAgents(await get<Agent[]>('/api/agents'));
+    } catch {
+      // ignore transient refresh errors
+    }
+  }, []);
+
+  const refreshProviders = useCallback(async () => {
+    try {
+      setProviders(await get<Provider[]>('/api/providers'));
+    } catch {
+      // ignore transient refresh errors
+    }
+  }, []);
+
+  const refreshDashboard = useCallback(async () => {
+    try {
+      setDashboard(await get<Dashboard>('/api/dashboard'));
+    } catch {
+      // ignore transient refresh errors
+    }
+  }, []);
+
+  const refreshTimeline = useCallback(async () => {
+    try {
+      setTimeline(await get<TimelineEvent[]>('/api/timeline?limit=200'));
+    } catch {
+      // ignore transient refresh errors
+    }
+  }, []);
+
+  const refreshCore = useCallback(async () => {
+    await Promise.allSettled([refreshProjects(), refreshAgents(), refreshProviders(), refreshDashboard(), refreshTimeline()]);
+  }, [refreshProjects, refreshAgents, refreshProviders, refreshDashboard, refreshTimeline]);
+
+  useEffect(() => {
+    void refreshCore();
+  }, [refreshCore]);
+
+  useEffect(() => {
+    if (!selectedProjectId) return;
+    window.localStorage.setItem('nf.studio.project', selectedProjectId);
+  }, [selectedProjectId]);
+
+  // WebSocket connection with reconnect and event fan-out.
+  useEffect(() => {
+    let closed = false;
+    let socket: WebSocket | null = null;
+    let retry: number | undefined;
+    let ping: number | undefined;
+
+    const refreshForEvent = (event: { type: string; payload: any }) => {
+      const type = event.type;
+      if (type === 'timeline' || type === 'message.created' || type === 'agent.reply') {
+        void refreshTimeline();
+      }
+      if (type === 'message.created' || type === 'dispatch.error') {
+        void refreshAgents();
+      }
+      if (type === 'agents.changed' || type === 'agent.reply') {
+        void refreshAgents();
+        void refreshDashboard();
+      }
+      if (type === 'projects.changed') {
+        void refreshProjects();
+        void refreshDashboard();
+      }
+      if (type === 'providers.changed' || type === 'audit.created' || type === 'approvals.changed') {
+        void refreshProviders();
+        void refreshDashboard();
+      }
+      if (type === 'timeline') {
+        const timelineType = event.payload?.type || '';
+        if (timelineType.startsWith('project.') || timelineType.startsWith('approval.')) {
+          void refreshDashboard();
+          void refreshProjects();
+        }
+      }
+    };
+
+    const connect = () => {
+      if (closed) return;
+      try {
+        socket = new WebSocket(wsUrl());
+      } catch {
+        retry = window.setTimeout(connect, 2000);
+        return;
+      }
+      socket.onopen = () => {
+        setConnected(true);
+        ping = window.setInterval(() => {
+          if (socket?.readyState === WebSocket.OPEN) socket.send('ping');
+        }, 20000);
+      };
+      socket.onmessage = (message) => {
+        try {
+          const event = JSON.parse(message.data);
+          if (!event || !event.type) return;
+          window.dispatchEvent(new CustomEvent('studio:event', { detail: event }));
+          if (event.type !== 'hello' && event.type !== 'pong') refreshForEvent(event);
+        } catch {
+          // ignore malformed event
+        }
+      };
+      socket.onclose = () => {
+        setConnected(false);
+        if (ping) window.clearInterval(ping);
+        if (!closed) retry = window.setTimeout(connect, 2000);
+      };
+      socket.onerror = () => {
+        setConnected(false);
+      };
+    };
+
+    connect();
+    return () => {
+      closed = true;
+      if (retry) window.clearTimeout(retry);
+      if (ping) window.clearInterval(ping);
+      socket?.close();
+    };
+  }, [refreshTimeline, refreshAgents, refreshDashboard, refreshProjects, refreshProviders]);
+
+  const selectedProject = useMemo(
+    () => projects.find((project) => project.id === selectedProjectId) || null,
+    [projects, selectedProjectId],
+  );
+
+  const openRoom = useCallback(
+    (roomId: string) => {
+      setPendingRoomId(roomId);
+      setPage('chat');
+    },
+    [setPage],
+  );
+
+  const clearPendingRoom = useCallback(() => setPendingRoomId(null), []);
+
+  const value: StudioContextValue = {
+    page,
+    setPage,
+    projects,
+    selectedProjectId,
+    setSelectedProjectId,
+    selectedProject,
+    refreshProjects,
+    agents,
+    refreshAgents,
+    providers,
+    refreshProviders,
+    dashboard,
+    refreshDashboard,
+    timeline,
+    refreshTimeline,
+    connected,
+    toasts,
+    notify,
+    dismissToast,
+    pendingRoomId,
+    openRoom,
+    clearPendingRoom,
+    refreshCore,
+  };
+
+  return <StudioContext.Provider value={value}>{children}</StudioContext.Provider>;
+}

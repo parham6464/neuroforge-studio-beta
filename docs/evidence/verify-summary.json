@@ -1,0 +1,47 @@
+﻿{
+    "started_at":  "2026-12-21T05:25:14Z",
+    "steps":  {
+                  "backend_tests":  {
+                                        "exit_code":  0,
+                                        "seconds":  57.5,
+                                        "log":  "build/verify-backend-tests.log"
+                                    },
+                  "python_lint":  {
+                                      "exit_code":  0,
+                                      "seconds":  0.2,
+                                      "log":  "build/verify-ruff.log"
+                                  },
+                  "frontend_build":  {
+                                         "exit_code":  0,
+                                         "seconds":  16.2,
+                                         "log":  "build/verify-frontend-build.log"
+                                     },
+                  "runtime_verify":  {
+                                         "exit_code":  0,
+                                         "seconds":  60.4,
+                                         "log":  "build/verify-runtime-verify.log"
+                                     },
+                  "ui_browser_verify":  {
+                                            "exit_code":  0,
+                                            "seconds":  56.1,
+                                            "log":  "build/verify-ui-verify.log"
+                                        },
+                  "installer_artifact":  {
+                                             "exit_code":  0,
+                                             "file":  "release/NeuroForge-Studio-Setup-0.1.0.exe",
+                                             "size_bytes":  128477031,
+                                             "sha256":  "8469337c22573d472b4da28fa4a84543923f6889da59ae783044b84a4f8fdca5"
+                                         },
+                  "installer_silent_install_and_smoke":  {
+                                                             "exit_code":  0,
+                                                             "seconds":  28.8,
+                                                             "installed_exe":  "build/installed-test/NeuroForge Studio.exe",
+                                                             "smoke_ok":  true
+                                                         }
+              },
+    "ok":  true,
+    "finished_at":  "2026-12-21T05:28:55Z",
+    "failed":  [
+
+               ]
+}

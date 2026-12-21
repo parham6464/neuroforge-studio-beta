@@ -1,0 +1,147 @@
+# NeuroForge Studio — architecture
+
+## System map
+
+```text
++---------------------------------------------------------------+
+|  Electron desktop host (desktop/electron)                     |
+|  window, menu, folder picker, spawn sidecar, --smoke mode     |
++-----------------------------+---------------------------------+
+                              | loopback HTTP + WebSocket (token)
++-----------------------------v---------------------------------+
+|  Studio backend: neuroforge-studio-runtime.exe (PyInstaller)  |
+|  FastAPI + Uvicorn + SQLite + EventBus + PluginRegistry        |
+|                                                               |
+|  projects -> rooms -> sessions -> messages -> communication    |
+|  agents -> adapters -> real engines                           |
+|  workflows, tasks, timeline, memory, snapshots, approvals      |
+|  benchmark lab, privacy/audit, voice proxy                    |
+|                                                               |
+|  embedded unchanged NeuroForge 0.4.1 package + CLI + MCP       |
++------------------+--------------------------+-----------------+
+                   | subprocess               | stdio JSON-RPC
+         real NeuroForge CLI          MCP clients (OpenCode,
+         (plan/analyze/impact/        Claude Code, Codex)
+          security/verify/deps/               ^
+          benchmark-ai-first/assist)          |
+                   |                external providers (opt-in)
+        local project folder       OpenAI-compatible/Ollama HTTP,
+        (read-only analysis;      configured CLI commands
+         restore only after
+         human approval)
+```
+
+The backend also serves the built React renderer when started with
+`--static-dir` (packaged runtime passes `resources/renderer`), so Electron and
+browser tests load the same `http://127.0.0.1:<port>/?token=<session>` origin
+with no CORS or file:// complications.
+
+## Repository layout
+
+```text
+desktop/
+  electron/            main.js, preload.js (window + sidecar lifecycle + smoke mode)
+  frontend/            React 19 + TypeScript + Vite + Tailwind UI
+backend/
+  studio_backend/      FastAPI app, store, bridge, adapters, vault, plugins, events
+  tests/               pytest suite (16 tests, real NeuroForge + MCP + WS)
+adapters/              integration templates/docs for OpenCode/Claude/Codex/API/local
+runtime/               runtime.lock.json (engine source/version pointer, no engine copy)
+packaging/             PyInstaller spec, electron resources (icon)
+scripts/               build_runtime.ps1, build_installer.ps1, verify.ps1, ui verification
+docs/                  design, architecture, harness adaptation, verification
+examples/              small welcome project and tests if present
+licenses/              third-party license texts bundled with the app
+```
+
+## Data model (SQLite: `studio.db` in the user data folder)
+
+- `projects`: local folder, name, description, category, context JSON.
+- `projects_rooms`: room kind (`personal|team|task`), category, description,
+  linked files JSON (path, sha256, commit), auto-dispatch flag, active session.
+- `room_agents`: many-to-many room assignments.
+- `sessions`, `messages`, `session_events`: conversation state and append-only
+  session event log; session projection replays events into messages, agent
+  states and artifacts.
+- `agents`: engine, provider, model, role, status, parent agent, honest
+  `subagent_visibility`, config/capabilities JSON.
+- `providers`: non-secret provider metadata only (no API keys).
+- `timeline_events`: append-only engineering timeline (project, room, agent,
+  type, title, detail, payload).
+- `tasks`, `workflows`, `workflow_runs`, `benchmarks`, `memory_entries`.
+- `file_snapshots`: external snapshot copies under `<data>/snapshots/<project>/`.
+- `approvals`: protected operations and decisions.
+- `audit_log`: outbound call/test metadata only (provider, host, model, ok,
+  latency, usage counts); never message contents or secrets.
+
+## Communication bus and event fan-out
+
+1. User posts to `/api/rooms/{id}/messages` (`kind`, `recipient_id`, optional
+   `artifact`).
+2. Message is persisted, appended to `session_events`, added to timeline and
+   broadcast on WebSocket as `message.created`.
+3. Unless `dispatch=false` or auto-dispatch is off, a daemon worker resolves
+   recipient agents (specific agent or all active room agents) and invokes each
+   real engine adapter.
+4. Each reply is stored as an agent message carrying an artifact
+   (`action`, `ok`, `evidence`), appended to session events and timeline, and
+   broadcast live.
+5. Cross-agent review creates a `review_request` message referencing the
+   original message/artifact and dispatches it to another agent in the room.
+
+## NeuroForge bridge and runtime dispatch
+
+- Source/dev mode: `sys.executable -m neuroforge <args>` using the installed
+  NeuroForge 0.4.1 package (installed from `D:\neuroforge` at setup/build time).
+- Frozen mode: `neuroforge-studio-runtime.exe cli <args>` (or `mcp ...`).
+  The executable also intercepts `-m neuroforge <args>`, which is how
+  NeuroForge's own MCP server spawns its CLI workers. That lets the unmodified
+  14-tool MCP server run entirely inside the single bundled exe.
+- JSON extraction strips ANSI and parses the real command output; failures are
+  returned as honest error messages.
+
+## Agent adapters
+
+| Engine | Behavior | Honest capability contract |
+|---|---|---|
+| `neuroforge` | Built-in roles call real NeuroForge commands and format real JSON | local, tools, no token usage, `subagent_visibility=unavailable` |
+| `openai-compatible` / `ollama-local` | HTTP `GET /models` for test; `POST /chat/completions` for replies using key from OS vault | reports availability/models from server; tokens only when provider returns usage |
+| `opencode` / `claude-code` / `codex` | Detect executable + `--version`; execute only a user-configured command via argv (no shell); `{prompt}` or `STUDIO_AGENT_PROMPT` | unavailable if missing; no fake session when command is unconfigured |
+| `studio-workflow` | Orchestrator created per workflow run | `subagent_visibility=full`, children = executed steps |
+| `subagent` | Child record reported by an engine or created by Studio | carries parent id and visibility |
+
+## Security model
+
+- Loopback bind only; `/api/health` public, all other API routes and `/ws`
+  require the per-session token in `X-Studio-Token` or `?token=`.
+- Renderer has `contextIsolation: true`, `nodeIntegration: false`; external
+  navigation is blocked/opened in the system browser.
+- No secrets in SQLite/repo/logs/frontend; OS vault only. Vault API never
+  returns stored keys. Stored-key presence is exposed only as boolean.
+- Snapshot restore path containment (resolved path must stay under project
+  root), explicit approval required, safety snapshot saved before write,
+  atomic temp-file replace.
+- File link/snapshot/impact paths are validated against project-root escape.
+- No shell execution for external CLI agents; commands are argv arrays.
+- Protected operation policy lists restore, external commands, deployment, git
+  push, destructive operations; approvals are explicit human decisions.
+- Outbound preview redacts secret-looking values; audit log records metadata.
+
+## Packaging pipeline
+
+1. `scripts/build_runtime.ps1`:
+   - validates `NEUROFORGE_SOURCE` (default `..\neuroforge`) and version;
+   - ensures `.venv`, installs `backend/requirements-dev.txt` and the local
+     NeuroForge checkout (non-editable; source not touched);
+   - runs PyInstaller with `packaging/runtime.spec` producing
+     `runtime-dist/neuroforge-studio-runtime.exe`;
+   - smoke-tests frozen `version`, `cli assist --json`, `mcp` tools list and
+     `serve` health.
+2. `npm run build:frontend`: `tsc --noEmit && vite build` → `desktop/frontend/dist`.
+3. `npm run dist`: runs both builds then `electron-builder --win nsis --x64
+   --publish never`, producing `release/NeuroForge-Studio-Setup-0.1.0.exe`.
+   `extraResources` places the runtime exe, renderer build and licenses inside
+   `resources/`.
+4. `scripts/verify.ps1` runs backend tests, lint, frontend build, installer
+   silent install to a temporary folder, installed exe `--smoke` check, and
+   writes evidence.

@@ -1,0 +1,12 @@
+{
+  "schema": "neuroforge-studio-runtime-lock/v1",
+  "engine": "neuroforge",
+  "version": "0.4.1",
+  "identity": "AI-First, NeuroForge-Assisted",
+  "decision_authority": "AI",
+  "cognitive_sovereignty": "COGNITIVE_SOVEREIGNTY",
+  "source": "../neuroforge",
+  "source_commit": "ac33821f0486e27b00b3be1db93e8244b3ed2a57",
+  "source_note": "Packaged from the live NeuroForge checkout at build time; this repository never contains a separate copy of the engine source.",
+  "status": "published-baseline"
+}

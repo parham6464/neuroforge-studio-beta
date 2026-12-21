@@ -1,0 +1,119 @@
+"""Verify the frozen Studio runtime: CLI, MCP 14 tools, real tool call, serve/UI."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import socket
+import subprocess
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+EXE = ROOT / "runtime-dist" / "neuroforge-studio-runtime.exe"
+OUT = ROOT / "docs" / "evidence" / "runtime-verification.json"
+
+
+def free_port() -> int:
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+def run_cli(*args: str, timeout: int = 120) -> subprocess.CompletedProcess:
+    return subprocess.run([str(EXE), *args], capture_output=True, timeout=timeout)
+
+
+def kill_tree(proc: subprocess.Popen) -> None:
+    if proc.poll() is None and os.name == "nt":
+        subprocess.run(["taskkill", "/pid", str(proc.pid), "/T", "/F"], capture_output=True, timeout=15)
+
+
+def main() -> int:
+    report: dict = {"ok": False, "checks": {}, "errors": []}
+    if not EXE.is_file():
+        report["errors"].append(f"runtime exe not found: {EXE}")
+        OUT.parent.mkdir(parents=True, exist_ok=True)
+        OUT.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps(report, indent=2))
+        return 1
+    project = Path(tempfile.mkdtemp(prefix="nf-runtime-verify-proj-"))
+    (project / "calc.py").write_text("def add(a: int, b: int) -> int:\n    return a - b\n", encoding="utf-8")
+    data_dir = Path(tempfile.mkdtemp(prefix="nf-runtime-verify-data-"))
+    proc: subprocess.Popen | None = None
+    try:
+        version = run_cli("version", timeout=60)
+        report["checks"]["version"] = version.returncode == 0 and version.stdout.decode("utf-8", "replace").strip() == "0.1.0"
+        assist_proc = run_cli("cli", "assist", "--json", timeout=120)
+        assist = json.loads(assist_proc.stdout.decode("utf-8", "replace")) if assist_proc.returncode == 0 else {}
+        report["checks"]["engine_identity"] = assist.get("identity") == "AI-First, NeuroForge-Assisted" and assist.get("cognitive_sovereignty") == "COGNITIVE_SOVEREIGNTY"
+        report["engine"] = {"identity": assist.get("identity"), "version": assist.get("engine_version") or assist.get("version"), "decision_authority": assist.get("decision_authority")}
+
+        messages = [
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "runtime-verify", "version": "1.0"}}},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+            {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "analyze", "arguments": {}}},
+        ]
+        payload = ("\n".join(json.dumps(m) for m in messages) + "\n").encode("utf-8")
+        mcp = subprocess.run([str(EXE), "mcp", "--project", str(project)], input=payload, capture_output=True, timeout=180, cwd=str(project))
+        lines = [json.loads(line) for line in mcp.stdout.decode("utf-8", "replace").splitlines() if line.strip()]
+        by_id = {item.get("id"): item for item in lines}
+        tools = [tool["name"] for tool in by_id.get(2, {}).get("result", {}).get("tools", [])]
+        call = by_id.get(3, {}).get("result", {})
+        call_text = ((call.get("content") or [{}])[0]).get("text", "")
+        report["checks"]["mcp_stdio_14_tools"] = mcp.returncode == 0 and len(tools) == 14 and "plan" in tools and "analyze" in tools
+        report["checks"]["mcp_real_tool_call"] = call.get("isError") is False and '"stats"' in call_text
+        report["mcp"] = {"tools": sorted(tools), "analyze_json_chars": len(call_text)}
+
+        port = free_port()
+        (ROOT / "build").mkdir(exist_ok=True)
+        log = open(ROOT / "build" / "runtime-serve-verify.log", "wb")
+        proc = subprocess.Popen([str(EXE), "serve", "--port", str(port), "--token", "runtime-verify", "--data-dir", str(data_dir), "--static-dir", str(ROOT / "desktop" / "frontend" / "dist")], stdout=log, stderr=subprocess.STDOUT)
+        health = {}
+        for _ in range(200):
+            if proc.poll() is not None:
+                break
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=2) as response:
+                    if response.status == 200:
+                        health = json.loads(response.read().decode("utf-8"))
+                        break
+            except Exception:
+                time.sleep(0.25)
+        report["checks"]["frozen_serve_health"] = health.get("status") == "ok" and health.get("neuroforge_version") == "0.4.1"
+        if report["checks"]["frozen_serve_health"]:
+            req = urllib.request.Request(f"http://127.0.0.1:{port}/api/runtime/info", headers={"X-Studio-Token": "runtime-verify"})
+            with urllib.request.urlopen(req, timeout=10) as response:
+                info = json.loads(response.read().decode("utf-8"))
+            report["checks"]["frozen_runtime_mode"] = info["runtime"]["frozen"] is True and info["neuroforge"]["source"] == "bundled-runtime" and info["neuroforge"]["version"] == "0.4.1"
+            report["checks"]["frozen_mcp_command"] = info["integrations"]["mcp_command"]["args"][0] == "mcp" and info["integrations"]["tool_count"] == 14
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5) as response:
+                html = response.read().decode("utf-8", "replace")
+            report["checks"]["static_ui_served"] = response.status == 200 and "NeuroForge Studio" in html
+            report["runtime_info"] = {"version": info["neuroforge"]["version"], "source": info["neuroforge"]["source"], "tools": info["integrations"]["tool_count"]}
+        log.close()
+        report["ok"] = all(report["checks"].values()) and not report["errors"]
+    except Exception as exc:
+        report["errors"].append(f"{type(exc).__name__}: {exc}")
+    finally:
+        if proc is not None:
+            kill_tree(proc)
+            try:
+                proc.wait(timeout=8)
+            except Exception:
+                pass
+        shutil.rmtree(project, ignore_errors=True)
+        shutil.rmtree(data_dir, ignore_errors=True)
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(json.dumps(report, indent=2, ensure_ascii=False))
+    return 0 if report["ok"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,92 @@
+# NeuroForge Studio — design decisions
+
+## Intent
+
+Give everyday users one installable Windows program that carries the entire
+existing NeuroForge engine as its backend and exposes a polished multi-agent
+desktop workspace for connecting models/agents, sharing rooms, voice, change
+intelligence, workflows, benchmarks and privacy controls. The engine's logic
+stays untouched and is not copied into Studio's source tree.
+
+## Goals
+
+1. No Python, Git, repository download or dependency install required by the
+   end user. Install one Windows executable, open it, choose a project folder,
+   connect a provider (or use the three built-in NeuroForge roles).
+2. Same NeuroForge engine and tools: real CLI actions, real 14-tool MCP server,
+   AI-First contract preserved.
+3. Honest capabilities: real connection tests, explicit `unavailable`, no
+   invented subagents, no fake token counts or statuses, no fake provider reply.
+4. Useful extra capabilities that make NeuroForge stronger without replacing
+   its logic: timeline, change snapshots/impact/approval restore, benchmark lab,
+   vault, shared multi-agent rooms, workflows, tasks, voice and privacy center.
+5. Secure secrets and approval gates for sensitive operations.
+
+## Non-goals for 0.1.0
+
+- Rewriting or forking NeuroForge logic in another language.
+- Running untrusted arbitrary agent commands without the user configuring them.
+- Bundling paid model keys, speech models or developer-preview harness code.
+- Claiming live LLM/provider/microphone verification that was not executed.
+
+## Approaches considered
+
+| Approach | Trade-offs | Decision |
+|---|---|---|
+| Tauri 2 + Rust host + React UI + Python sidecar (user's pasted proposal) | Smaller installer; requires Rust/MSVC toolchain not installed on this machine; adds long toolchain install and compile risk for the same outcome | Not used for 0.1.0; architecture stays host-agnostic so a Tauri host can be added later without touching backend/UI |
+| Electron + React/TS/Tailwind + Python FastAPI/SQLite + PyInstaller sidecar + NSIS | Larger installer (~Chromium), but no native compiler needed, matches DeepSeek Harness desktop choice, fast reliable Windows packaging, full Node/Electron ecosystem | **Chosen** |
+| Pure web app (FastAPI serves browser UI) | Simplest packaging but not an installable desktop app; weaker file dialog/OS integration | Rejected; backend still serves the UI over loopback so browser testing and dev are easy |
+
+### Why Electron this round
+
+The machine has Node 22, Python 3.13, PyInstaller and network access, but no
+`rustc`/`cargo`, no MSVC/GCC linker and no installer compiler. Installing Rust
+plus Visual Studio Build Tools would add gigabytes and long compile cycles
+without changing user-visible features. Electron ships a self-contained
+Chromium+Node runtime and electron-builder downloads NSIS automatically. The
+backend/engine/UI split keeps a future Tauri migration straightforward (replace
+only `desktop/electron`).
+
+## Architecture calls
+
+- **Engine packaging:** build script installs the live `D:\neuroforge` source
+  (`NEUROFORGE_SOURCE`) into the project venv and freezes it with PyInstaller
+  into a single `neuroforge-studio-runtime.exe`. The runtime executable doubles
+  as the NeuroForge CLI/MCP dispatcher, so the MCP server's internal
+  `python -m neuroforge ...` subprocess calls are intercepted and served by the
+  same exe. Studio's repo stores only `runtime/runtime.lock.json` and the build
+  script, never a copy of the engine.
+- **Backend:** FastAPI + Uvicorn + websockets + SQLite (stdlib sqlite3) + httpx.
+  Bound to loopback with a random per-session token. Serves API, WebSocket and
+  (when passed `--static-dir`) the built renderer.
+- **Frontend:** React 19 + TypeScript + Vite 6 + Tailwind CSS 4 plus a compact
+  custom design system (warm paper background, deep slate sidebar, amber/teal
+  accents, compact information-dense cards, accessible labels, responsive
+  collapsed sidebar on mobile widths). No purple-gradient AI aesthetic.
+- **Desktop host:** Electron 38 main/preload; spawns sidecar, finds free port,
+  generates token, waits for health, loads the local UI, handles native folder
+  picker; `--smoke --smoke-output=<file>` verifies a packaged install
+  non-interactively.
+- **Secrets:** Python `ctypes` calls Windows Credential Manager (`CredWriteW`,
+  `CredReadW`, `CredDeleteW`) as generic credentials under
+  `NeuroForgeStudio/provider/<id>`. Non-Windows uses optional `keyring`, else
+  reports `unavailable` (never plaintext fallback).
+- **Agent execution:** built-in NeuroForge roles invoke the real engine. HTTP
+  providers use OpenAI-compatible `/models` and `/chat/completions`; keys are
+  read from the OS vault at dispatch time. CLI engines detect with
+  `shutil.which` + `--version`; execution only happens when the user explicitly
+  configured a command (no shell, `{prompt}`/env injection). Missing
+  configuration returns a truthful "nothing was run" reply.
+- **Subagents:** contract is explicit. Built-in/external engines default to
+  `unavailable`; workflow-created runner agents are `full` and their children
+  are real records of executed steps.
+- **Approvals:** file restore is two-step: request creates pending approval;
+  approver decides in Privacy Center; apply checks approved payload, saves a
+  safety snapshot and restores atomically. Git history is never rewritten.
+- **Voice:** browser Web Speech speechSynthesis + SpeechRecognition when present;
+  optional server transcription proxies to a configured OpenAI-compatible
+  `/audio/transcriptions` endpoint using a vaulted key. Every unavailable state
+  is surfaced with a text fallback.
+- **DeepSeek Harness:** used as architectural reference under MIT (license
+  included); no code copied, no Cordis dependency, no developer-preview runtime
+  dependency. See `docs/DEEPSEEK_HARNESS_ADAPTATION.md`.
