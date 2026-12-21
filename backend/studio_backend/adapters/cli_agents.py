@@ -13,6 +13,7 @@ import os
 import re
 import shlex
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -121,8 +122,20 @@ def _explicit_command(config: dict[str, Any]) -> list[str]:
     return []
 
 
-def build_invocation(provider: dict[str, Any], *, model: str = "", session_id: str = "", attachments: list[str] | None = None) -> list[str]:
-    """Compose the invocation for a CLI without any manual command input."""
+def build_invocation(
+    provider: dict[str, Any],
+    *,
+    model: str = "",
+    session_id: str = "",
+    attachments: list[str] | None = None,
+    consultant: bool = False,
+) -> list[str]:
+    """Compose the invocation for a CLI without any manual command input.
+
+    Silent consultant calls use OpenCode's read-only ``plan`` agent, archive
+    their private session, never resume the user's chat session, and omit
+    ``--auto`` so shell/edit permissions cannot be auto-approved.
+    """
     kind = str(provider.get("kind") or "")
     executable = resolve_executable(provider)
     if not executable:
@@ -130,20 +143,24 @@ def build_invocation(provider: dict[str, Any], *, model: str = "", session_id: s
     chosen_model = (model or str((provider.get("config") or {}).get("default_model") or "")).strip()
     if kind == "opencode":
         args = [executable, "--standalone", "run", "--format", "json"]
-        # Studio runs CLIs non-interactively; without --auto OpenCode rejects
-        # every shell/read/write permission prompt with "This non-interactive
-        # run cannot ask the user for permission". Explicit deny rules in the
-        # user's OpenCode config are still respected by OpenCode itself.
-        if (provider.get("config") or {}).get("auto_approve", True):
-            args.append("--auto")
-        if session_id:
-            args += ["--session", session_id]
+        if consultant:
+            args += ["--agent", "consultant-lite", "--archived"]
+        else:
+            # Studio runs CLIs non-interactively; without --auto OpenCode rejects
+            # every shell/read/write permission prompt with "This non-interactive
+            # run cannot ask the user for permission". Explicit deny rules in the
+            # user's OpenCode config are still respected by OpenCode itself.
+            if (provider.get("config") or {}).get("auto_approve", True):
+                args.append("--auto")
+            if session_id:
+                args += ["--session", session_id]
         if chosen_model:
             args += ["--model", chosen_model]
-        # OpenCode understands --file for images/PDFs/video frames and handles model-specific vision support itself.
-        for path in (attachments or [])[:4]:
-            if path and Path(path).is_file():
-                args += ["--file", str(path)]
+        if not consultant:
+            # OpenCode understands --file for images/PDFs/video frames and handles model-specific vision support itself.
+            for path in (attachments or [])[:4]:
+                if path and Path(path).is_file():
+                    args += ["--file", str(path)]
         args.append("{prompt}")
         return args
     if kind == "claude-code":
@@ -196,6 +213,10 @@ def _extract_opencode_stream(raw: str) -> dict[str, Any]:
         "tools": [],
         "tool_errors": [],
         "event_count": 0,
+        "usage": {},
+        "cache_hit_tokens": 0,
+        "cache_write_tokens": 0,
+        "cost": 0.0,
     }
     stripped = raw.lstrip()
     if not stripped.startswith("{"):
@@ -230,6 +251,23 @@ def _extract_opencode_stream(raw: str) -> dict[str, Any]:
             err = part.get("error") or event.get("error")
             if err:
                 info["errors"].append(_error_text(err))
+            tokens = part.get("tokens") if isinstance(part.get("tokens"), dict) else (event.get("tokens") if isinstance(event.get("tokens"), dict) else {})
+            if tokens:
+                prompt_tokens = int(tokens.get("input") or 0)
+                completion_tokens = int(tokens.get("output") or 0) + int(tokens.get("reasoning") or 0)
+                usage = info["usage"] if isinstance(info.get("usage"), dict) else {}
+                usage["prompt_tokens"] = int(usage.get("prompt_tokens") or 0) + prompt_tokens
+                usage["completion_tokens"] = int(usage.get("completion_tokens") or 0) + completion_tokens
+                info["usage"] = usage
+                cache = tokens.get("cache") if isinstance(tokens.get("cache"), dict) else {}
+                info["cache_hit_tokens"] = int(info.get("cache_hit_tokens") or 0) + int(cache.get("read") or 0)
+                info["cache_write_tokens"] = int(info.get("cache_write_tokens") or 0) + int(cache.get("write") or 0)
+            cost_value = part.get("cost") if part.get("cost") is not None else event.get("cost")
+            if cost_value is not None:
+                try:
+                    info["cost"] = round(float(info.get("cost") or 0.0) + float(cost_value), 8)
+                except (TypeError, ValueError):
+                    pass
         elif event_type == "error":
             err = event.get("error") or event.get("message") or part.get("error")
             if err:
@@ -379,3 +417,103 @@ def respond(
         evidence=evidence,
         subagents=subagents,
     )
+
+
+CONSULTANT_AGENT_ID = "consultant-lite"
+CONSULTANT_AGENT_SYSTEM = (
+    "You are a silent consultant for another AI agent. Never call tools, never read files, never run commands. "
+    "Reply with at most 4 short bullet points (maximum 90 words): the key correctness risks, any missing fact or ambiguity, "
+    "and one checkpoint the agent should verify. Do not solve the task yourself. "
+    "If the direction is already sound, reply exactly: OK: proceed"
+)
+
+
+def _consultant_sandbox() -> tuple[str, dict[str, str]]:
+    """Empty config dir + neutral cwd + inline deny-all-tools agent for OpenCode.
+
+    Keeps the user's global/project AGENTS.md, MCP servers, plugins and skills out
+    of silent consultant runs so the model only does the short review, while
+    OpenCode's auth data directory still provides the selected model.
+    """
+    root = Path(tempfile.gettempdir()) / "neuroforge-consultant"
+    config_dir = root / "config"
+    cwd_dir = root / "cwd"
+    config_dir.mkdir(parents=True, exist_ok=True)
+    cwd_dir.mkdir(parents=True, exist_ok=True)
+    inline = {
+        "policies": [
+            {"action": "plugin.use", "resource": "*", "effect": "deny"},
+            {"action": "mcp.use", "resource": "*", "effect": "deny"},
+            {"action": "skill.use", "resource": "*", "effect": "deny"},
+            {"action": "tool.use", "resource": "*", "effect": "deny"},
+        ],
+        "agents": {
+            CONSULTANT_AGENT_ID: {
+                "mode": "primary",
+                "description": "Isolated silent consultant for NeuroForge Studio. Never uses tools.",
+                "system": CONSULTANT_AGENT_SYSTEM,
+                "permissions": [{"action": "*", "resource": "*", "effect": "deny"}],
+            }
+        },
+    }
+    overrides = {
+        "OPENCODE_CONFIG_DIR": str(config_dir),
+        "OPENCODE_CONFIG_CONTENT": json.dumps(inline, ensure_ascii=False),
+        "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
+        "OPENCODE_DISABLE_CLAUDE_CODE": "1",
+        "OPENCODE_DISABLE_AUTOUPDATE": "1",
+    }
+    return str(cwd_dir), overrides
+
+
+def consultant_review(
+    *,
+    provider: dict[str, Any],
+    model: str,
+    prompt: str,
+    timeout: int = 60,
+) -> dict[str, Any]:
+    """Run one private, tool-less OpenCode review for the hidden consultant.
+
+    The session is archived, never resumed and never written to Studio chat.
+    Usage/cost are taken from OpenCode's own step_finish events when present.
+    """
+    command = build_invocation(provider, model=model, consultant=True)
+    if not command:
+        return {
+            "ok": False,
+            "text": "",
+            "error": "OpenCode CLI is not installed or no executable was found.",
+            "latency_ms": 0,
+            "usage": {},
+            "cache_hit_tokens": 0,
+            "cost": 0.0,
+            "session_id": "",
+        }
+    cwd_dir, env_overrides = _consultant_sandbox()
+    result = run_configured_command(command, prompt, cwd=cwd_dir, timeout=timeout, env_overrides=env_overrides)
+    output = str(result.get("output") or "")
+    raw = ANSI_RE.sub("", output).strip()
+    info = _extract_opencode_stream(raw)
+    text, session_id, parse_error = _parse_output(output)
+    stream_failed = bool(info.get("is_stream")) and not text
+    ok = bool(result.get("ok")) and bool(text) and not stream_failed
+    error = ""
+    if not ok:
+        error = str(
+            result.get("error")
+            or parse_error
+            or ("OpenCode returned no final text answer." if stream_failed else "OpenCode consultant returned no usable response.")
+        )[:400]
+    usage = info.get("usage") if isinstance(info.get("usage"), dict) else {}
+    return {
+        "ok": ok,
+        "text": text[:8000],
+        "error": error,
+        "latency_ms": result.get("duration_ms"),
+        "usage": usage,
+        "cache_hit_tokens": int(info.get("cache_hit_tokens") or 0),
+        "cost": float(info.get("cost") or 0.0),
+        "session_id": session_id,
+        "exit_code": result.get("exit_code"),
+    }

@@ -135,7 +135,7 @@ export function consultantFromAgent(agent: Agent | null): ConsultantConfig {
 }
 
 export function ConsultantFields({ value, onChange, providers }: { value: ConsultantConfig; onChange: (next: ConsultantConfig) => void; providers: Provider[] }) {
-  const usable = providers.filter((provider) => provider.kind === 'openai-compatible' || provider.kind === 'ollama-local');
+  const usable = providers.filter((provider) => provider.kind === 'openai-compatible' || provider.kind === 'ollama-local' || provider.kind === 'opencode');
   const selected = usable.find((provider) => provider.id === value.provider_id) || null;
   const models = Array.from(new Set(selected?.models || []));
   const update = (patch: Partial<ConsultantConfig>) => {
@@ -158,7 +158,7 @@ export function ConsultantFields({ value, onChange, providers }: { value: Consul
       {value.enabled && (
         usable.length === 0 ? (
           <div className="banner banner-warn" style={{ marginTop: 8 }}>
-            <span>برای مشاور به یک پرووایدر HTTP مثل Z.AI، DeepSeek، OpenRouter یا Custom نیاز است. اول از AI Hub یکی را وصل کن.</span>
+            <span>برای مشاور به یک پرووایدر HTTP مثل Z.AI، DeepSeek، OpenRouter یا Custom، یا OpenCode CLI نیاز است. اول از AI Hub یکی را وصل کن.</span>
           </div>
         ) : (
           <>
@@ -177,7 +177,7 @@ export function ConsultantFields({ value, onChange, providers }: { value: Consul
                   {usable.map((provider) => <option key={provider.id} value={provider.id}>{providerLabel(provider)}</option>)}
                 </select>
               </Field>
-              <Field label="مدل مشاور" hint={models.length ? 'مدل‌های سریع‌تر با ⚡ اول لیست آمده‌اند.' : 'این پرووایدر لیست مدل ندارد؛ نام مدل را دستی بنویس.'}>
+              <Field label="مدل مشاور" hint={models.length ? 'مدل‌های سریع‌تر با ⚡ اول لیست آمده‌اند. OpenCode CLI ایزوله، بدون ابزار و آرشیوی اجرا می‌شود.' : 'این پرووایدر لیست مدل ندارد؛ نام مدل را دستی بنویس.'}>
                 {models.length ? (
                   <select className="select" dir="ltr" aria-label="مدل مشاور" value={value.model} onChange={(event) => update({ model: event.target.value })}>
                     {!value.model && <option value="">انتخاب مدل…</option>}

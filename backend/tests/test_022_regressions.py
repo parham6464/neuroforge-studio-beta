@@ -322,10 +322,15 @@ def test_agent_consultant_guides_main_agent_with_tiny_budget_and_stays_hidden(cl
         patched = client.patch(f"/api/agents/{agent_id}", json={"consultant": {"enabled": False}})
         assert patched.status_code == 200, patched.text
         assert patched.json()["config"]["consultant"]["enabled"] is False
-        # Validation rejects CLI providers as consultants (too expensive for silent checks) and accepts Karen too.
+        # Validation accepts OpenCode CLI (read-only archived session) and HTTP providers,
+        # but still rejects other external CLIs as silent consultants.
         cli_provider = next(item for item in client.get("/api/providers").json() if item["kind"] == "opencode")
-        bad = client.patch("/api/agents/agt_karen", json={"consultant": {"enabled": True, "provider_id": cli_provider["id"], "model": "opencode-go/deepseek-v4.1-flash"}})
-        assert bad.status_code == 400 and "HTTP" in bad.json()["error"]
+        other_cli = next(item for item in client.get("/api/providers").json() if item["kind"] == "claude-code")
+        bad = client.patch("/api/agents/agt_karen", json={"consultant": {"enabled": True, "provider_id": other_cli["id"], "model": "claude-haiku"}})
+        assert bad.status_code == 400 and "OpenCode" in bad.json()["error"]
+        opencode_consultant = client.patch("/api/agents/agt_karen", json={"consultant": {"enabled": True, "provider_id": cli_provider["id"], "model": "opencode-go/muse-ember-1.1"}})
+        assert opencode_consultant.status_code == 200, opencode_consultant.text
+        assert opencode_consultant.json()["config"]["consultant"]["model"] == "opencode-go/muse-ember-1.1"
         karen = client.patch("/api/agents/agt_karen", json={"consultant": {"enabled": True, "provider_id": consultant_id, "model": "consultant-small", "max_tokens": 160}})
         assert karen.status_code == 200, karen.text
         assert karen.json()["config"]["consultant"]["enabled"] is True

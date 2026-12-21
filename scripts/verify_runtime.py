@@ -56,7 +56,7 @@ def main() -> int:
     proc: subprocess.Popen | None = None
     try:
         version = run_cli("version", timeout=60)
-        report["checks"]["version"] = version.returncode == 0 and version.stdout.decode("utf-8", "replace").strip() == "0.2.2"
+        report["checks"]["version"] = version.returncode == 0 and version.stdout.decode("utf-8", "replace").strip() == "0.2.3"
         assist_proc = run_cli("cli", "assist", "--json", timeout=120)
         assist = json.loads(assist_proc.stdout.decode("utf-8", "replace")) if assist_proc.returncode == 0 else {}
         report["checks"]["engine_identity"] = assist.get("identity") == "AI-First, NeuroForge-Assisted" and assist.get("cognitive_sovereignty") == "COGNITIVE_SOVEREIGNTY"

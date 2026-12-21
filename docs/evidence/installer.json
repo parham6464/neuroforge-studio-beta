@@ -1,11 +1,11 @@
 {
-  "file": "release/NeuroForge-Studio-Setup-0.2.2.exe",
-  "size_bytes": 159925598,
-  "sha256": "fc9eb45c63a728d64c5a5bb8b6f59e1a21076ba1103e48169824d121ddb02f1d",
+  "file": "release/NeuroForge-Studio-Setup-0.2.3.exe",
+  "size_bytes": 159931324,
+  "sha256": "a505f568f0db240bf0692eb20aca81e35b2c6dbfc47c6d9483764eb1457f0946",
   "runtime": {
     "file": "runtime-dist/neuroforge-studio-runtime.exe",
-    "size_bytes": 58238646,
-    "sha256": "ea79ad1a0f9484fd445b53c79a3602e715e050953fd6e1af35df8cf1c7bffce4"
+    "size_bytes": 58244253,
+    "sha256": "fa8f834a576ce5de022e41d60954c5e18cbf21570187a04c629b8fb4411e268e"
   },
   "silent_install": {
     "target": "D:\\NeuroForge-Studio\\build\\installed-test",
@@ -17,13 +17,13 @@
       "heading": "NeuroForge Studio",
       "runtime": {
         "mode": "bundled-runtime",
-        "port": 64511,
-        "url": "http://127.0.0.1:64511",
-        "data_dir": "D:\\NeuroForge-Studio\\build\\runtime-tmp\\neuroforge-studio-smoke-23004\\data",
-        "log_file": "D:\\NeuroForge-Studio\\build\\runtime-tmp\\neuroforge-studio-smoke-23004\\logs\\backend.log",
+        "port": 53533,
+        "url": "http://127.0.0.1:53533",
+        "data_dir": "D:\\NeuroForge-Studio\\build\\runtime-tmp\\neuroforge-studio-smoke-22152\\data",
+        "log_file": "D:\\NeuroForge-Studio\\build\\runtime-tmp\\neuroforge-studio-smoke-22152\\logs\\backend.log",
         "static_dir": "D:\\NeuroForge-Studio\\build\\installed-test\\resources\\renderer",
         "neuroforge_version": "0.4.1",
-        "studio_version": "0.2.2"
+        "studio_version": "0.2.3"
       },
       "electron": "38.8.6",
       "platform": "win32"
@@ -31,11 +31,12 @@
   },
   "live_install": {
     "target": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio",
-    "registry_display_version": "0.2.2",
+    "registry_display_version": "0.2.3",
+    "registry_display_icon": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio\\NeuroForge Studio.exe,0",
     "installed_runtime_sha256_matches": true,
     "live_health": {
       "status": "ok",
-      "version": "0.2.2",
+      "version": "0.2.3",
       "neuroforge_version": "0.4.1"
     },
     "visible_agents": [
@@ -63,7 +64,7 @@
         "agents": [
           "agt_karen"
         ],
-        "visible_messages": 18,
+        "visible_messages": 36,
         "hidden_internal_visible": false,
         "agent_senders": [
           "Karen"
@@ -82,6 +83,17 @@
         ]
       }
     ],
+    "karen_consultant": {
+      "enabled": true,
+      "provider_id": "prov-opencode",
+      "model": "opencode-go/muse-ember-1.1",
+      "max_tokens": 220,
+      "timeout_seconds": 60,
+      "context_chars": 3500
+    },
+    "karen_super_agent": true,
+    "karen_brain_provider_id": "prov-opencode",
+    "karen_brain_model": "opencode-go/deepseek-v4.1-flash",
     "legacy_raw_message_sanitized": {
       "id": "msg_43ec592a6833",
       "starts_with_raw_json": false,
@@ -96,9 +108,9 @@
         "broker": "wss://broker.emqx.io:8084/mqtt",
         "pairing_id": "pair_2ec8af00b2a16ce31d2a",
         "topic": "nfstudio/2782f116c47ea90e87218f185a84",
-        "last_connected_at": "2026-12-21T20:50:41+00:00",
+        "last_connected_at": "2026-12-21T21:38:14+00:00",
         "error": "",
-        "events_forwarded": 0
+        "events_forwarded": 1
       },
       "pwa_url": "https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site"
     },
@@ -106,15 +118,15 @@
     "runtime_tmp_entries": [
       ".bun-2299616277-86f95538aa5b531d.dll",
       "opencode",
-      "_MEI000066bc2"
+      "_MEI000019a42"
     ],
     "c_temp_mei_count": 0
   },
   "code_signed": false,
   "installer_contains": [
     "app.asar (Electron main/preload with isolated smoke profile and runtime-temp redirection)",
-    "runtime/neuroforge-studio-runtime.exe (0.2.2)",
-    "renderer/ (production React build + /mobile PWA 0.2.2)",
+    "runtime/neuroforge-studio-runtime.exe (0.2.3)",
+    "renderer/ (production React build + /mobile PWA 0.2.3)",
     "licenses/"
   ]
 }

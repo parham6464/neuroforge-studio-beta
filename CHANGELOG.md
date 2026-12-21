@@ -4,6 +4,11 @@ All notable changes to NeuroForge Studio are documented here. The bundled
 NeuroForge engine keeps its own version (`0.4.1`) and changelog; see
 `runtime/runtime.lock.json`.
 
+## [0.2.3] - 2026-12-22
+
+- Agent Consultant: added OpenCode CLI as a supported silent consultant provider (in addition to HTTP chat/Ollama), so any agent including Karen can use OpenCode models such as `opencode-go/muse-ember-1.1` (Muse Ember 1.1). Consultant calls run in an isolated empty config directory and neutral cwd with `OPENCODE_DISABLE_PROJECT_CONFIG=1`, `OPENCODE_DISABLE_CLAUDE_CODE=1`, an inline `consultant-lite` primary agent with deny-all permissions, and hard-deny policies for tools, MCP, skills and plugins; the private session is archived, `--auto` is omitted, and the context stays short. OpenCode `step_finish` input/output/reasoning tokens, cache reads and cost are captured, recorded with `source="consultant"` and kept out of chat/artifact text; failures remain fail-open. The consultant UI now lists OpenCode CLI and its models, while other external CLIs remain rejected.
+- Version bumped to `0.2.3` (backend, frontend, mobile PWA, frozen runtime, installer).
+
 ## [0.2.2] - 2026-12-22
 
 - OpenCode CLI adapter: stopped truncating JSON event streams before parsing; added clean extraction of final assistant text and friendly failure summaries, and sanitized legacy raw JSON streams at API/display time for desktop and mobile. OpenCode runs now use `--auto` so tool calls work non-interactively, and attachments include their real local path in the agent context.

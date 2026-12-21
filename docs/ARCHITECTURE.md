@@ -249,3 +249,26 @@ licenses/              third-party license texts bundled with the app
   entries can be stored under the shared scope (`__shared__`), are shown in
   the Vault UI and reused by `_memory_context` across projects while private
   entries stay project-scoped.
+
+## 0.2.3 changes
+
+- **OpenCode consultant isolation and usage**: `cli_agents.consultant_review`
+  builds a consultant invocation (`--agent consultant-lite --archived`, no
+  `--auto`, no session reuse, no attachments) and runs it with
+  `OPENCODE_CONFIG_DIR` pointing at an empty folder under the runtime temp
+  root, a neutral cwd, `OPENCODE_DISABLE_PROJECT_CONFIG=1`,
+  `OPENCODE_DISABLE_CLAUDE_CODE=1` and inline `OPENCODE_CONFIG_CONTENT` that
+  defines the `consultant-lite` agent plus deny-all policies for
+  `tool.use`, `mcp.use`, `skill.use` and `plugin.use`. This keeps global/project
+  AGENTS.md rules, MCP servers and tools out of the review while OpenCode's
+  auth data dir still supplies the model. `_extract_opencode_stream` now
+  accumulates `step_finish` tokens (input; output + reasoning), cache read/write
+  and cost so `_agent_consultant_check` records real consultant usage/audit.
+- **Consultant validation/UI**: `_normalize_consultant_config` and
+  `_agent_consultant_check` accept `openai-compatible`, `ollama-local` and
+  `opencode` only; OpenCode consultants get a 60s default timeout (clamp
+  15?120s). `ConsultantFields` lists OpenCode CLI alongside HTTP providers and
+  keeps its model list; other CLI kinds remain rejected.
+- **Runtime temp reuse**: the empty OpenCode consultant config/cwd lives under
+  `tempfile.gettempdir()/neuroforge-consultant`, which is inside Electron's
+  `runtime-tmp` off C: in the installed app.

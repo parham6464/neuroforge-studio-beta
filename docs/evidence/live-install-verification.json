@@ -1,7 +1,7 @@
 {
   "health": {
     "status": "ok",
-    "version": "0.2.2",
+    "version": "0.2.3",
     "neuroforge_version": "0.4.1"
   },
   "runtime": {
@@ -37,7 +37,7 @@
       "agents": [
         "agt_karen"
       ],
-      "visible_messages": 18,
+      "visible_messages": 36,
       "hidden_internal_visible": false,
       "agent_senders": [
         "Karen"
@@ -109,15 +109,30 @@
       "broker": "wss://broker.emqx.io:8084/mqtt",
       "pairing_id": "pair_2ec8af00b2a16ce31d2a",
       "topic": "nfstudio/2782f116c47ea90e87218f185a84",
-      "last_connected_at": "2026-12-21T20:50:41+00:00",
+      "last_connected_at": "2026-12-21T21:38:14+00:00",
       "error": "",
-      "events_forwarded": 0
+      "events_forwarded": 1
     },
     "pwa_url": "https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site"
   },
+  "registry": {
+    "display_version": "0.2.3",
+    "display_icon": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio\\NeuroForge Studio.exe,0"
+  },
+  "karen_consultant": {
+    "enabled": true,
+    "provider_id": "prov-opencode",
+    "model": "opencode-go/muse-ember-1.1",
+    "max_tokens": 220,
+    "timeout_seconds": 60,
+    "context_chars": 3500
+  },
+  "karen_super_agent": true,
+  "karen_brain_provider_id": "prov-opencode",
+  "karen_brain_model": "opencode-go/deepseek-v4.1-flash",
   "installed_runtime": {
     "executable": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio\\resources\\runtime\\neuroforge-studio-runtime.exe",
-    "sha256": "ea79ad1a0f9484fd445b53c79a3602e715e050953fd6e1af35df8cf1c7bffce4",
+    "sha256": "fa8f834a576ce5de022e41d60954c5e18cbf21570187a04c629b8fb4411e268e",
     "matches_final_build": true,
     "frozen": true
   },
@@ -125,8 +140,8 @@
   "runtime_tmp_entries": [
     ".bun-2299616277-86f95538aa5b531d.dll",
     "opencode",
-    "_MEI000066bc2"
+    "_MEI000019a42"
   ],
   "c_temp_mei_count": 0,
-  "checked_at": "2026-12-21T20:55:05Z"
+  "checked_at": "2026-12-21T21:39:58Z"
 }

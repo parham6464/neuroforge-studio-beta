@@ -146,3 +146,12 @@ only `desktop/electron`).
 - **Shortcuts that just work**: Z.AI presets, a generic Custom provider form
   with manual model IDs, and the browser toolbar replace hidden requirements
   and dead controls.
+
+## 0.2.3 design note
+
+- **OpenCode as a safe silent consultant**: the consultant picker now includes
+  OpenCode CLI and its model list (e.g. `opencode-go/muse-ember-1.1`). Choosing it
+  gives the same hidden, fail-open review experience as an HTTP consultant, but
+  each run is tool-less by hard policy, archived, isolated from user
+  instructions/plugins/MCP, and reports real token/cost usage.
+

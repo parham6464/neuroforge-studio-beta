@@ -39,6 +39,8 @@
     "agents_page_hides_internal_neuroforge_agents": true,
     "agent_consultant_control_in_create_modal": true,
     "agent_consultant_fields_reveal": true,
+    "agent_consultant_offers_opencode_cli": true,
+    "agent_consultant_lists_muse_ember_1_1": true,
     "simple_agent_creation_with_opencode_models": true,
     "created_agent_appears_in_ui": true,
     "agent_right_click_menu_in_agents_page": true,

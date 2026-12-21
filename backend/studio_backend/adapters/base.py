@@ -50,7 +50,15 @@ def detect_executable(name: str) -> dict[str, Any]:
     return {"available": True, "executable": path, "version": version, "detail": detail}
 
 
-def run_configured_command(command: list[str], prompt: str, *, cwd: str | None = None, timeout: int = 120, max_output: int = 4_000_000) -> dict[str, Any]:
+def run_configured_command(
+    command: list[str],
+    prompt: str,
+    *,
+    cwd: str | None = None,
+    timeout: int = 120,
+    max_output: int = 4_000_000,
+    env_overrides: dict[str, str] | None = None,
+) -> dict[str, Any]:
     """Run an explicitly user-configured agent command.
 
     The message is passed via STUDIO_AGENT_PROMPT env and appended as the last
@@ -66,6 +74,8 @@ def run_configured_command(command: list[str], prompt: str, *, cwd: str | None =
     started = time.perf_counter()
     env = os.environ.copy()
     env["STUDIO_AGENT_PROMPT"] = prompt
+    if env_overrides:
+        env.update({str(key): str(value) for key, value in env_overrides.items()})
     args = [str(part) for part in command]
     if "{prompt}" in args:
         args = [prompt if part == "{prompt}" else part for part in args]

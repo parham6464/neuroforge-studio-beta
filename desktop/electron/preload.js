@@ -10,7 +10,7 @@ contextBridge.exposeInMainWorld('studio', {
   openExternal: (url) => ipcRenderer.invoke('studio:open-external', url),
   captureBrowser: (webContentsId) => ipcRenderer.invoke('studio:browser-capture', webContentsId),
   runtime: {
-    version: process.env.npm_package_version || '0.2.2',
+    version: process.env.npm_package_version || '0.2.3',
   },
   onProjectFolderPicked: (callback) => {
     const listener = (_event, folder) => callback(folder);

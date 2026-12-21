@@ -1,4 +1,4 @@
-# NeuroForge Studio 0.2.2
+# NeuroForge Studio 0.2.3
 
 **A complete Windows AI coworker workspace around the unchanged NeuroForge engine (0.4.1): Karen as super agent, multi-agent rooms, real voice, reference and infinity learning, connectors, and an encrypted mobile companion.**
 
@@ -22,6 +22,11 @@ Screenshots (real captures from the verification runs):
 [Embedded Electron Browser](docs/screenshots/v2-16-electron-browser.png) ·
 [Mobile Companion](docs/screenshots/v2-09-mobile.png) ·
 [Mobile PWA paired](docs/screenshots/mobile-pwa-connected.png)
+
+## What is fixed and improved in 0.2.3
+
+- **OpenCode models as hidden consultant**: any agent, including Karen, can now use an OpenCode CLI model as its hidden Agent Consultant. Pick `OpenCode CLI` in the consultant box (for example model `opencode-go/muse-ember-1.1` / Muse Ember 1.1). OpenCode consultant runs use an isolated empty config/cwd, an archived session, a dedicated tool-less `consultant-lite` agent with deny-all tool/MCP/plugin/skill policies, no `--auto`, and a short prompt, so user AGENTS.md rules, MCP servers and tools cannot hijack the review or add token cost. Real token usage (including reasoning) and cost are read from OpenCode `step_finish` events and recorded with `source="consultant"`; failures still fail open. HTTP providers remain supported and other external CLIs stay rejected for silent checks.
+- **Version bumped** to `0.2.3` (backend, frontend, mobile PWA, frozen runtime, installer).
 
 ## What is fixed and improved in 0.2.2
 
@@ -68,7 +73,7 @@ Screenshots (real captures from the verification runs):
 
 ## Install and run
 
-1. Run `release\NeuroForge-Studio-Setup-0.2.2.exe` (Windows 10/11 x64).
+1. Run `release\NeuroForge-Studio-Setup-0.2.3.exe` (Windows 10/11 x64).
 2. Choose an install folder (default per-user install, no admin required).
 3. Launch **NeuroForge Studio** from the Start menu or desktop shortcut. Existing Studio data and projects from 0.1.0 are migrated in place (Karen is added, old explicit command configs are upgraded).
 4. Open a project folder, or click **Karen** in the left rail and type (Persian or English), for example:

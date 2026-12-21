@@ -787,16 +787,21 @@ class StudioStore:
             return meta
         provider = self._provider_from_row(row)
         meta["provider_name"] = str(provider.get("name") or provider_id)
-        if provider.get("kind") not in {"openai-compatible", "ollama-local"}:
-            meta["error"] = "Consultant provider must be an HTTP chat provider."
+        kind = str(provider.get("kind") or "")
+        if kind not in {"openai-compatible", "ollama-local", "opencode"}:
+            meta["error"] = "Consultant provider must be an HTTP chat provider or OpenCode CLI."
             return meta
+        is_cli = kind == "opencode"
+        meta["transport"] = "opencode-cli" if is_cli else "http"
         try:
+            default_timeout = 60 if is_cli else 20
+            timeout_high = 120 if is_cli else 60
             max_tokens = max(64, min(600, int(raw.get("max_tokens") or 220)))
-            timeout = max(5, min(60, int(raw.get("timeout_seconds") or 20)))
+            timeout = max(5, min(timeout_high, int(raw.get("timeout_seconds") or default_timeout)))
             context_chars = max(800, min(8000, int(raw.get("context_chars") or 3500)))
         except (TypeError, ValueError):
-            max_tokens, timeout, context_chars = 220, 20, 3500
-        host = urlparse(str(provider.get("base_url") or "")).netloc
+            max_tokens, timeout, context_chars = 220, (60 if is_cli else 20), 3500
+        host = "" if is_cli else urlparse(str(provider.get("base_url") or "")).netloc
         excerpt = str(context.get("model_user_prompt") or message.get("content") or "")[:context_chars]
         advisory_text = str((advisory or {}).get("compact") or "").strip()[:600]
         user_content = (
@@ -813,33 +818,49 @@ class StudioStore:
             {"role": "system", "content": CONSULTANT_SYSTEM_PROMPT},
             {"role": "user", "content": user_content},
         ]
+        prompt_for_estimate = f"{CONSULTANT_SYSTEM_PROMPT}\n\n{user_content}"
         try:
-            result = openai_compatible.chat_completion(
-                provider,
-                model=model,
-                messages=messages,
-                timeout=timeout,
-                max_tokens=max_tokens,
-                session_id=f"consultant-{room.get('id') or 'room'}",
-            )
+            if is_cli:
+                consultant_prompt = (
+                    f"{CONSULTANT_SYSTEM_PROMPT}\n\n{user_content}\n\n"
+                    "Review now in at most 4 short lines. Do not call tools, read files or run commands."
+                )
+                result = cli_agents.consultant_review(
+                    provider=provider,
+                    model=model,
+                    prompt=consultant_prompt,
+                    timeout=timeout,
+                )
+            else:
+                result = openai_compatible.chat_completion(
+                    provider,
+                    model=model,
+                    messages=messages,
+                    timeout=timeout,
+                    max_tokens=max_tokens,
+                    session_id=f"consultant-{room.get('id') or 'room'}",
+                )
         except Exception as exc:
             result = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
         meta["latency_ms"] = result.get("latency_ms")
+        audit_extra: dict[str, Any] = {"transport": meta["transport"]}
+        if result.get("cost"):
+            audit_extra["cost_usd"] = result.get("cost")
         if not result.get("ok"):
             error = str(result.get("error") or "consultant request failed")[:300]
             meta["error"] = error
             try:
-                self._audit(provider_id=provider_id, provider_name=meta["provider_name"], host=host, model=model, metadata={"kind": "agent_consultant", "agent_id": agent.get("id"), "room_id": room.get("id"), "ok": False, "latency_ms": result.get("latency_ms"), "error": error, "max_tokens": max_tokens})
+                self._audit(provider_id=provider_id, provider_name=meta["provider_name"], host=host, model=model, metadata={"kind": "agent_consultant", "agent_id": agent.get("id"), "room_id": room.get("id"), "ok": False, "latency_ms": result.get("latency_ms"), "error": error, "max_tokens": max_tokens, **audit_extra})
             except Exception:
                 pass
             return meta
         guidance = re.sub(r"\n{3,}", "\n\n", str(result.get("text") or "").strip())[: max_tokens * 6]
         usage = result.get("usage") if isinstance(result.get("usage"), dict) else {}
         if not usage:
-            usage = {"prompt_tokens": ctxopt.estimate_tokens(user_content) + 140, "completion_tokens": ctxopt.estimate_tokens(guidance)}
+            usage = {"prompt_tokens": ctxopt.estimate_tokens(prompt_for_estimate), "completion_tokens": ctxopt.estimate_tokens(guidance)}
         try:
             self._record_usage(provider_id, model, usage, int(result.get("cache_hit_tokens") or 0), source="consultant")
-            self._audit(provider_id=provider_id, provider_name=meta["provider_name"], host=result.get("host") or host, model=model, metadata={"kind": "agent_consultant", "agent_id": agent.get("id"), "room_id": room.get("id"), "ok": True, "latency_ms": result.get("latency_ms"), "usage": usage, "max_tokens": max_tokens})
+            self._audit(provider_id=provider_id, provider_name=meta["provider_name"], host=host, model=model, metadata={"kind": "agent_consultant", "agent_id": agent.get("id"), "room_id": room.get("id"), "ok": True, "latency_ms": result.get("latency_ms"), "usage": usage, "max_tokens": max_tokens, **audit_extra})
         except Exception:
             pass
         if not guidance:
@@ -1452,8 +1473,9 @@ class StudioStore:
         if not model:
             raise ValueError("Choose a consultant model or disable the agent consultant.")
         provider = self.get_provider(provider_id)
-        if provider.get("kind") not in {"openai-compatible", "ollama-local"}:
-            raise ValueError("Agent consultant must use an HTTP chat provider (OpenAI-compatible, Z.AI, custom or Ollama); CLI providers are too expensive for silent background checks.")
+        kind = str(provider.get("kind") or "")
+        if kind not in {"openai-compatible", "ollama-local", "opencode"}:
+            raise ValueError("Agent consultant must use an HTTP chat provider (OpenAI-compatible, Z.AI, custom or Ollama) or OpenCode CLI; other CLI providers are too expensive for silent background checks.")
 
         def bounded(key: str, default: int, low: int, high: int) -> int:
             try:
@@ -1462,12 +1484,13 @@ class StudioStore:
                 value = default
             return max(low, min(high, value))
 
+        timeout_default, timeout_low, timeout_high = (60, 15, 120) if kind == "opencode" else (20, 5, 60)
         return {
             "enabled": True,
             "provider_id": provider_id,
             "model": model[:200],
             "max_tokens": bounded("max_tokens", 220, 64, 600),
-            "timeout_seconds": bounded("timeout_seconds", 20, 5, 60),
+            "timeout_seconds": bounded("timeout_seconds", timeout_default, timeout_low, timeout_high),
             "context_chars": bounded("context_chars", 3500, 800, 8000),
         }
 

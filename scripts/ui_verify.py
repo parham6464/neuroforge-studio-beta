@@ -302,6 +302,18 @@ def main() -> int:
             if consultant_box.count() == 1:
                 consultant_box.locator("input[type=checkbox]").check()
                 checks["agent_consultant_fields_reveal"] = modal.locator("select[aria-label='پرووایدر مشاور']").count() == 1 and (modal.locator("input[aria-label='مدل مشاور']").count() == 1 or modal.locator("select[aria-label='مدل مشاور']").count() == 1)
+                consultant_provider = modal.locator("select[aria-label='پرووایدر مشاور']")
+                consultant_provider_values = consultant_provider.locator("option").evaluate_all("els => els.map(e => e.value).filter(Boolean)") if consultant_provider.count() else []
+                checks["agent_consultant_offers_opencode_cli"] = "prov-opencode" in consultant_provider_values
+                if "prov-opencode" in consultant_provider_values:
+                    consultant_provider.select_option("prov-opencode")
+                    page.wait_for_timeout(300)
+                    consultant_models = modal.locator("select[aria-label='مدل مشاور']")
+                    consultant_model_values = consultant_models.locator("option").evaluate_all("els => els.map(e => e.value).filter(Boolean)") if consultant_models.count() else []
+                    checks["agent_consultant_lists_muse_ember_1_1"] = "opencode-go/muse-ember-1.1" in consultant_model_values
+                    if "opencode-go/muse-ember-1.1" in consultant_model_values:
+                        consultant_models.select_option("opencode-go/muse-ember-1.1")
+                        page.wait_for_timeout(200)
                 page.screenshot(path=str(SCREENSHOTS / "v2-19-agent-consultant.png"), full_page=False)
                 screenshots.append(str((SCREENSHOTS / "v2-19-agent-consultant.png").relative_to(ROOT)).replace("\\", "/"))
                 consultant_box.locator("input[type=checkbox]").uncheck()

@@ -1,0 +1,82 @@
+{
+  "ok": true,
+  "runtime_exe": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio\\resources\\runtime\\neuroforge-studio-runtime.exe",
+  "checks": {
+    "frozen_health_0_2_3": true,
+    "muse_ember_model_discovered": true,
+    "karen_consultant_saved": true,
+    "karen_main_reply_received": true,
+    "main_brain_opencode_model": true,
+    "consultant_used_with_muse_ember": true,
+    "consultant_usage_tokens_recorded": true,
+    "consultant_guidance_hidden": true,
+    "consultant_usage_source_recorded": true,
+    "consultant_audit_recorded": true
+  },
+  "errors": [],
+  "health": {
+    "status": "ok",
+    "service": "neuroforge-studio",
+    "version": "0.2.3",
+    "neuroforge_version": "0.4.1",
+    "token_required": true,
+    "time": "2026-12-21T21:39:17+00:00"
+  },
+  "opencode_provider": {
+    "models_count": 250,
+    "has_muse_ember_1_1": true,
+    "executable_configured": true
+  },
+  "karen_consultant_config": {
+    "enabled": true,
+    "provider_id": "prov-opencode",
+    "model": "opencode-go/muse-ember-1.1",
+    "max_tokens": 220,
+    "timeout_seconds": 60,
+    "context_chars": 3500
+  },
+  "posted_message_id": "msg_a94607dafb30",
+  "elapsed_seconds_to_reply": 30.9,
+  "reply": {
+    "content_preview": "نظر کوتاه دربارهٔ معماری:\n\n- پروژه در حال حاضر بسیار کوچک است: یک ماژول (`calc.py`) با یک تابع و یک تست (`test_calc.py`). برای این اندازه، همین ساختار ساده و تخت کاملاً مناسب است و نیازی به لایه‌بندی یا الگوهای پیچیده نیست.\n- تنها نکتهٔ مهم این است که پیاده‌سازی با تست هم‌خوان نیست: `add(a, b)` در `",
+    "content_length": 610,
+    "brain": {
+      "provider_id": "prov-opencode",
+      "provider_name": "OpenCode CLI",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "kind": "opencode"
+    },
+    "consultant": {
+      "enabled": true,
+      "used": true,
+      "provider_id": "prov-opencode",
+      "model": "opencode-go/muse-ember-1.1",
+      "provider_name": "OpenCode CLI",
+      "transport": "opencode-cli",
+      "latency_ms": 7866,
+      "guidance_chars": 310,
+      "usage": {
+        "prompt_tokens": 839,
+        "completion_tokens": 738
+      }
+    },
+    "has_silent_guidance_marker": false
+  },
+  "consultant_tokens": {
+    "prompt_tokens": 839,
+    "completion_tokens": 738
+  },
+  "consultant_usage_rows": [
+    {
+      "provider_id": "prov-opencode",
+      "model": "opencode-go/muse-ember-1.1",
+      "input_tokens": 839,
+      "output_tokens": 738,
+      "cached_tokens": 0,
+      "source": "consultant"
+    }
+  ],
+  "consultant_audit_count": 1,
+  "audit_transport_ok": true,
+  "finished_at": "2026-12-21T21:39:44Z"
+}
