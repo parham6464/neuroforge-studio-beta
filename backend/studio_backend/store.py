@@ -6447,13 +6447,22 @@ class StudioStore:
                 raise ValueError("This goal was already achieved. Start a new goal instead.")
             updates: list[str] = ["status = ?", "last_error = ?", "stopped_at = NULL", "finished_at = NULL", "updated_at = ?"]
             params: list[Any] = ["running", "", now()]
+            fresh_cycle = False
             if options.get("max_runtime_seconds") is not None:
                 try:
                     max_runtime = max(1, min(int(float(options["max_runtime_seconds"])), 7 * 86400))
                     updates.append("max_runtime_seconds = ?")
                     params.append(max_runtime)
+                    # Resuming with a new cycle budget starts a fresh time guard;
+                    # otherwise a paused-at-limit goal would immediately pause again.
+                    updates.append("elapsed_seconds = 0")
+                    fresh_cycle = True
                 except (TypeError, ValueError):
                     pass
+            if not fresh_cycle and row["status"] == "paused" and float(row.get("elapsed_seconds") or 0) >= float(row.get("max_runtime_seconds") or 21600):
+                # Resume without an explicit new budget after a time-limit pause:
+                # grant the same cycle length again instead of pausing at attempt 0.
+                updates.append("elapsed_seconds = 0")
             if options.get("cooldown_seconds") is not None:
                 try:
                     cooldown = max(0.0, min(float(options["cooldown_seconds"]), 300.0))
@@ -6637,6 +6646,28 @@ class StudioStore:
                     progress=14,
                     detail=("گزارش آماده شد؛ اجرای عامل شروع شد…" if fa else "Report ready; the agent is starting…"),
                 )
+            budget: dict[str, Any] = {}
+            remaining_value = goal_row.get("_remaining_seconds")
+            if remaining_value not in (None, ""):
+                try:
+                    remaining_seconds = max(1.0, float(remaining_value))
+                except (TypeError, ValueError):
+                    remaining_seconds = 0.0
+                if remaining_seconds:
+                    pconf = provider.get("config") or {}
+                    try:
+                        base_wait = max(5.0, float(pconf.get("timeout_seconds") or 300))
+                    except (TypeError, ValueError):
+                        base_wait = 300.0
+                    idle_setting = pconf.get("goal_idle_timeout_seconds", pconf.get("idle_timeout_seconds"))
+                    try:
+                        goal_idle = float(idle_setting) if idle_setting not in (None, "") else max(1800.0, base_wait)
+                    except (TypeError, ValueError):
+                        goal_idle = max(1800.0, base_wait)
+                    budget = {
+                        "max_runtime_seconds": remaining_seconds,
+                        "idle_timeout_seconds": max(1.0, min(goal_idle, remaining_seconds)),
+                    }
             reply = cli_agents.respond(
                 agent=pseudo,
                 provider=provider,
@@ -6646,6 +6677,7 @@ class StudioStore:
                 attachments=[],
                 progress=on_progress if live_run_id and live_task_id else None,
                 cancel_event=cancel_event,
+                **budget,
             )
             session_id = str((reply.evidence or {}).get("session_id") or goal_row.get("session_id") or "")
             latency_ms = int((reply.evidence or {}).get("duration_ms") or (time.perf_counter() - started) * 1000)
@@ -6657,7 +6689,17 @@ class StudioStore:
                 self._audit(provider_id=str(provider["id"]), provider_name=str(provider.get("name") or provider["id"]), host="", model=model, metadata={"kind": "goal_mode_iteration", "goal_id": goal_row.get("id"), "iteration": iteration, "ok": ok, "latency_ms": latency_ms})
             except Exception:
                 pass
-            return {"ok": ok, "text": str(reply.text or ""), "error": error, "session_id": session_id, "latency_ms": latency_ms, "cancelled": bool(cancel_event.is_set() or (reply.evidence or {}).get("cancelled"))}
+            evidence = reply.evidence or {}
+            return {
+                "ok": ok,
+                "text": str(reply.text or ""),
+                "error": error,
+                "session_id": session_id,
+                "latency_ms": latency_ms,
+                "cancelled": bool(cancel_event.is_set() or evidence.get("cancelled")),
+                "timed_out": bool(evidence.get("timed_out")) or "timed out" in str(evidence.get("error") or error).lower(),
+                "stream_events": int(evidence.get("stream_events") or 0),
+            }
         if live_task_id and self._run_task_exists(live_task_id):
             self._update_run_task(
                 live_task_id,
@@ -6749,8 +6791,9 @@ class StudioStore:
                         progress=max(12, int(self.db.query_one("SELECT progress FROM run_tasks WHERE id = ?", (live_task["id"],))["progress"] or 12)),
                         detail=("گزارش آماده شد؛ اجرای عامل شروع شد…" if fa else "Report ready; the agent is starting…"),
                     )
+                remaining_seconds = max(1.0, max_runtime - elapsed)
                 result = self._execute_goal_attempt(
-                    {**row, "verify_command": verify_command, "session_id": session_id, "_live_run_id": live_run["id"], "_live_task_id": live_task["id"], "_language": language},
+                    {**row, "verify_command": verify_command, "session_id": session_id, "_live_run_id": live_run["id"], "_live_task_id": live_task["id"], "_language": language, "_remaining_seconds": remaining_seconds},
                     project, agent, provider, model, prompt, iteration, ev,
                 )
                 elapsed += max(0.0, time.monotonic() - last_tick)
@@ -6768,11 +6811,27 @@ class StudioStore:
                     return
                 duration_ms = int((time.perf_counter() - started) * 1000)
                 if not result.get("ok"):
-                    consecutive_errors += 1
                     error_text = str(result.get("error") or "Goal attempt failed")[:600]
-                    self._settle_goal_attempt_run(live, ok=False, cancelled=False, status="error", error=error_text, duration_ms=duration_ms, language=language)
+                    timed_out = bool(result.get("timed_out")) or "timed out" in error_text.lower()
+                    time_exhausted = elapsed >= max_runtime or (timed_out and remaining_seconds <= 5.0)
+                    attempt_status = "time_limit" if time_exhausted else "error"
+                    self._settle_goal_attempt_run(live, ok=False, cancelled=False, status=attempt_status, error=error_text, duration_ms=duration_ms, language=language)
                     live = None
-                    attempt = {"iteration": iteration, "at": ts_start, "duration_ms": duration_ms, "status": "error", "summary": error_text, "evidence": "", "next_step": "", "verify": {}, "error": error_text}
+                    stream_events = int(result.get("stream_events") or 0)
+                    attempt = {
+                        "iteration": iteration,
+                        "at": ts_start,
+                        "duration_ms": duration_ms,
+                        "status": attempt_status,
+                        "summary": error_text,
+                        "evidence": (f"{stream_events} live agent event(s) recorded before the interruption." if stream_events else ""),
+                        "next_step": (
+                            "Continue from the saved session; do not restart the work from scratch. Finish with the GOAL_STATUS block."
+                            if (time_exhausted and (result.get("session_id") or session_id)) else ""
+                        ),
+                        "verify": {},
+                        "error": error_text,
+                    }
                     attempts.append(attempt)
                     attempts = attempts[-80:]
                     self.db.execute(
@@ -6780,6 +6839,10 @@ class StudioStore:
                         (iteration, _dumps(attempts), elapsed, session_id, error_text, now(), run_id),
                     )
                     self.emit("goal.updated", {"goal": self._goal_from_row(self.db.query_one("SELECT * FROM goal_runs WHERE id = ?", (run_id,)))})
+                    if time_exhausted:
+                        self._finalize_goal(run_id, project, agent, provider, "paused", attempts=attempts, iteration=iteration, elapsed=elapsed, session_id=session_id, reason="time_limit")
+                        return
+                    consecutive_errors += 1
                     if consecutive_errors >= 3:
                         self._finalize_goal(run_id, project, agent, provider, "blocked", attempts=attempts, iteration=iteration, elapsed=elapsed, session_id=session_id, reason="provider_errors")
                         return
@@ -6932,7 +6995,7 @@ class StudioStore:
             last_error = f"Time guard reached after {int(elapsed)}s; the goal is not confirmed achieved. Resume to continue."
         elif status == "blocked":
             if reason == "provider_errors":
-                last_error = f"Paused after 3 consecutive provider errors: {str(row.get('last_error') or '')[:240]}"
+                last_error = f"Paused after 3 consecutive failed attempts: {str(row.get('last_error') or '')[:240]}"
             else:
                 last_error = str(last_attempt.get("summary") or "Agent reported an external blocker.")[:500]
         elif status == "failed":
@@ -6992,10 +7055,23 @@ class StudioStore:
             elif status == "blocked":
                 summary = str(last_attempt.get("summary") or last_error)[:500]
                 next_step = str(last_attempt.get("next_step") or "")[:400]
+                failed_attempts = reason == "provider_errors"
                 if fa:
-                    content = f"⛔ **حالت هدف به یک مانع بیرونی خورد و موقتاً متوقف شد؛ هدف هنوز محقق نشده است.**\n**مانع:** {summary}\n" + (f"**قدم بعدی:** {next_step}\n" if next_step else "") + f"گزارش: `{Path(output_path).name if output_path else 'GOAL_MODE_REPORT.md'}`"
+                    title = (
+                        "⛔ **حالت هدف پس از سه تلاش ناموفق پیاپی موقتاً متوقف شد؛ هدف هنوز محقق نشده است.**"
+                        if failed_attempts else
+                        "⛔ **حالت هدف به یک مانع بیرونی خورد و موقتاً متوقف شد؛ هدف هنوز محقق نشده است.**"
+                    )
+                    label = "**آخرین خطا:**" if failed_attempts else "**مانع:**"
+                    content = f"{title}\n{label} {summary}\n" + (f"**قدم بعدی:** {next_step}\n" if next_step else "") + f"گزارش: `{Path(output_path).name if output_path else 'GOAL_MODE_REPORT.md'}`"
                 else:
-                    content = f"⛔ **Goal Mode is blocked by an external blocker; the goal is not considered achieved.**\n**Blocker:** {summary}\n" + (f"**Next step:** {next_step}\n" if next_step else "") + f"Report: `{Path(output_path).name if output_path else 'GOAL_MODE_REPORT.md'}`"
+                    title = (
+                        "⛔ **Goal Mode paused after 3 consecutive failed attempts; the goal is not considered achieved.**"
+                        if failed_attempts else
+                        "⛔ **Goal Mode is blocked by an external blocker; the goal is not considered achieved.**"
+                    )
+                    label = "**Last error:**" if failed_attempts else "**Blocker:**"
+                    content = f"{title}\n{label} {summary}\n" + (f"**Next step:** {next_step}\n" if next_step else "") + f"Report: `{Path(output_path).name if output_path else 'GOAL_MODE_REPORT.md'}`"
                 ok_flag = False
             elif status == "stopped":
                 summary = str(last_attempt.get("summary") or "")[:400]

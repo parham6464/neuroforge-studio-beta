@@ -227,6 +227,48 @@ def test_opencode_respond_uses_streaming_idle_timeout_when_progress_given(monkey
     assert captured["timeout"] == 200
 
 
+def test_opencode_timeout_preserves_real_reason_and_goal_budget(monkeypatch) -> None:
+    monkeypatch.setattr(cli_agents, "resolve_executable", lambda _provider: "opencode")
+    captured: dict[str, Any] = {}
+    timed_out_output = _stream(
+        {"type": "step_start", "sessionID": "ses_long", "part": {"type": "step-start"}},
+        {"type": "tool_use", "sessionID": "ses_long", "part": {"type": "tool", "tool": "shell", "state": {"status": "running", "input": {"command": "run backtest"}}}},
+    )
+
+    def fake_run(command, prompt, *, cwd=None, timeout=120, max_output=4_000_000, idle_timeout=None, on_event=None, env_overrides=None, cancel_event=None):
+        captured.update(command=list(command), timeout=timeout, idle_timeout=idle_timeout)
+        return {
+            "ok": False,
+            "output": timed_out_output,
+            "exit_code": None,
+            "duration_ms": 21600000,
+            "error": "Command timed out after 21600s",
+            "cancelled": False,
+        }
+
+    monkeypatch.setattr(cli_agents, "run_configured_command", fake_run)
+    provider = {"id": "prov-opencode", "kind": "opencode", "config": {"timeout_seconds": 300, "default_model": "opencode-go/deepseek-v4.1-flash"}}
+    agent = {"id": "agt_test", "name": "Tester", "role": "Developer", "model": "opencode-go/deepseek-v4.1-flash", "config": {}}
+    reply = cli_agents.respond(
+        agent=agent,
+        provider=provider,
+        prompt="goal",
+        project_path=None,
+        progress=lambda _event: None,
+        max_runtime_seconds=21600,
+        idle_timeout_seconds=1800,
+    )
+    assert captured["timeout"] == 21600
+    assert captured["idle_timeout"] == 1800
+    assert reply.ok is False
+    assert reply.text == "OpenCode could not complete the request. Command timed out after 21600s"
+    assert "no final text answer" not in reply.text.lower()
+    assert reply.evidence["timed_out"] is True
+    assert reply.evidence["session_id"] == "ses_long"
+    assert reply.evidence["stream_events"] == 2
+    assert reply.evidence["retryable"] is True
+
+
 def test_run_streaming_command_prompt_cancel_kills_child_quickly() -> None:
     import threading
 

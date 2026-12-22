@@ -379,6 +379,14 @@ def _is_transient_failure(exit_code: int | None, text: str) -> bool:
     return bool(TRANSIENT_CLI_RE.search(text or ""))
 
 
+def _positive_seconds(value: Any, default: float) -> float:
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError):
+        return float(default)
+    return parsed if parsed > 0 else float(default)
+
+
 def respond(
     *,
     agent: dict[str, Any],
@@ -389,6 +397,8 @@ def respond(
     attachments: list[str] | None = None,
     progress: Callable[[dict[str, Any]], None] | None = None,
     cancel_event: Any = None,
+    max_runtime_seconds: float | None = None,
+    idle_timeout_seconds: float | None = None,
 ) -> AdapterReply:
     agent_config = agent.get("config") or {}
     provider_config = provider.get("config") or {}
@@ -409,12 +419,15 @@ def respond(
             action="external-cli",
             evidence={"status": "not_executed", "reason": "not_installed" if not detection.get("available") else "command_not_configured", "detection": detection, "executable": executable, "retryable": False},
         )
-    timeout = int(provider_config.get("timeout_seconds") or 300)
+    timeout = _positive_seconds(provider_config.get("timeout_seconds"), 300)
     mcp_env = neuroforge_mcp_overrides(provider, project_path) if not explicit else {}
     # CLI engines work best from the project folder; fall back to a safe temp cwd.
     if progress is not None and str(provider.get("kind") or "") == "opencode" and not explicit:
-        idle_timeout = max(5, timeout)
-        overall_timeout = max(idle_timeout, int(provider_config.get("max_runtime_seconds") or max(idle_timeout * 4, 1200)))
+        idle_raw = idle_timeout_seconds if idle_timeout_seconds is not None else provider_config.get("idle_timeout_seconds")
+        idle_timeout = _positive_seconds(idle_raw, timeout)
+        overall_raw = max_runtime_seconds if max_runtime_seconds is not None else provider_config.get("max_runtime_seconds")
+        overall_timeout = _positive_seconds(overall_raw, max(idle_timeout * 4, 1200.0)) if overall_raw not in (None, "") else max(idle_timeout * 4, 1200.0)
+        idle_timeout = max(1.0, min(idle_timeout, overall_timeout))
         result = run_configured_command(
             command,
             prompt,
@@ -429,6 +442,8 @@ def respond(
         result = run_configured_command(command, prompt, cwd=project_path, timeout=timeout, cancel_event=cancel_event, env_overrides=mcp_env or None)
     output = result.get("output") or ""
     text, new_session, parse_error = _parse_output(output)
+    raw_output = ANSI_RE.sub("", output).strip()
+    stream_info = _extract_opencode_stream(raw_output) if raw_output.startswith("{") else {}
     subagents: list[dict[str, Any]] = []
     if output.startswith("{") and output.endswith("}") and detection.get("subagent_visibility") in {"full", "partial"}:
         try:
@@ -438,20 +453,30 @@ def respond(
         except Exception:
             pass
     ok = bool(result.get("ok"))
-    stream_failed = looks_like_opencode_stream(output) and not text
+    cancelled = bool(result.get("cancelled"))
+    command_error = str(result.get("error") or "").strip()
+    stream_failed = bool(stream_info.get("is_stream")) and not text
+    if cancelled:
+        ok = False
     if stream_failed:
         ok = False
-        text = "OpenCode could not complete the request. " + (parse_error or "No final text answer was returned.")
+        parse_generic = not parse_error or "no final text answer" in parse_error.lower()
+        if cancelled:
+            detail = "Cancelled by user"
+        elif parse_error and not parse_generic:
+            detail = parse_error
+        else:
+            detail = command_error or "No final text answer was returned."
+        text = "OpenCode could not complete the request. " + detail
     elif ok and not text and parse_error:
         ok = False
         text = parse_error
     if not text:
-        raw_output = ANSI_RE.sub("", output).strip()
-        if looks_like_opencode_stream(raw_output):
-            text = "OpenCode could not complete the request: " + (parse_error or "no final text answer was returned.")
+        if bool(stream_info.get("is_stream")):
+            text = "OpenCode could not complete the request. " + (command_error or parse_error or "No final text answer was returned.")
         else:
-            text = result.get("error") or parse_error or raw_output or "External command produced no output."
-    failure_text = " ".join(part for part in (result.get("error") or "", output, parse_error) if part)
+            text = command_error or parse_error or raw_output or "External command produced no output."
+    failure_text = " ".join(part for part in (command_error, output, parse_error) if part)
     retryable = (not ok) and bool(result.get("exit_code") is not None or "timed out" in failure_text.lower()) and _is_transient_failure(result.get("exit_code"), failure_text)
     if result.get("exit_code") is None and "Could not start command" in (result.get("error") or ""):
         retryable = False
@@ -464,7 +489,10 @@ def respond(
         "session_id": new_session or session_id,
         "retryable": retryable,
         "auto_command": not bool(explicit),
-        "cancelled": bool(result.get("cancelled")),
+        "cancelled": cancelled,
+        "error": command_error[:400],
+        "timed_out": "timed out" in failure_text.lower(),
+        "stream_events": int(stream_info.get("event_count") or 0),
         "vision_files_attached": len([path for path in (attachments or [])[:4] if path and Path(path).is_file()]) if not explicit else 0,
     }
     return AdapterReply(
@@ -557,11 +585,15 @@ def consultant_review(
     ok = bool(result.get("ok")) and bool(text) and not stream_failed
     error = ""
     if not ok:
-        error = str(
-            result.get("error")
-            or parse_error
-            or ("OpenCode returned no final text answer." if stream_failed else "OpenCode consultant returned no usable response.")
-        )[:400]
+        raw_error = str(result.get("error") or "").strip()
+        specific_parse = parse_error if parse_error and "no final text answer" not in parse_error.lower() else ""
+        if raw_error and ("timed out" in raw_error.lower() or not specific_parse):
+            chosen = raw_error
+        elif specific_parse:
+            chosen = specific_parse
+        else:
+            chosen = "OpenCode returned no final text answer." if stream_failed else "OpenCode consultant returned no usable response."
+        error = str(chosen)[:400]
     usage = info.get("usage") if isinstance(info.get("usage"), dict) else {}
     return {
         "ok": ok,

@@ -1,0 +1,86 @@
+{
+  "date": "2026-12-22",
+  "incident": {
+    "project": "trading-bot",
+    "goal_id": "goal_b6ec0873a9b9",
+    "attempts": [
+      {
+        "iteration": 1,
+        "duration_ms": 1206260,
+        "status": "error"
+      },
+      {
+        "iteration": 2,
+        "duration_ms": 1202262,
+        "status": "error"
+      },
+      {
+        "iteration": 3,
+        "duration_ms": 363484,
+        "status": "error"
+      }
+    ],
+    "observed_error": "OpenCode could not complete the request. OpenCode returned no final text answer.",
+    "session_evidence": "OpenCode session database showed continuous assistant/tool-call steps during attempts 1 and 2 up to the 1200s kill, and a long Python backtest tool command at the 300s idle kill in attempt 3."
+  },
+  "root_causes": [
+    "cli_agents.respond capped each streaming OpenCode attempt at max(idle_timeout*4, 1200)s and ignored the Goal Mode cycle budget.",
+    "Streaming idle timeout reused timeout_seconds (300s default), killing long-running shell/tool commands after 5 minutes.",
+    "respond discarded the real timeout/process error when a stream had no final text and reported only a generic no-final-answer message.",
+    "Goal Mode counted budget exhaustion as provider errors and resume did not reset the period counter after a time-limit pause."
+  ],
+  "fix": {
+    "files": [
+      "backend/studio_backend/adapters/cli_agents.py",
+      "backend/studio_backend/store.py",
+      "backend/tests/test_024_continuity.py",
+      "backend/tests/test_025_modes.py",
+      "desktop/frontend/src/components/GoalModal.tsx"
+    ],
+    "stable_extra_file": "desktop/frontend/src/pages/Operations.tsx"
+  },
+  "verification": {
+    "beta": {
+      "targeted_tests": "26/26 PASS",
+      "full_backend_pytest": "80/80 PASS",
+      "ruff": "PASS",
+      "runtime_verification": "11/11 PASS",
+      "ui_v3_browser_e2e": "19/19 PASS",
+      "ui_main_browser_e2e": "68/68 PASS (same UI features, earlier build before the later Goal-only UI edit)",
+      "silent_install": "PASS (exit 0)",
+      "installed_smoke": "PASS (exit 0; bundled runtime; studio 2.0.0-beta.1 / neuroforge 2.0.0-beta.1)",
+      "installer": {
+        "path": "D:/NeuroForge-Studio-Beta/release/NeuroForge-Studio-Beta-Setup-2.0.0-beta.1.exe",
+        "bytes": 158315479,
+        "sha256": "2110b401ff29892e35f8985bf298ca5118d952d3a341c51af615240239c284a5"
+      },
+      "runtime_sha256": "79f47bf5b1a33f0288f622d9399e7cdc759a84e008d012f086dec66412f28478",
+      "installed_runtime_matches_final": true,
+      "user_db_unchanged": true
+    },
+    "stable": {
+      "targeted_tests": "26/26 PASS",
+      "core_backend_pytest_files": "62/62 PASS (test_022, test_023, test_024, test_025, test_studio_backend)",
+      "ruff": "PASS",
+      "runtime_verification": "11/11 PASS (studio 0.3.1 / neuroforge 0.4.1)",
+      "ui_v3_browser_e2e": "19/19 PASS",
+      "ui_main_browser_e2e": "68/68 PASS",
+      "silent_install": "PASS (exit 0)",
+      "installed_smoke": "PASS (exit 0; bundled runtime; studio 0.3.1 / neuroforge 0.4.1)",
+      "installer": {
+        "path": "D:/NeuroForge-Studio/release/NeuroForge-Studio-Setup-0.3.1.exe",
+        "bytes": 160107382,
+        "sha256": "81ee1d58fbe27dd5430056a148e6b7e65b95d61c996115de16675fb4e5e2e191"
+      },
+      "runtime_sha256": "45240dbe8ff47afdd7c6906b572614bd52e3a3e714fb3d52a91c1a5ec59174f2",
+      "installed_runtime_matches_final": true,
+      "stable_db_sha256": "539f056cce0979c0a6157ae899be1289a657c5f1af473ca98151b86449b1c137",
+      "stable_db_unchanged": true
+    }
+  },
+  "not_executed": [
+    "Literal multi-hour live OpenCode Goal Mode run after the fix (regression tests simulate time budgets and timeouts with controlled attempts; incident was traced on the real sessions).",
+    "Full test_v2_features.py on stable in one command (the Infinity Learning test starts a real OpenCode CLI call in its Karen-started second run and makes the suite long); saving it for unbounded time was not required for these changed files.",
+    "Physical-device, paid external-provider/OAuth, non-Windows and phone camera/share-sheet checks."
+  ]
+}

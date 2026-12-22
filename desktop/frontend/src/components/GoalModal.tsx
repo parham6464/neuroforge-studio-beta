@@ -30,13 +30,14 @@ const ATTEMPT_LABEL: Record<string, string> = {
   not_reached: 'هنوز نه',
   verification_failed: 'تأیید مستقل رد شد',
   blocked: 'مانع بیرونی',
+  time_limit: 'سقف زمان دوره',
   error: 'خطا',
 };
 
 function attemptTone(status: string): 'ok' | 'danger' | 'warn' | 'neutral' {
   if (status === 'reached') return 'ok';
   if (status === 'verification_failed' || status === 'error' || status === 'blocked') return 'danger';
-  if (status === 'not_reached') return 'warn';
+  if (status === 'not_reached' || status === 'time_limit') return 'warn';
   return 'neutral';
 }
 
@@ -289,7 +290,7 @@ export function GoalModal({ projectId, projectName, onClose }: { projectId: stri
               <article className={`nf-goal-attempt tone-${attemptTone(attempt.status)}`} key={`${attempt.iteration}-${attempt.at || ''}`}>
                 <div className="nf-goal-attempt-head">
                   <span className="nf-idea-index">{attempt.iteration}</span>
-                  {attempt.status === 'reached' ? <CheckCircle2 size={15} /> : attempt.status === 'not_reached' ? <Clock size={15} /> : <XCircle size={15} />}
+                  {attempt.status === 'reached' ? <CheckCircle2 size={15} /> : (attempt.status === 'not_reached' || attempt.status === 'time_limit') ? <Clock size={15} /> : <XCircle size={15} />}
                   <strong>تلاش {attempt.iteration}</strong>
                   <Badge tone={attemptTone(attempt.status)}>{ATTEMPT_LABEL[attempt.status] || attempt.status}</Badge>
                   {typeof attempt.duration_ms === 'number' && <small className="nf-goal-attempt-ms">{Math.round(attempt.duration_ms / 100) / 10}s</small>}

@@ -581,8 +581,9 @@ def test_goal_mode_attempt_streams_live_run_progress_and_visible_tasks(client, s
     monkeypatch.setattr(store, "_neuroforge_advisory_for", lambda *args, **kwargs: {"ok": True, "compact": "stub neuroforge report"})
     seen: dict[str, Any] = {}
 
-    def fake_respond(*, agent, provider, prompt, project_path, session_id="", attachments=None, progress=None, cancel_event=None):
+    def fake_respond(*, agent, provider, prompt, project_path, session_id="", attachments=None, progress=None, cancel_event=None, max_runtime_seconds=None, idle_timeout_seconds=None):
         seen["progress_callable"] = callable(progress)
+        seen["budget"] = {"max_runtime_seconds": max_runtime_seconds, "idle_timeout_seconds": idle_timeout_seconds}
         live_before = store.list_runs(room_id=room["id"])
         seen["live_before"] = [(run["status"], run["meta"].get("origin"), len(run["tasks"])) for run in live_before]
         if progress:
@@ -602,7 +603,7 @@ def test_goal_mode_attempt_streams_live_run_progress_and_visible_tasks(client, s
         json={
             "goal": "هدف زنده را کامل کن",
             "verify_command": "اتمام کن",
-            "max_runtime_seconds": 60,
+            "max_runtime_seconds": 21600,
             "cooldown_seconds": 0,
             "room_id": room["id"],
         },
@@ -615,6 +616,8 @@ def test_goal_mode_attempt_streams_live_run_progress_and_visible_tasks(client, s
     )
     assert goal["verify_command"] == ""
     assert seen["progress_callable"] is True, "Goal Mode must request live OpenCode streaming progress"
+    assert seen["budget"]["max_runtime_seconds"] >= 21500, "Goal Mode must give each attempt the remaining cycle budget instead of a 20-minute cap"
+    assert seen["budget"]["idle_timeout_seconds"] == 1800.0, "Goal Mode must allow long tool runs without treating 5 minutes of silence as a provider error"
     assert any(status == "running" and origin == "goal_mode" and tasks >= 1 for status, origin, tasks in seen["live_before"]), "the Goal attempt must already be a running live run while it executes"
     assert any("pytest" in title.lower() for title in seen["tasks_after_event"]), "tool events must become visible live activity steps"
     runs = client.get(f"/api/runs?room_id={room['id']}").json()
@@ -628,6 +631,111 @@ def test_goal_mode_attempt_streams_live_run_progress_and_visible_tasks(client, s
     assert goal_support.parse_goal_kwargs("verify: `pytest -q`")["verify_command"] == "pytest -q"
     assert goal_support.parse_goal_kwargs("verify command: npm test")["verify_command"] == "npm test"
     assert goal_support.parse_goal_kwargs(r"verify: .\scripts\verify.ps1 -Fast")["verify_command"] == r".\scripts\verify.ps1 -Fast"
+
+
+def test_goal_mode_exhausted_budget_pauses_as_time_limit_and_resume_gets_fresh_cycle(client, sample_project: Path, monkeypatch) -> None:
+    store = client.app.state.store
+    provider = store.create_provider({
+        "name": "Goal Budget Mock",
+        "kind": "opencode",
+        "models": ["goal-cli-model"],
+        "config": {"default_model": "goal-cli-model", "timeout_seconds": 300},
+    })
+    store.set_karen_brain(provider["id"], "goal-cli-model")
+    project, room = _create_project_room(client, sample_project, name="Goal Budget Project", room_name="Goal Budget Chat")
+    monkeypatch.setattr(store, "_neuroforge_advisory_for", lambda *args, **kwargs: {"ok": True, "compact": "stub neuroforge report"})
+    calls: list[int] = []
+
+    def slow_timeout(goal_row, project_row, agent, model_provider, model, prompt, iteration, cancel_event):
+        calls.append(iteration)
+        assert goal_row.get("_remaining_seconds") == 1.0
+        time.sleep(1.05)
+        return {
+            "ok": False,
+            "text": "OpenCode could not complete the request. Command timed out after 1s",
+            "error": "OpenCode could not complete the request. Command timed out after 1s",
+            "session_id": "ses_budget",
+            "latency_ms": 1050,
+            "cancelled": False,
+            "timed_out": True,
+            "stream_events": 14,
+        }
+
+    monkeypatch.setattr(store, "_execute_goal_attempt", slow_timeout)
+    store.start_goal(project["id"], {"goal": "کار طولانی را تمام کن", "max_runtime_seconds": 1, "cooldown_seconds": 0, "room_id": room["id"]})
+    paused = _wait_for(
+        lambda: (lambda state: state if state and state.get("status") == "paused" else None)(store.get_goal(project["id"])),
+        timeout=6.0,
+    )
+    assert calls == [1]
+    assert "Time guard" in paused["last_error"] and "provider errors" not in paused["last_error"].lower()
+    last = paused["attempts"][-1]
+    assert last["status"] == "time_limit" and "timed out after 1s" in last["summary"]
+    assert "14 live agent event" in last["evidence"]
+
+    def reach_after_resume(goal_row, project_row, agent, model_provider, model, prompt, iteration, cancel_event):
+        calls.append(iteration)
+        time.sleep(0.3)
+        return {
+            "ok": True,
+            "text": "انجام شد.\nGOAL_STATUS: REACHED\nGOAL_SUMMARY: done after resume\nGOAL_EVIDENCE: resumed attempt ran\nNEXT_STEP:",
+            "error": "",
+            "session_id": "ses_budget",
+            "latency_ms": 300,
+            "cancelled": False,
+            "timed_out": False,
+            "stream_events": 1,
+        }
+
+    monkeypatch.setattr(store, "_execute_goal_attempt", reach_after_resume)
+    resumed = store.resume_goal(project["id"], options={"max_runtime_seconds": 1, "cooldown_seconds": 0})
+    assert resumed["status"] == "running" and float(resumed.get("elapsed_seconds") or 0) == 0
+    achieved = _wait_for(
+        lambda: (lambda state: state if state and state.get("status") == "achieved" else None)(store.get_goal(project["id"])),
+        timeout=6.0,
+    )
+    assert calls == [1, 2], "resuming with a fresh budget must start a new attempt instead of pausing at zero remaining time"
+    assert achieved["iteration"] == 2 and achieved["attempts"][0]["status"] == "time_limit"
+
+
+def test_goal_mode_three_stalled_attempts_keep_real_timeout_cause(client, sample_project: Path, monkeypatch) -> None:
+    store = client.app.state.store
+    provider = store.create_provider({
+        "name": "Goal Stall Mock",
+        "kind": "opencode",
+        "models": ["goal-cli-model"],
+        "config": {"default_model": "goal-cli-model", "timeout_seconds": 300},
+    })
+    store.set_karen_brain(provider["id"], "goal-cli-model")
+    project, room = _create_project_room(client, sample_project, name="Goal Stall Project", room_name="Goal Stall Chat")
+    monkeypatch.setattr(store, "_neuroforge_advisory_for", lambda *args, **kwargs: {"ok": True, "compact": "stub neuroforge report"})
+    calls: list[int] = []
+
+    def stalled(goal_row, project_row, agent, model_provider, model, prompt, iteration, cancel_event):
+        calls.append(iteration)
+        return {
+            "ok": False,
+            "text": "OpenCode could not complete the request. Command timed out after 1800s without output",
+            "error": "OpenCode could not complete the request. Command timed out after 1800s without output",
+            "session_id": "ses_stalled",
+            "latency_ms": 1800000,
+            "cancelled": False,
+            "timed_out": True,
+            "stream_events": 3,
+        }
+
+    monkeypatch.setattr(store, "_execute_goal_attempt", stalled)
+    store.start_goal(project["id"], {"goal": "کار طولانی را تمام کن", "max_runtime_seconds": 21600, "cooldown_seconds": 0, "room_id": room["id"]})
+    blocked = _wait_for(
+        lambda: (lambda state: state if state and state.get("status") == "blocked" else None)(store.get_goal(project["id"])),
+        timeout=6.0,
+    )
+    assert calls == [1, 2, 3]
+    assert len(blocked["attempts"]) == 3
+    assert all("timed out after 1800s without output" in item["summary"] for item in blocked["attempts"])
+    assert "timed out after 1800s" in blocked["last_error"] and "provider errors" not in blocked["last_error"].lower()
+    goal_messages = [item for item in client.get(f"/api/rooms/{room['id']}/messages").json() if (item.get("artifact") or {}).get("action") == "goal-mode"]
+    assert goal_messages and "سه تلاش ناموفق" in goal_messages[-1]["content"]
 
 
 def test_goal_mode_pause_resume_verification_and_time_guard(client, sample_project: Path, monkeypatch) -> None:
