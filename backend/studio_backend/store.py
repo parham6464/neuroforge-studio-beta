@@ -1,4 +1,4 @@
-"""Domain services for NeuroForge Studio.
+"""Domain services for NeuroForge Studio Beta.
 
 This module owns the Studio data model: projects, rooms, sessions, shared
 communication bus, agents, tasks, workflow runs, change snapshots, approvals,
@@ -3518,7 +3518,7 @@ class StudioStore:
         projects = self.list_projects()
         active = self.list_runs(limit=5, status="running")
         text = (
-            f"سلام! من کارن هستم، سوپرایجنت و رئیس‌دفتر NeuroForge Studio. الان {len(projects)} پروژه در کارگاه داریم"
+            f"سلام! من کارن هستم، سوپرایجنت و رئیس‌دفتر NeuroForge Studio Beta. الان {len(projects)} پروژه در کارگاه داریم"
             + (f" و {len(active)} کار در حال اجراست" if active else "")
             + f".\nمغز مدل من: {brain}.\nمی‌توانم مثل خودت با کل Studio کار کنم: پروژه و اتاق و ایجنت بسازم یا عوض کنم، مرجع و پوشهٔ ابزارها را یاد بگیرم، حالت هدف و Infinity Learning را روشن/متوقف کنم، کار زمان‌بندی‌شده (Cron) بسازم، Prompt Enhancer و مشاور را فعال کنم، و کارهای در حال اجرا را مدیریت کنم. مثلاً بگو: «حالت هدف: تست‌ها سبز شوند تا جواب ندادی ادامه بده» یا «هر روز ساعت ۹ گزارش وضعیت پروژه را بفرست»."
         )
@@ -3705,7 +3705,7 @@ class StudioStore:
             "recent_conversation": recent,
         }
         system = (
-            "You are the action planner for Karen, NeuroForge Studio's user-facing Super Agent. "
+            "You are the action planner for Karen, NeuroForge Studio Beta's user-facing Super Agent. "
             "Decide whether the user's latest message asks to perform an operation inside Studio from the catalog below. "
             "Karen has the same app capabilities as the user; destructive operations will show an approval card automatically. "
             "Return ONLY one JSON object: {\"actions\": [{\"action\": \"catalog.name\", \"args\": {...}, \"title\": \"short label\"}]}. "
@@ -5233,9 +5233,9 @@ class StudioStore:
         broker = os.environ.get("STUDIO_MOBILE_BROKER") or remote_mod.DEFAULT_BROKER
         ts = now()
         self.db.execute("UPDATE mobile_pairings SET active = 0 WHERE active = 1")
-        self.db.execute("INSERT INTO mobile_pairings (id,broker,topic,label,created_at,active) VALUES (?,?,?,?,?,1)", (material["pairing_id"], broker, material["topic"], "NeuroForge Studio", ts))
+        self.db.execute("INSERT INTO mobile_pairings (id,broker,topic,label,created_at,active) VALUES (?,?,?,?,?,1)", (material["pairing_id"], broker, material["topic"], "NeuroForge Studio Beta", ts))
         vault.set_secret(f"mobile-pair-{material['pairing_id']}", material["secret"])
-        pairing = self.get_active_mobile_pairing() or {"id": material["pairing_id"], "broker": broker, "topic": material["topic"], "label": "NeuroForge Studio", "created_at": ts}
+        pairing = self.get_active_mobile_pairing() or {"id": material["pairing_id"], "broker": broker, "topic": material["topic"], "label": "NeuroForge Studio Beta", "created_at": ts}
         if self._remote is not None:
             try:
                 self._remote.refresh_pairing()
@@ -5257,7 +5257,7 @@ class StudioStore:
         pairing = self.ensure_mobile_pairing()
         secret = self.get_mobile_secret(pairing["id"]) or ""
         mobile_url = str(self.get_setting("mobile_public_url", "") or os.environ.get("STUDIO_MOBILE_URL", "") or DEFAULT_MOBILE_PWA_URL).strip()
-        pair_url = remote_mod.build_pair_url(mobile_url, broker=pairing["broker"], topic=pairing["topic"], pairing_id=pairing["id"], secret=secret, label=pairing.get("label") or "NeuroForge Studio") if (mobile_url and secret) else ""
+        pair_url = remote_mod.build_pair_url(mobile_url, broker=pairing["broker"], topic=pairing["topic"], pairing_id=pairing["id"], secret=secret, label=pairing.get("label") or "NeuroForge Studio Beta") if (mobile_url and secret) else ""
         qr_svg = ""
         if pair_url:
             try:
@@ -5269,7 +5269,7 @@ class StudioStore:
             except Exception:
                 qr_svg = ""
         return {
-            "pairing": {"id": pairing["id"], "broker": pairing["broker"], "topic": pairing["topic"], "label": pairing.get("label") or "NeuroForge Studio", "created_at": pairing.get("created_at")},
+            "pairing": {"id": pairing["id"], "broker": pairing["broker"], "topic": pairing["topic"], "label": pairing.get("label") or "NeuroForge Studio Beta", "created_at": pairing.get("created_at")},
             "mobile_url": mobile_url,
             "pair_url": pair_url,
             "qr_svg": qr_svg,
@@ -6674,7 +6674,7 @@ class StudioStore:
             provider,
             model=model,
             messages=[
-                {"role": "system", "content": "You are working in persistent Goal Mode inside NeuroForge Studio. Use the goal contract in the user message and finish with the required four-line GOAL_STATUS block."},
+                {"role": "system", "content": "You are working in persistent Goal Mode inside NeuroForge Studio Beta. Use the goal contract in the user message and finish with the required four-line GOAL_STATUS block."},
                 {"role": "user", "content": prompt},
             ],
             timeout=timeout,
@@ -7049,7 +7049,7 @@ class StudioStore:
 
     # ================================================ media generation bridge
     def generate_media(self, kind: str, prompt: str, *, project: dict[str, Any] | None = None) -> dict[str, Any]:
-        prompt = re.sub(r"\s+", " ", str(prompt or "")).strip() or "NeuroForge Studio abstract engineering art"
+        prompt = re.sub(r"\s+", " ", str(prompt or "")).strip() or "NeuroForge Studio Beta abstract engineering art"
         slug = hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:8]
         stamp = time.strftime("%Y%m%d-%H%M%S")
         out_dir: Path | None = None
@@ -7861,7 +7861,7 @@ class StudioStore:
             else ""
         )
         system_prompt = (
-            f"You are {agent['name']}, a {agent['role']} in NeuroForge Studio. "
+            f"You are {agent['name']}, a {agent['role']} in NeuroForge Studio Beta. "
             f"{values_line}"
             "NeuroForge advisory analysis is mandatory on every task: every user prompt runs the real bundled NeuroForge engine "
             "(fresh plan + analyze, plus a security scan when relevant) and injects the full report below under [NeuroForge plan advisory]. "

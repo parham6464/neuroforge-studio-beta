@@ -56,7 +56,7 @@ def main() -> int:
     proc: subprocess.Popen | None = None
     try:
         version = run_cli("version", timeout=60)
-        report["checks"]["version"] = version.returncode == 0 and version.stdout.decode("utf-8", "replace").strip() == "0.3.1"
+        report["checks"]["version"] = version.returncode == 0 and version.stdout.decode("utf-8", "replace").strip() == "2.0.0-beta.1"
         assist_proc = run_cli("cli", "assist", "--json", timeout=120)
         assist = json.loads(assist_proc.stdout.decode("utf-8", "replace")) if assist_proc.returncode == 0 else {}
         report["checks"]["engine_identity"] = assist.get("identity") == "AI-First, NeuroForge-Assisted" and assist.get("cognitive_sovereignty") == "COGNITIVE_SOVEREIGNTY"
@@ -108,12 +108,12 @@ def main() -> int:
                         break
             except Exception:
                 time.sleep(0.25)
-        report["checks"]["frozen_serve_health"] = health.get("status") == "ok" and health.get("neuroforge_version") == "0.4.1"
+        report["checks"]["frozen_serve_health"] = health.get("status") == "ok" and health.get("neuroforge_version") == "2.0.0-beta.1"
         if report["checks"]["frozen_serve_health"]:
             req = urllib.request.Request(f"http://127.0.0.1:{port}/api/runtime/info", headers={"X-Studio-Token": "runtime-verify"})
             with urllib.request.urlopen(req, timeout=10) as response:
                 info = json.loads(response.read().decode("utf-8"))
-            report["checks"]["frozen_runtime_mode"] = info["runtime"]["frozen"] is True and info["neuroforge"]["source"] == "bundled-runtime" and info["neuroforge"]["version"] == "0.4.1"
+            report["checks"]["frozen_runtime_mode"] = info["runtime"]["frozen"] is True and info["neuroforge"]["source"] == "bundled-runtime" and info["neuroforge"]["version"] == "2.0.0-beta.1"
             report["checks"]["frozen_mcp_command"] = info["integrations"]["mcp_command"]["args"][0] == "mcp" and info["integrations"]["tool_count"] == 14
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5) as response:
                 html = response.read().decode("utf-8", "replace")

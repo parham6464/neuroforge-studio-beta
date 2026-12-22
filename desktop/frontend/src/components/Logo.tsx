@@ -1,6 +1,6 @@
 export function Logo({ size = 36, className = '' }: { size?: number; className?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 48 48" className={className} role="img" aria-label="NeuroForge Studio logo">
+    <svg width={size} height={size} viewBox="0 0 48 48" className={className} role="img" aria-label="NeuroForge Studio Beta logo">
       <defs>
         <linearGradient id="nf-logo-grad" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#4f7df3" />

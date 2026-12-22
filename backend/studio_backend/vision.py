@@ -166,7 +166,7 @@ def _palette(seed: int) -> tuple[tuple[int, int, int], tuple[int, int, int], lis
     return palettes[seed % len(palettes)]
 
 
-def generate_image_local(prompt: str, out_path: Path, *, title: str = "NeuroForge Studio") -> dict[str, Any]:
+def generate_image_local(prompt: str, out_path: Path, *, title: str = "NeuroForge Studio Beta") -> dict[str, Any]:
     from PIL import Image, ImageDraw  # type: ignore
 
     started = time.perf_counter()
@@ -305,13 +305,13 @@ def _render_frame(prompt: str, frame: int, total: int, size: tuple[int, int]) ->
     draw.ellipse((width / 2 - pulse, height / 2 - pulse, width / 2 + pulse, height / 2 + pulse), outline=(235, 250, 255, 190), width=3)
     title_font = _font(28)
     small_font = _font(14)
-    cleaned = re.sub(r"\s+", " ", prompt or "NeuroForge Studio").strip()[:54]
+    cleaned = re.sub(r"\s+", " ", prompt or "NeuroForge Studio Beta").strip()[:54]
     draw.text((26, 22), cleaned, font=title_font, fill=(245, 251, 255, 255))
-    draw.text((26, height - 34), f"NeuroForge Studio · local procedural motion · frame {frame + 1}/{total}", font=small_font, fill=(200, 225, 250, 230))
+    draw.text((26, height - 34), f"NeuroForge Studio Beta · local procedural motion · frame {frame + 1}/{total}", font=small_font, fill=(200, 225, 250, 230))
     return image
 
 
-def generate_video_local(prompt: str, out_path: Path, *, title: str = "NeuroForge Studio", fps: int = 12, seconds: int = 3) -> dict[str, Any]:
+def generate_video_local(prompt: str, out_path: Path, *, title: str = "NeuroForge Studio Beta", fps: int = 12, seconds: int = 3) -> dict[str, Any]:
     started = time.perf_counter()
 
     width, height = 640, 360

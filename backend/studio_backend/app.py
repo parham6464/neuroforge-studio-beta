@@ -1,4 +1,4 @@
-"""FastAPI application for NeuroForge Studio's local backend."""
+"""FastAPI application for NeuroForge Studio Beta's local backend."""
 
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         store.bus.bind_loop(asyncio.get_running_loop())
         yield
 
-    app = FastAPI(title="NeuroForge Studio", version=__version__, docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json", lifespan=lifespan)
+    app = FastAPI(title="NeuroForge Studio Beta", version=__version__, docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json", lifespan=lifespan)
     app.state.store = store
     app.state.settings = settings
 
@@ -80,7 +80,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # ------------------------------------------------------------------ meta
     @app.get("/api/health")
     def health() -> dict[str, Any]:
-        return {"status": "ok", "service": "neuroforge-studio", "version": __version__, "neuroforge_version": store.bridge.version(), "token_required": bool(settings.token), "time": _now_iso()}
+        return {"status": "ok", "service": "neuroforge-studio-beta", "version": __version__, "neuroforge_version": store.bridge.version(), "token_required": bool(settings.token), "time": _now_iso()}
 
     @app.get("/api/dashboard")
     def dashboard() -> dict[str, Any]:
@@ -829,7 +829,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         @app.get("/", include_in_schema=False)
         def root() -> dict[str, Any]:
-            return {"service": "NeuroForge Studio backend", "version": __version__, "ui": "Run the Vite frontend or pass --static-dir to serve the built UI.", "health": "/api/health", "docs": "/api/docs"}
+            return {"service": "NeuroForge Studio Beta backend", "version": __version__, "ui": "Run the Vite frontend or pass --static-dir to serve the built UI.", "health": "/api/health", "docs": "/api/docs"}
 
     return app
 

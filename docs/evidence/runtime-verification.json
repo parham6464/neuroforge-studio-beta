@@ -16,7 +16,7 @@
   "errors": [],
   "engine": {
     "identity": "AI-First, NeuroForge-Assisted",
-    "version": null,
+    "version": "2.0.0-beta.1",
     "decision_authority": "AI"
   },
   "mcp": {
@@ -36,7 +36,7 @@
       "tech_recommend",
       "verify"
     ],
-    "analyze_json_chars": 1815
+    "analyze_json_chars": 1103
   },
   "voice": {
     "stt_engine": "vosk-local",
@@ -45,7 +45,7 @@
     "voices": 8
   },
   "runtime_info": {
-    "version": "0.4.1",
+    "version": "2.0.0-beta.1",
     "source": "bundled-runtime",
     "tools": 14
   }

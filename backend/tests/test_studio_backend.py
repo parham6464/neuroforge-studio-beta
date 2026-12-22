@@ -33,7 +33,7 @@ def test_health_auth_and_runtime_identity(client: TestClient) -> None:
     assert health.status_code == 200
     data = health.json()
     assert data["status"] == "ok"
-    assert data["neuroforge_version"] == "0.4.1"
+    assert data["neuroforge_version"] == "2.0.0-beta.1"
 
     unauth = TestClient(client.app)
     assert unauth.get("/api/dashboard").status_code == 401
@@ -57,7 +57,7 @@ def test_health_auth_and_runtime_identity(client: TestClient) -> None:
     assert len(client.get("/api/agents", params={"include_internal": True}).json()) == 4
 
     runtime = client.get("/api/runtime/info").json()
-    assert runtime["neuroforge"]["version"] == "0.4.1"
+    assert runtime["neuroforge"]["version"] == "2.0.0-beta.1"
     kinds = {(item["kind"], item["name"]) for item in runtime["plugins"]}
     assert ("engine", "neuroforge") in kinds
     assert ("adapter", "neuroforge-core") in kinds

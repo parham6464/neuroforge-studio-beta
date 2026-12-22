@@ -24,23 +24,23 @@
     "mobile_url": "https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site"
   },
   "pairing": {
-    "pair": "pair_8b718a11404135c3c646",
+    "pair": "pair_1a56db47c184cffbc682",
     "broker": "wss://broker.emqx.io:8084/mqtt",
-    "label": "NeuroForge Studio"
+    "label": "NeuroForge Studio Beta"
   },
   "mobile_agents": [
     "♛ Karen"
   ],
   "reply_preview": "فایل‌های پروژهٔ Mobile Verify (2 مورد):\n- README.md (31 bytes)\n- hello.py (34 bytes)",
   "stale_interaction": {
-    "id": "ask_42a3069ccf64",
+    "id": "ask_b41b78dbacb0",
     "title": "Karen needs a detail"
   },
   "console_errors": [],
   "hosting_worker_csp_notes": [
     "Creating a worker from 'https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site/sw.js' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked.",
-    "Creating a worker from 'blob:https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site/4773f09f-c060-4319-b881-2f3502738ad3' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked.",
+    "Creating a worker from 'blob:https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site/300b9dc7-fc0a-4344-85d9-647d1d914f3e' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked.",
     "Creating a worker from 'https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site/sw.js' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked.",
-    "Creating a worker from 'blob:https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site/e596ad65-9788-4a27-aaa4-26b5f7e0a8ef' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked."
+    "Creating a worker from 'blob:https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site/8b765e1e-fbb2-415d-b87f-de530dfa0a8f' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked."
   ]
 }

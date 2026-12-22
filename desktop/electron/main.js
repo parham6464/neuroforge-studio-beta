@@ -9,13 +9,19 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 
-const APP_NAME = 'NeuroForge Studio';
+const APP_NAME = 'NeuroForge Studio Beta';
 const PROJECT_ROOT = path.resolve(__dirname, '..', '..');
 const SMOKE = process.argv.includes('--smoke');
 const smokeArg = process.argv.find((arg) => arg.startsWith('--smoke-output='));
 const SMOKE_OUTPUT = smokeArg ? smokeArg.slice('--smoke-output='.length) : '';
 const browserVerifyArg = process.argv.find((arg) => arg.startsWith('--verify-browser='));
 const BROWSER_VERIFY_OUTPUT = browserVerifyArg ? browserVerifyArg.slice('--verify-browser='.length) : '';
+
+// Beta uses its own profile root so stable Studio and Beta can run side by side.
+app.setName(APP_NAME);
+if (!process.env.STUDIO_USER_DATA_DIR && !SMOKE) {
+  app.setPath('userData', path.join(app.getPath('appData'), 'NeuroForgeStudioBeta'));
+}
 
 // Optional isolated profile folder (used by automated verification and portable setups).
 if (process.env.STUDIO_USER_DATA_DIR) {
@@ -30,7 +36,7 @@ if (process.env.STUDIO_USER_DATA_DIR) {
 // --smoke must never touch the real user's profile or data folder.
 if (SMOKE && !process.env.STUDIO_USER_DATA_DIR) {
   try {
-    const smokeUserData = path.join(os.tmpdir(), `neuroforge-studio-smoke-${process.pid}`);
+    const smokeUserData = path.join(os.tmpdir(), `neuroforge-studio-beta-smoke-${process.pid}`);
     fs.mkdirSync(smokeUserData, { recursive: true });
     app.setPath('userData', smokeUserData);
   } catch (error) {
@@ -160,7 +166,7 @@ function resolveRuntimeCommand({ port, dataDir, staticDir }) {
   const venvPython = path.join(PROJECT_ROOT, '.venv', 'Scripts', 'python.exe');
   const python = fs.existsSync(venvPython) ? venvPython : 'python';
   const env = { ...process.env, PYTHONPATH: path.join(PROJECT_ROOT, 'backend'), PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' };
-  if (fs.existsSync('D:\\neuroforge')) env.NEUROFORGE_SOURCE = 'D:\\neuroforge';
+  if (fs.existsSync('D:\\NeuroForge-v2')) env.NEUROFORGE_SOURCE = 'D:\\NeuroForge-v2';
   return { command: python, args: ['-m', 'studio_backend', ...commonArgs], env, mode: 'source-python' };
 }
 
@@ -292,13 +298,13 @@ function buildMenu() {
       label: 'Help',
       submenu: [
         {
-          label: 'About NeuroForge Studio',
+          label: 'About NeuroForge Studio Beta',
           click: () => {
             dialog.showMessageBox(mainWindow, {
               type: 'info',
-              title: 'About NeuroForge Studio',
-              message: `NeuroForge Studio ${app.getVersion()}`,
-              detail: `AI-First multi-agent engineering workspace.\nBundled NeuroForge engine: ${runtimeInfo?.neuroforge_version || '0.4.1'}\nRuntime: ${runtimeInfo?.mode || 'n/a'}\nData folder: ${runtimeInfo?.data_dir || app.getPath('userData')}`,
+              title: 'About NeuroForge Studio Beta',
+              message: `NeuroForge Studio Beta ${app.getVersion()}`,
+              detail: `AI-First multi-agent engineering workspace.\nBundled NeuroForge engine: ${runtimeInfo?.neuroforge_version || '2.0.0-beta.1'}\nRuntime: ${runtimeInfo?.mode || 'n/a'}\nData folder: ${runtimeInfo?.data_dir || app.getPath('userData')}`,
             }).catch(() => undefined);
           },
         },
@@ -569,7 +575,7 @@ if (!gotLock) {
     }
   });
   app.whenReady().then(async () => {
-    app.setAppUserModelId('ai.neuroforge.studio');
+    app.setAppUserModelId('ai.neuroforge.studio.beta');
     registerIpc();
     configurePermissions();
     buildMenu();
@@ -585,7 +591,7 @@ if (!gotLock) {
         process.stderr.write(`STUDIO_SMOKE_ERROR ${result.error}\n`);
         app.exit(1);
       } else {
-        dialog.showErrorBox('NeuroForge Studio could not start', `${message}\n\nLogs: ${path.join(app.getPath('userData'), 'logs', 'backend.log')}`);
+        dialog.showErrorBox('NeuroForge Studio Beta could not start', `${message}\n\nLogs: ${path.join(app.getPath('userData'), 'logs', 'backend.log')}`);
         app.exit(1);
       }
       return;

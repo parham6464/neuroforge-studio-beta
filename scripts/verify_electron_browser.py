@@ -68,8 +68,8 @@ def main() -> int:
     REPORT_TMP.parent.mkdir(parents=True, exist_ok=True)
     if REPORT_TMP.exists():
         REPORT_TMP.unlink()
-    installed = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "NeuroForge Studio" / "NeuroForge Studio.exe"
-    unpacked = ROOT / "release" / "win-unpacked" / "NeuroForge Studio.exe"
+    installed = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "NeuroForge Studio Beta" / "NeuroForge Studio Beta.exe"
+    unpacked = ROOT / "release" / "win-unpacked" / "NeuroForge Studio Beta.exe"
     dev_electron = ROOT / "node_modules" / "electron" / "dist" / "electron.exe"
     if os.environ.get("STUDIO_ELECTRON_EXE"):
         exe = Path(os.environ["STUDIO_ELECTRON_EXE"])
@@ -110,7 +110,7 @@ def main() -> int:
     env["STUDIO_VERIFY_BROWSER_URL"] = fixture_url
     env["STUDIO_VERIFY_BROWSER_SHOT"] = str(HOST_SHOT)
     # APPDATA is redirected for the child, so resolve shared speech models from USERPROFILE.
-    shared_models = Path(os.environ.get("USERPROFILE", "")) / "AppData" / "Roaming" / "neuroforge-studio" / "data" / "voice-models"
+    shared_models = Path(os.environ.get("USERPROFILE", "")) / "AppData" / "Roaming" / "NeuroForgeStudioBeta" / "data" / "voice-models"
     if shared_models.is_dir():
         env["STUDIO_VOSK_MODELS_DIR"] = str(shared_models)
     env.pop("STUDIO_DEV_URL", None)

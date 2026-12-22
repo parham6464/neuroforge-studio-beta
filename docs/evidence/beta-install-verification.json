@@ -1,0 +1,42 @@
+{
+  "checked_at": "2026-12-22T11:16:25Z",
+  "engine": "neuroforge-v2-icm",
+  "engine_version": "2.0.0-beta.1",
+  "identity": "AI-First, NeuroForge-Assisted",
+  "beta": {
+    "install_dir": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio Beta",
+    "data_dir": "C:\\Users\\10\\AppData\\Roaming\\NeuroForgeStudioBeta\\data",
+    "health": {
+      "status": "ok",
+      "service": "neuroforge-studio-beta",
+      "version": "2.0.0-beta.1",
+      "neuroforge_version": "2.0.0-beta.1"
+    },
+    "runtime_mode": "bundled-runtime",
+    "frozen": true,
+    "runtime_sha256_matches_final": true,
+    "runtime_sha256": "b16f19e86a8d0dc6cc18bde0420be325b8e400ea20974267d533748d6446abdb",
+    "mcp_tools": 14,
+    "doctor_ok": true,
+    "db_exists": true,
+    "registry": {
+      "display_name": "NeuroForge Studio Beta",
+      "display_version": "2.0.0-beta.1",
+      "display_icon": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio Beta\\NeuroForge Studio Beta.exe,0"
+    },
+    "installer_sha256": "5374ff03a5c0310ddf91b6654695a409b86162a72d952f7effd45ab54fa8b9b9",
+    "installer_bytes": 158314472,
+    "engine_source": "bundled-runtime"
+  },
+  "stable": {
+    "data_dir": "C:\\Users\\10\\AppData\\Roaming\\neuroforge-studio\\data",
+    "db_sha256": "539f056cce0979c0a6157ae899be1289a657c5f1af473ca98151b86449b1c137",
+    "db_unchanged_from_pre_beta_install": true,
+    "registry": {
+      "display_name": "NeuroForge Studio",
+      "display_version": "0.3.1",
+      "display_icon": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio\\NeuroForge Studio.exe,0"
+    }
+  },
+  "c_temp_mei_count": 0
+}

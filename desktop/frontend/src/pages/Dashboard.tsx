@@ -52,7 +52,7 @@ export function DashboardPage() {
         title="Command center"
         description={
           selectedProject
-            ? `Working on ${selectedProject.name}. NeuroForge ${dashboard?.neuroforge.version || '0.4.1'} is embedded behind the scenes; pick any agent or bring your own.`
+            ? `Working on ${selectedProject.name}. NeuroForge ${dashboard?.neuroforge.version || '2.0.0-beta.1'} is embedded behind the scenes; pick any agent or bring your own.`
             : 'A local workspace for multiple AI agents with the real NeuroForge engine bundled. Open a project folder to begin.'
         }
         actions={
@@ -181,7 +181,7 @@ export function DashboardPage() {
               <dt>Identity</dt>
               <dd>{dashboard?.neuroforge.identity || 'AI-First, NeuroForge-Assisted'}</dd>
               <dt>Engine version</dt>
-              <dd className="mono">{dashboard?.neuroforge.version || '0.4.1'}</dd>
+              <dd className="mono">{dashboard?.neuroforge.version || '2.0.0-beta.1'}</dd>
               <dt>Decision authority</dt>
               <dd>AI, with human approval for protected operations</dd>
               <dt>Runtime</dt>

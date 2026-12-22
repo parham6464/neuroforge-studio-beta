@@ -185,7 +185,7 @@ export default function App() {
   return (
     <div className={`nf-app ${isPrimaryFullBleed ? 'bleed' : ''}`} data-page={page} data-hidden={hidden ? 'true' : 'false'}>
       <aside className="nf-rail" aria-label="Primary navigation">
-        <button type="button" className="nf-rail-logo" onClick={() => setPage('workspace')} aria-label="NeuroForge Studio home" title="NeuroForge Studio">
+        <button type="button" className="nf-rail-logo" onClick={() => setPage('workspace')} aria-label="NeuroForge Studio Beta home" title="NeuroForge Studio Beta">
           <Logo size={34} />
         </button>
         <nav className="nf-rail-nav">
@@ -233,7 +233,7 @@ export default function App() {
           </button>
           <div className="nf-rail-status" title={dashboard?.neuroforge.identity || 'AI-First, NeuroForge-Assisted'}>
             <span className={`nf-live-dot ${connected ? '' : 'off'}`} />
-            <small>NF {dashboard?.neuroforge.version || '0.4.1'}</small>
+            <small>NF {dashboard?.neuroforge.version || '2.0.0-beta.1'}</small>
           </div>
         </div>
       </aside>
@@ -246,7 +246,7 @@ export default function App() {
           <div className="nf-light-shell">
             <header className="nf-light-topbar">
               <div className="nf-light-title">
-                <strong>{PAGE_TITLES[page] || 'NeuroForge Studio'}</strong>
+                <strong>{PAGE_TITLES[page] || 'NeuroForge Studio Beta'}</strong>
                 <span className="nf-live-pill"><i className={connected ? '' : 'off'} /> {connected ? 'Live' : 'Reconnecting'}</span>
                 <span className="badge badge-accent" title="NeuroForge advisory layer is always on">NeuroForge always on</span>
               </div>

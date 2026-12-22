@@ -520,7 +520,7 @@ def test_mobile_pairing_crypto_qr_and_remote_chat(client, sample_project: Path) 
     bundle = json.loads(remote_mod.unb64u(configured["pair_url"].split("#pair=", 1)[1]).decode("utf-8"))
     pairing_id = bundle["pair"]
     secret = bundle["secret"]
-    assert bundle["v"] == 1 and bundle["topic"] == configured["pairing"]["topic"] and bundle["label"] == "NeuroForge Studio"
+    assert bundle["v"] == 1 and bundle["topic"] == configured["pairing"]["topic"] and bundle["label"] == "NeuroForge Studio Beta"
     assert secret not in settings_db_text(store)
     assert secret not in json.dumps(client.get("/api/connectors").json())
 
@@ -959,7 +959,7 @@ def test_agent_provider_model_switch_and_karen_brain(client) -> None:
     assert data["provider_id"] == "prov-ollama" and data["engine"] == "ollama-local" and data["model"] == "llama3.2:1b"
     back = client.patch(f"/api/agents/{created['id']}", json={"provider_id": "prov-opencode", "model": "opencode-go/deepseek-v4.1-flash"}).json()
     assert back["provider_id"] == "prov-opencode" and back["engine"] == "opencode"
-    forbidden = client.patch(f"/api/agents/{created['id']}", json={"provider_id": "prov-neuroforge", "model": "neuroforge-0.4.1"})
+    forbidden = client.patch(f"/api/agents/{created['id']}", json={"provider_id": "prov-neuroforge", "model": "neuroforge-2.0.0-beta.1"})
     assert forbidden.status_code == 400 and "automatically in the backend" in forbidden.json()["error"]
     karen = client.patch("/api/agents/agt_karen", json={"provider_id": "prov-opencode", "model": "opencode-go/deepseek-v4.1-flash"})
     assert karen.status_code == 200

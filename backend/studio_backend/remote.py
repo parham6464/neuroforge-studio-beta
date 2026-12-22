@@ -1,4 +1,4 @@
-"""End-to-end encrypted mobile relay for NeuroForge Studio.
+"""End-to-end encrypted mobile relay for NeuroForge Studio Beta.
 
 The desktop and the phone PWA exchange commands and events through a public
 MQTT-over-WebSocket broker. Everything in the payload is encrypted with
@@ -236,7 +236,7 @@ class RemoteRelay:
             self._last_connected_at = now()
             self._error = ""
             client.subscribe(self._topic_up(), qos=1)
-            self._publish_encrypted({"type": "desktop_status", "online": True, "label": (self._pairing or {}).get("label") or "NeuroForge Studio"}, retain=True)
+            self._publish_encrypted({"type": "desktop_status", "online": True, "label": (self._pairing or {}).get("label") or "NeuroForge Studio Beta"}, retain=True)
         else:
             self._error = f"Relay connection refused: {reason_code}"
 
@@ -244,7 +244,7 @@ class RemoteRelay:
         # Publish again once the uplink subscription is active so a phone that
         # connected first always sees the retained online status immediately.
         if self._connected:
-            self._publish_encrypted({"type": "desktop_status", "online": True, "label": (self._pairing or {}).get("label") or "NeuroForge Studio"}, retain=True)
+            self._publish_encrypted({"type": "desktop_status", "online": True, "label": (self._pairing or {}).get("label") or "NeuroForge Studio Beta"}, retain=True)
 
     def _on_disconnect(self, _client: Any, _userdata: Any, _flags: Any, reason_code: Any, _properties: Any = None) -> None:
         self._connected = False

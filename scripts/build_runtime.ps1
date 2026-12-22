@@ -8,7 +8,7 @@ $root = Split-Path $PSScriptRoot -Parent
 Set-Location $root
 
 if (-not $NeuroForgeSource) {
-    $candidate = Join-Path (Split-Path $root -Parent) 'neuroforge'
+    $candidate = Join-Path (Split-Path $root -Parent) 'NeuroForge-v2'
     if (Test-Path $candidate) { $NeuroForgeSource = $candidate }
 }
 if (-not $NeuroForgeSource -or -not (Test-Path (Join-Path $NeuroForgeSource 'src\neuroforge'))) {

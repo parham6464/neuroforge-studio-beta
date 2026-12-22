@@ -69,29 +69,29 @@ if (-not $SkipUi) {
 }
 
 if (-not $SkipInstaller) {
-    $installer = Join-Path $root 'release\NeuroForge-Studio-Setup-0.3.1.exe'
+    $installer = Join-Path $root 'release\NeuroForge-Studio-Beta-Setup-2.0.0-beta.1.exe'
     if (-not (Test-Path $installer)) {
         $summary.steps['installer'] = [ordered]@{ exit_code = 1; error = "Installer not found: $installer" }
         $failed += 'installer'
     } else {
         $hash = (Get-FileHash -Algorithm SHA256 $installer).Hash.ToLower()
         $size = (Get-Item $installer).Length
-        @("$hash  NeuroForge-Studio-Setup-0.3.1.exe") | Set-Content -Encoding ascii (Join-Path $root 'release\SHA256SUMS.txt')
-        $summary.steps['installer_artifact'] = [ordered]@{ exit_code = 0; file = 'release/NeuroForge-Studio-Setup-0.3.1.exe'; size_bytes = $size; sha256 = $hash }
-        $installDir = Join-Path $buildDir 'installed-test'
+        @("$hash  NeuroForge-Studio-Beta-Setup-2.0.0-beta.1.exe") | Set-Content -Encoding ascii (Join-Path $root 'release\SHA256SUMS.txt')
+        $summary.steps['installer_artifact'] = [ordered]@{ exit_code = 0; file = 'release/NeuroForge-Studio-Beta-Setup-2.0.0-beta.1.exe'; size_bytes = $size; sha256 = $hash }
+        $installDir = Join-Path $buildDir 'installed-test-beta'
         if (Test-Path $installDir) { Remove-Item -Recurse -Force $installDir }
         $started = Get-Date
         $install = Start-Process -FilePath $installer -ArgumentList '/S', "/D=$installDir" -PassThru -Wait
         $smokeOut = Join-Path $buildDir 'installed-smoke.json'
         if (Test-Path $smokeOut) { Remove-Item -Force $smokeOut }
-        $exe = Join-Path $installDir 'NeuroForge Studio.exe'
+        $exe = Join-Path $installDir 'NeuroForge Studio Beta.exe'
         $smokeOk = $false
         if ($install.ExitCode -eq 0 -and -not (Test-Path $exe)) {
             # NSIS upgrades an existing per-user install in place even when /D is
             # supplied. Fall back to that registered install for the smoke test.
-            $uninstallEntry = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq 'NeuroForge Studio' -and $_.UninstallString } | Select-Object -First 1
+            $uninstallEntry = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq 'NeuroForge Studio Beta' -and $_.UninstallString } | Select-Object -First 1
             if ($uninstallEntry -and $uninstallEntry.UninstallString -match '^"([^"]+)"') {
-                $candidateExe = Join-Path (Split-Path $Matches[1] -Parent) 'NeuroForge Studio.exe'
+                $candidateExe = Join-Path (Split-Path $Matches[1] -Parent) 'NeuroForge Studio Beta.exe'
                 if (Test-Path $candidateExe) { $exe = $candidateExe }
             }
         }

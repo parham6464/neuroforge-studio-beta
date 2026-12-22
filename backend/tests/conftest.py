@@ -16,7 +16,7 @@ if str(BACKEND_DIR) not in sys.path:
 os.environ.setdefault("STUDIO_VOICE_AUTO_DOWNLOAD", "0")
 os.environ.setdefault("STUDIO_REMOTE_DISABLE", "1")
 os.environ.setdefault("STUDIO_SCHEDULER_DISABLE", "1")
-_SHARED_MODELS = Path.home() / "AppData" / "Roaming" / "neuroforge-studio" / "data" / "voice-models"
+_SHARED_MODELS = Path.home() / "AppData" / "Roaming" / "NeuroForgeStudioBeta" / "data" / "voice-models"
 if _SHARED_MODELS.is_dir():
     os.environ.setdefault("STUDIO_VOSK_MODELS_DIR", str(_SHARED_MODELS))
 
@@ -24,7 +24,7 @@ from studio_backend.app import create_app  # noqa: E402
 from studio_backend.config import Settings  # noqa: E402
 from studio_backend.store import StudioStore  # noqa: E402
 
-NEUROFORGE_SOURCE = Path(os.environ.get("NEUROFORGE_SOURCE", r"D:\neuroforge"))
+NEUROFORGE_SOURCE = Path(os.environ.get("NEUROFORGE_SOURCE", r"D:\NeuroForge-v2"))
 
 
 @pytest.fixture()

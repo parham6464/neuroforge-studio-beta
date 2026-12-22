@@ -23,7 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 EXE = ROOT / "runtime-dist" / "neuroforge-studio-runtime.exe"
 OUT = ROOT / "docs" / "evidence" / "voice-verification.json"
-SHARED_MODELS = Path(os.environ.get("APPDATA", "")) / "neuroforge-studio" / "data" / "voice-models"
+SHARED_MODELS = Path(os.environ.get("APPDATA", "")) / "NeuroForgeStudioBeta" / "data" / "voice-models"
 
 
 def free_port() -> int:

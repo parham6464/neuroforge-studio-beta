@@ -12,7 +12,7 @@ import ctypes
 import sys
 from typing import Any
 
-PREFIX = "NeuroForgeStudio/provider/"
+PREFIX = "NeuroForgeStudioBeta/provider/"
 CRED_TYPE_GENERIC = 1
 CRED_PERSIST_LOCAL_MACHINE = 2
 ERROR_NOT_FOUND = 1168
@@ -100,8 +100,8 @@ def set_secret(provider_id: str, secret: str) -> None:
         buffer = (ctypes.c_byte * len(blob)).from_buffer_copy(blob)
         # Keep every string buffer alive until CredWriteW returns.
         target_buf = ctypes.create_unicode_buffer(target)
-        comment_buf = ctypes.create_unicode_buffer("NeuroForge Studio provider credential")
-        user_buf = ctypes.create_unicode_buffer("NeuroForge Studio")
+        comment_buf = ctypes.create_unicode_buffer("NeuroForge Studio Beta provider credential")
+        user_buf = ctypes.create_unicode_buffer("NeuroForge Studio Beta")
         cred = _CREDENTIALW()
         cred.Flags = 0
         cred.Type = CRED_TYPE_GENERIC
@@ -120,7 +120,7 @@ def set_secret(provider_id: str, secret: str) -> None:
         return
     import keyring  # type: ignore
 
-    keyring.set_password("NeuroForge Studio", _target(provider_id), secret)
+    keyring.set_password("NeuroForge Studio Beta", _target(provider_id), secret)
 
 
 def get_secret(provider_id: str) -> str | None:
@@ -145,7 +145,7 @@ def get_secret(provider_id: str) -> str | None:
     try:
         import keyring  # type: ignore
 
-        return keyring.get_password("NeuroForge Studio", _target(provider_id))
+        return keyring.get_password("NeuroForge Studio Beta", _target(provider_id))
     except Exception:
         return None
 
@@ -163,7 +163,7 @@ def delete_secret(provider_id: str) -> bool:
     try:
         import keyring  # type: ignore
 
-        keyring.delete_password("NeuroForge Studio", _target(provider_id))
+        keyring.delete_password("NeuroForge Studio Beta", _target(provider_id))
         return True
     except Exception:
         return False

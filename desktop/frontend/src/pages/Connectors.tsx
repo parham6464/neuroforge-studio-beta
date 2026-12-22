@@ -9,13 +9,13 @@ const KIND_ICONS: Record<string, string> = { telegram: 'TG', discord: 'DC', link
 
 function sampleParams(kind: string, action: string): string {
   const samples: Record<string, Record<string, any>> = {
-    telegram: { send_message: { chat_id: '123456789', text: 'سلام از NeuroForge Studio' }, get_updates: { limit: 10 }, get_chat: { chat_id: '123456789' }, send_photo: { chat_id: '123456789', photo: 'https://example.com/image.jpg', caption: '' }, get_me: {} },
-    discord: { send_message: { channel_id: '1234567890', content: 'Hello from NeuroForge Studio' }, list_channels: { guild_id: '1234567890' }, get_messages: { channel_id: '1234567890', limit: 10 }, list_guilds: {}, get_me: {} },
-    linkedin: { create_post: { author_urn: 'urn:li:person:YOUR_ID', text: 'Hello from NeuroForge Studio' }, get_profile: {} },
+    telegram: { send_message: { chat_id: '123456789', text: 'سلام از NeuroForge Studio Beta' }, get_updates: { limit: 10 }, get_chat: { chat_id: '123456789' }, send_photo: { chat_id: '123456789', photo: 'https://example.com/image.jpg', caption: '' }, get_me: {} },
+    discord: { send_message: { channel_id: '1234567890', content: 'Hello from NeuroForge Studio Beta' }, list_channels: { guild_id: '1234567890' }, get_messages: { channel_id: '1234567890', limit: 10 }, list_guilds: {}, get_me: {} },
+    linkedin: { create_post: { author_urn: 'urn:li:person:YOUR_ID', text: 'Hello from NeuroForge Studio Beta' }, get_profile: {} },
     instagram: { publish_image: { image_url: 'https://example.com/photo.jpg', caption: 'Hello from Studio' }, list_media: { limit: 6 }, get_profile: {} },
     cpanel: { list_domains: {}, list_databases: {}, list_files: { path: '/' }, read_file: { path: '/public_html/index.html' }, write_file: { path: '/public_html/test.txt', content: 'hello' }, create_folder: { path: '/public_html/new-folder' }, test: {} },
     ssh: { run_command: { command: 'uname -a' }, list_files: { path: '.' }, read_file: { path: 'public_html/index.html' }, write_file: { path: 'public_html/test.txt', content: 'hello' }, test: {} },
-    game_engine: { detect: {}, inspect: {}, list_files: { category: 'scripts', subdir: '' }, read_file: { path: 'Assets/Scripts/Player.cs' }, write_file: { path: 'Assets/Scripts/Example.cs', content: '// written by NeuroForge Studio' } },
+    game_engine: { detect: {}, inspect: {}, list_files: { category: 'scripts', subdir: '' }, read_file: { path: 'Assets/Scripts/Player.cs' }, write_file: { path: 'Assets/Scripts/Example.cs', content: '// written by NeuroForge Studio Beta' } },
   };
   return JSON.stringify(samples[kind]?.[action] ?? {}, null, 2);
 }

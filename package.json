@@ -1,8 +1,8 @@
 {
-  "name": "neuroforge-studio",
-  "version": "0.3.1",
+  "name": "neuroforge-studio-beta",
+  "version": "2.0.0-beta.1",
   "private": true,
-  "description": "NeuroForge Studio - AI-First multi-agent engineering desktop workspace with the real NeuroForge engine bundled as a sidecar runtime",
+  "description": "NeuroForge Studio Beta - AI-First multi-agent engineering desktop workspace powered by the NeuroForge v2 Markdown-map engine",
   "main": "desktop/electron/main.js",
   "author": "NeuroForge Studio contributors",
   "license": "MIT",
@@ -21,8 +21,8 @@
     "electron-builder": "26.18.0"
   },
   "build": {
-    "appId": "ai.neuroforge.studio",
-    "productName": "NeuroForge Studio",
+    "appId": "ai.neuroforge.studio.beta",
+    "productName": "NeuroForge Studio Beta",
     "copyright": "Copyright © 2026 NeuroForge Studio contributors",
     "asar": true,
     "directories": {
@@ -59,7 +59,7 @@
         }
       ],
       "icon": "packaging/resources/icon.ico",
-      "artifactName": "NeuroForge-Studio-Setup-${version}.${ext}"
+      "artifactName": "NeuroForge-Studio-Beta-Setup-${version}.${ext}"
     },
     "nsis": {
       "oneClick": false,
@@ -67,10 +67,10 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "NeuroForge Studio",
+      "shortcutName": "NeuroForge Studio Beta",
       "runAfterFinish": true,
       "deleteAppDataOnUninstall": false,
-      "uninstallDisplayName": "NeuroForge Studio"
+      "uninstallDisplayName": "NeuroForge Studio Beta"
     }
   }
 }

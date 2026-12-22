@@ -644,7 +644,7 @@ export function WorkspacePage() {
           <div className="ws-brand-row">
             <Logo size={28} />
             <div>
-              <strong>NeuroForge Studio</strong>
+              <strong>NeuroForge Studio Beta</strong>
               <small>AI Engineering Workspace</small>
             </div>
           </div>
@@ -851,7 +851,7 @@ export function WorkspacePage() {
           <div className="ws-welcome">
             <div className="ws-welcome-inner">
               <Logo size={58} className="ws-welcome-logo" />
-              <h1>NeuroForge Studio</h1>
+              <h1>NeuroForge Studio Beta</h1>
               <p className="ws-welcome-sub">AI Engineering Workspace · NeuroForge is always on</p>
               <div className="ws-suggestion-row">
                 {SUGGESTIONS.map((item) => (

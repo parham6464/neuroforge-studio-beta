@@ -13,7 +13,7 @@ import re
 from typing import Any
 
 ENHANCER_SYSTEM_PROMPT = (
-    "You are the Prompt Enhancer for NeuroForge Studio. Your job is to turn the user's raw request into one complete, "
+    "You are the Prompt Enhancer for NeuroForge Studio Beta. Your job is to turn the user's raw request into one complete, "
     "unambiguous, high-quality super-prompt that the main AI agent can execute directly. "
     "If critical information is genuinely missing or ambiguous, you may ask up to {max_questions} short clarifying questions first; "
     "otherwise ask none. Respond with ONE JSON object only and nothing else: "

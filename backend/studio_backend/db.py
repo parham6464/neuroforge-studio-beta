@@ -247,7 +247,7 @@ CREATE TABLE IF NOT EXISTS mobile_pairings (
     id TEXT PRIMARY KEY,
     broker TEXT NOT NULL DEFAULT 'wss://broker.emqx.io:8084/mqtt',
     topic TEXT NOT NULL,
-    label TEXT NOT NULL DEFAULT 'NeuroForge Studio',
+    label TEXT NOT NULL DEFAULT 'NeuroForge Studio Beta',
     created_at TEXT NOT NULL,
     rotated_at TEXT,
     active INTEGER NOT NULL DEFAULT 1

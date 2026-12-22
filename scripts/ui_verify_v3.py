@@ -169,7 +169,7 @@ def main() -> int:
     if use_source:
         env["PYTHONPATH"] = str(ROOT / "backend")
         env["PYTHONUTF8"] = "1"
-        command = [str(PYTHON), "-m", "studio_backend", "serve", "--port", str(port), "--token", TOKEN, "--data-dir", str(data_dir), "--static-dir", str(ROOT / "desktop" / "frontend" / "dist"), "--neuroforge-source", r"D:\neuroforge"]
+        command = [str(PYTHON), "-m", "studio_backend", "serve", "--port", str(port), "--token", TOKEN, "--data-dir", str(data_dir), "--static-dir", str(ROOT / "desktop" / "frontend" / "dist"), "--neuroforge-source", r"D:\NeuroForge-v2"]
         backend_kind = "source-python"
     else:
         command = [str(FROZEN), "serve", "--port", str(port), "--token", TOKEN, "--data-dir", str(data_dir), "--static-dir", str(ROOT / "desktop" / "frontend" / "dist")]

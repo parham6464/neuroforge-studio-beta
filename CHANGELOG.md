@@ -1,8 +1,16 @@
 # Changelog
 
-All notable changes to NeuroForge Studio are documented here. The bundled
-NeuroForge engine keeps its own version (`0.4.1`) and changelog; see
+All notable changes to NeuroForge Studio Beta are documented here. The bundled
+NeuroForge engine is the v2 ICM workspace engine (`2.0.0-beta.1`); see
 `runtime/runtime.lock.json`.
+
+## [2.0.0-beta.1] - 2026-12-22
+
+- **NeuroForge v2 engine integration**: the bundled runtime now ships the NeuroForge v2 ICM workspace (`MAP.md`, `AGENTS.md`, 13 numbered contract folders, 11 cited corpus cards, 10 product-domain packs, templates, `.xlsx` matrices) and its dependency-free deterministic runtime. `plan`, `analyze`, `security`, `verify`, `impact`, `deps`, `assist`, `memory`, missions and the 14 MCP tools keep the Studio bridge contract; `plan` now returns route cards, blueprint steps, domain requirements and an honest INCOMPLETE gate; `analyze` returns fresh deterministic index stats plus `stats` compatibility.
+- **Separate Beta product**: product name `NeuroForge Studio Beta`, app ID `ai.neuroforge.studio.beta`, executable `NeuroForge Studio Beta.exe`, installer `NeuroForge-Studio-Beta-Setup-2.0.0-beta.1.exe`, installer/shortcut/uninstall display name, AppUserModelId, user data folder `%APPDATA%\NeuroForgeStudioBeta`, Vault prefix `NeuroForgeStudioBeta/provider/`, beta voice-model folder and beta runtime temp. Stable Studio data and install remain side by side.
+- **UI and docs branding**: title, workspace welcome, rail labels, mobile strings, about dialog, API title/health service, version fallbacks and packaging metadata updated to Beta 2.0.0-beta.1.
+- **Engine-facing fix**: Operations now loads rooms, runs and goals together so a completed Goal Mode run displays its goal status (`goal achieved`) immediately instead of briefly flashing plain `completed`; the browser verification waits for the task panel to load.
+- **Compatibility verified**: all 77 inherited Studio backend tests pass against D:\NeuroForge-v2; frozen runtime produces desktop + mobile PWA builds; runtime verification, live voice, 68-check browser E2E, 19-check v3 browser E2E and 13-check live mobile relay E2E pass.
 
 ## [0.3.1] - 2026-12-22
 

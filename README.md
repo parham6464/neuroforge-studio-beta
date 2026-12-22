@@ -1,12 +1,19 @@
-# NeuroForge Studio 0.3.1
+# NeuroForge Studio Beta 2.0.0-beta.1
 
-**A complete Windows AI coworker workspace around the unchanged NeuroForge engine (0.4.1): Karen as super agent, multi-agent rooms, real voice, reference and infinity learning, connectors, and an encrypted mobile companion.**
+**A separately installable Beta of the NeuroForge Studio Windows workspace, powered by the new NeuroForge v2 Markdown-map engine (2.0.0-beta.1): Karen as super agent, multi-agent rooms, Goal Mode, Cron Jobs, references, real voice, connectors and the encrypted mobile companion.**
 
-NeuroForge Studio packages the **entire, unmodified NeuroForge engine (0.4.1)** as the backend of a desktop application. Install one Windows program, open a project folder, and work with Karen (the built-in super agent) or connect your own models (OpenAI-compatible APIs, Ollama, OpenCode, Claude Code, Codex). No Python, Git, repository checkout or dependency setup is required on the target machine.
+NeuroForge Studio Beta packages the **NeuroForge v2 ICM workspace and thin runtime** as its backend. The engine is now a small master map (`MAP.md`) pointing to readable Markdown playbooks, cited knowledge, product-domain cards, templates and `.xlsx` matrices, plus a deterministic stdlib runtime for project scans, impact, security, Quality Gate evidence, project memory and MCP. No Python, Git, repository checkout or dependency setup is required on the target machine.
 
-> **NeuroForge is built in and always on.** Every agent, room, workflow, and model call goes through NeuroForge's advisory analysis. External providers are model backends only; they never replace NeuroForge's engineering logic or `COGNITIVE_SOVEREIGNTY` contract.
+> **Install beside stable Studio.** Beta uses product name `NeuroForge Studio Beta`, app ID `ai.neuroforge.studio.beta`, executable `NeuroForge Studio Beta.exe`, installer `NeuroForge-Studio-Beta-Setup-2.0.0-beta.1.exe`, its own Credential Vault namespace, and data folder `%APPDATA%\NeuroForgeStudioBeta\data`. It never shares or overwrites stable Studio's `%APPDATA%\neuroforge-studio` data or installed app folder.
 >
-> **ایمان · عشق · دقت — Faith · Love · Rigor.** Studio adds a gentle values layer to agent prompts (setting `faith_love_layer`, on by default): truthfulness, compassion, respect for the user's faith and beliefs. It never changes NeuroForge engine logic and can be switched off.
+> **NeuroForge v2 engine is built in and always on.** Every agent prompt still runs fresh `plan` + `analyze` (+ `security` when relevant) from the bundled v2 runtime, with the same `COGNITIVE_SOVEREIGNTY` contract and 14 MCP tools. Legacy Studio features use the documented `12_capabilities/studio-integration.md` JSON bridge.
+
+## What is new in the Beta
+
+- **NeuroForge v2 engine**: Markdown master map (`MAP.md` / `AGENTS.md`), 13 numbered contract folders, 14 ICM route IDs, 11 cited corpus cards, 10 converted product-domain packs (87 requirements) and two `.xlsx` workbooks. The thin runtime has zero third-party dependencies.
+- **Full compatibility surface**: all 52 pre-v2 CLI command names have a documented v2 home; the 14 MCP tools keep their names; Studio's bridge calls (`plan`, `analyze`, `security`, `verify`, `impact`, `deps`, `assist`, `mcp`) work through the bundled frozen runtime. `neuroforge init` creates `.neurocode` plus `.neuroforge/` state/memory/missions/evidence per project.
+- **Independent Beta application**: distinct installer, executable, shortcut, AppUserModelId, data folder, Vault namespace and preseeded beta voice-model cache. Stable Studio remains installed and untouched.
+- **All Studio features inherit the v2 engine**: Goal Mode live runs, Cron Jobs, folder references, concurrent chat, per-prompt todos, Prompt Enhancer, Karen actions, mobile relay and browser views remain present and tested.
 
 ![NeuroForge Studio 0.2 light Workspace](docs/screenshots/v2-04-workspace-chat.png)
 

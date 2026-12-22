@@ -1,7 +1,7 @@
 {
   "name": "NeuroForge Mobile",
   "short_name": "NeuroForge",
-  "description": "Encrypted mobile companion for NeuroForge Studio — command Karen and your agents from your phone.",
+  "description": "Encrypted mobile companion for NeuroForge Studio Beta — command Karen and your agents from your phone.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -59,21 +59,26 @@ export function OperationsPage() {
   const activeProject = projects.find((project) => project.id === activeProjectId) || null;
 
   const loadProject = useCallback(async (projectId: string) => {
-    try {
-      const rooms = await get<Room[]>(`/api/projects/${projectId}/rooms`);
+    const [roomsResult, runsResult, goalsResult] = await Promise.allSettled([
+      get<Room[]>(`/api/projects/${projectId}/rooms`),
+      get<Run[]>(`/api/runs?project_id=${encodeURIComponent(projectId)}&limit=40`),
+      get<GoalRun[]>(`/api/goals?project_id=${encodeURIComponent(projectId)}&limit=20`),
+    ]);
+    if (roomsResult.status === 'fulfilled') {
+      const rooms = roomsResult.value;
       setRoomsByProject((current) => ({ ...current, [projectId]: rooms }));
-    } catch (err) {
-      setError(formatError(err));
+    } else {
+      setError(formatError(roomsResult.reason));
     }
-    try {
-      setRuns(await get<Run[]>(`/api/runs?project_id=${encodeURIComponent(projectId)}&limit=40`));
-    } catch {
-      /* ignore */
-    }
-    try {
-      setGoals(await get<GoalRun[]>(`/api/goals?project_id=${encodeURIComponent(projectId)}&limit=20`));
-    } catch {
-      /* ignore */
+    if (runsResult.status === 'fulfilled' && goalsResult.status === 'fulfilled') {
+      // Publish runs and goals in one React batch so a finished Goal run never flashes as plain "completed" before its goal status loads.
+      const nextRuns = runsResult.value;
+      const nextGoals = goalsResult.value;
+      setRuns(nextRuns);
+      setGoals(nextGoals);
+    } else {
+      if (runsResult.status === 'fulfilled') setRuns(runsResult.value);
+      if (goalsResult.status === 'fulfilled') setGoals(goalsResult.value);
     }
   }, []);
 

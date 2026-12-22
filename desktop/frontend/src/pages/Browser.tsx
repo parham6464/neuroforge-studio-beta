@@ -10,7 +10,7 @@ body{margin:0;font-family:Segoe UI,system-ui,sans-serif;background:#0a1220;color
 main{max-width:560px;text-align:center;padding:32px}h1{font-size:28px;margin:12px 0 8px}p{color:#9db2cf;line-height:1.7;margin:0 0 18px}
 .badge{display:inline-block;border:1px solid rgba(92,220,255,.35);color:#7de3ff;border-radius:999px;padding:4px 12px;font-size:12px;letter-spacing:.08em;text-transform:uppercase}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:18px}.card{border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);border-radius:12px;padding:12px;font-size:12px;color:#b9cbe5}
-</style></head><body><main><span class="badge">Studio Browser</span><h1>NeuroForge Studio · Built-in Browser</h1><p>Type any address above to browse, log in to a service for an agent, or run a visual test. Screenshots are saved to Studio evidence.</p><div class="grid"><div class="card">Persistent login cookies</div><div class="card">Visual test screenshots</div><div class="card">OAuth redirects stay inside</div></div></main></body></html>`;
+</style></head><body><main><span class="badge">Studio Browser</span><h1>NeuroForge Studio Beta · Built-in Browser</h1><p>Type any address above to browse, log in to a service for an agent, or run a visual test. Screenshots are saved to Studio evidence.</p><div class="grid"><div class="card">Persistent login cookies</div><div class="card">Visual test screenshots</div><div class="card">OAuth redirects stay inside</div></div></main></body></html>`;
 const START_URL = `data:text/html;charset=utf-8,${encodeURIComponent(START_HTML)}`;
 
 function displayableUrl(input: string): string {
@@ -219,7 +219,7 @@ export function BrowserPage() {
         actions={
           <>
             <Badge tone={electron ? 'ok' : 'warn'}>{electron ? 'Embedded Chromium ready' : 'Desktop app only'}</Badge>
-            <Button onClick={() => void screenshot()} loading={shotBusy} disabled={!electron} title={electron ? 'Capture the current page as PNG evidence' : 'Screenshots require the NeuroForge Studio desktop app'}><Camera size={14} /> Save screenshot</Button>
+            <Button onClick={() => void screenshot()} loading={shotBusy} disabled={!electron} title={electron ? 'Capture the current page as PNG evidence' : 'Screenshots require the NeuroForge Studio Beta desktop app'}><Camera size={14} /> Save screenshot</Button>
             <Button onClick={fullscreen.toggle} title={fullscreen.fullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen'} aria-label={fullscreen.fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}>{fullscreen.fullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />} {fullscreen.fullscreen ? 'Exit fullscreen' : 'Fullscreen'}</Button>
           </>
         }
@@ -228,7 +228,7 @@ export function BrowserPage() {
       {!electron && (
         <div className="banner banner-warn">
           <ShieldCheck size={15} />
-          <span>The embedded browser is available in the installed NeuroForge Studio desktop app. You are viewing the web preview now, so the page area below is a placeholder; all browser logic and screenshot saving work in Electron.</span>
+          <span>The embedded browser is available in the installed NeuroForge Studio Beta desktop app. You are viewing the web preview now, so the page area below is a placeholder; all browser logic and screenshot saving work in Electron.</span>
         </div>
       )}
       <div className="nf-browser-shell">

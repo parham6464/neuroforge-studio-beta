@@ -69,6 +69,24 @@ for package in PACKAGES:
         print(f"[runtime.spec] collect_all skipped {package}: {exc}")
 
 hiddenimports += collect_submodules("neuroforge")
+# NeuroForge v2 is an ICM workspace: bundle its Markdown maps/playbooks/templates as engine data.
+WORKSPACE_NAMES = ["AGENTS.md", "MAP.md", "CONTEXT.md", "README.md", "VERSION"]
+WORKSPACE_DIRS = [f"{i:02d}_{name}" for i, name in enumerate([
+    "identity", "intake", "project_intelligence", "planning", "impact", "implementation",
+    "verification", "debugging", "knowledge", "product", "memory", "operations", "capabilities",
+])] + ["_templates", "_tools"]
+for name in WORKSPACE_NAMES:
+    candidate = SOURCE / name
+    if candidate.is_file():
+        datas.append((str(candidate), "neuroforge/workspace"))
+for folder in WORKSPACE_DIRS:
+    base = SOURCE / folder
+    if base.is_dir():
+        for path in sorted(base.rglob("*")):
+            if path.is_file() and "__pycache__" not in path.parts and path.suffix not in {".pyc", ".pyo"}:
+                dest = (Path("neuroforge/workspace") / path.parent.relative_to(SOURCE)).as_posix()
+                datas.append((str(path), dest))
+
 hiddenimports += collect_submodules("studio_backend")
 hiddenimports = sorted(set(hiddenimports))
 

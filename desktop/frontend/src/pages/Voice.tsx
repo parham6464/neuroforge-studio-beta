@@ -8,7 +8,7 @@ export function VoicePage() {
   const { notify } = useStudio();
   const [language, setLanguage] = useState('fa');
   const [voiceId, setVoiceId] = useState('fa-IR-DilaraNeural');
-  const [text, setText] = useState('سلام، من کارن هستم؛ دستیار هوشمند NeuroForge Studio. چطور می‌توانم کمکتان کنم؟');
+  const [text, setText] = useState('سلام، من کارن هستم؛ دستیار هوشمند NeuroForge Studio Beta. چطور می‌توانم کمکتان کنم؟');
   const [transcript, setTranscript] = useState('');
   const voice = useVoice({ language, voice: voiceId });
   const status = voice.status;

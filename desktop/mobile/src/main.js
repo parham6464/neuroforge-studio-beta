@@ -583,7 +583,7 @@ function renderNoPairing(root) {
     <div class="m-gate">
       <div class="m-gate-orb"><span>K</span></div>
       <h1>NeuroForge Mobile</h1>
-      <p class="m-gate-lead">Open <strong>NeuroForge Studio</strong> on your computer, go to <strong>Mobile</strong>, and scan the QR code with your phone camera.</p>
+      <p class="m-gate-lead">Open <strong>NeuroForge Studio Beta</strong> on your computer, go to <strong>Mobile</strong>, and scan the QR code with your phone camera.</p>
       <div class="m-gate-card">
         <strong>Why scan a QR code?</strong>
         <span>It pairs this phone with your desktop using a one-time-display 256-bit key. Later you just open this app; you stay logged in while your computer is on and online.</span>
@@ -599,7 +599,7 @@ function renderRevoked(root) {
     <div class="m-gate">
       <div class="m-gate-orb revoked"><span>!</span></div>
       <h1>Pairing revoked</h1>
-      <p class="m-gate-lead">This phone was removed from NeuroForge Studio, or the desktop rotated its pairing key.</p>
+      <p class="m-gate-lead">This phone was removed from NeuroForge Studio Beta, or the desktop rotated its pairing key.</p>
       <div class="m-gate-card"><strong>Pair again</strong><span>On your computer open Studio → Mobile and scan the new QR code. Your chats stay safely on the desktop.</span></div>
     </div>`;
 }
@@ -627,7 +627,7 @@ function renderStatusStrip() {
   if (!node) return;
   const messages = [];
   if (state.status !== 'online') messages.push('Connecting to the encrypted relay…');
-  else if (!state.desktopOnline) messages.push('Relay connected. Waiting for NeuroForge Studio on the computer…');
+  else if (!state.desktopOnline) messages.push('Relay connected. Waiting for NeuroForge Studio Beta on the computer…');
   if (state.error) messages.push(state.error);
   node.innerHTML = messages.length ? `<div class="m-status-strip">${escapeHtml(messages[0])}<button type="button" data-action="reconnect" aria-label="Reconnect">Retry</button></div>` : '';
 }
@@ -792,7 +792,7 @@ function renderSheet() {
     <div class="m-sheet" role="dialog" aria-label="Settings">
       <div class="m-sheet-handle"></div>
       <h3>Connection</h3>
-      <div class="m-kv"><span>Desktop</span><strong>${escapeHtml(state.pairing?.label || 'NeuroForge Studio')}</strong></div>
+      <div class="m-kv"><span>Desktop</span><strong>${escapeHtml(state.pairing?.label || 'NeuroForge Studio Beta')}</strong></div>
       <div class="m-kv"><span>Device</span><strong>${escapeHtml(deviceName())} · ${escapeHtml(deviceId().slice(-6))}</strong></div>
       <div class="m-kv"><span>Relay</span><strong>${escapeHtml(state.status)}${state.desktopOnline ? ' · desktop online' : ''}</strong></div>
       <div class="m-kv"><span>Encryption</span><strong>AES-256-GCM · key only on your devices</strong></div>

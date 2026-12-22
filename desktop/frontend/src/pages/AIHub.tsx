@@ -228,7 +228,7 @@ export function AIHubPage() {
 
   const openAgentModal = (provider: Provider) => {
     setAgentError('');
-    const suggested = String(provider.config?.default_model || provider.models?.[0] || (provider.kind === 'neuroforge' ? 'neuroforge-0.4.1' : ''));
+    const suggested = String(provider.config?.default_model || provider.models?.[0] || (provider.kind === 'neuroforge' ? 'neuroforge-2.0.0-beta.1' : ''));
     setAgentForm({ name: '', role: 'Engineer', model: suggested });
     setAgentModal(provider);
   };

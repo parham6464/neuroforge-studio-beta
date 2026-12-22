@@ -80,7 +80,7 @@ def main(argv: list[str] | None = None) -> int:
         print(__version__)
         return 0
 
-    parser = argparse.ArgumentParser(prog="neuroforge-studio-runtime", description="NeuroForge Studio local backend and bundled NeuroForge runtime")
+    parser = argparse.ArgumentParser(prog="neuroforge-studio-runtime", description="NeuroForge Studio Beta local backend and bundled NeuroForge runtime")
     parser.add_argument("command", nargs="?", default="serve", choices=["serve"])
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=int(os.environ.get("STUDIO_PORT", "8765")))

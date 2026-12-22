@@ -293,7 +293,7 @@ class VoiceService:
         home = Path.home()
         if os.name == "nt":
             appdata = Path(os.environ.get("APPDATA") or (home / "AppData" / "Roaming"))
-            shared = appdata / "neuroforge-studio" / "data" / "voice-models"
+            shared = appdata / "NeuroForgeStudioBeta" / "data" / "voice-models"
         else:
             shared = Path(os.environ.get("XDG_DATA_HOME") or (home / ".local" / "share")) / "neuroforge-studio" / "data" / "voice-models"
         if shared not in candidates:

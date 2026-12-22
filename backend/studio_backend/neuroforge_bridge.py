@@ -88,7 +88,7 @@ class NeuroForgeBridge:
 
             self._version = str(getattr(neuroforge, "__version__", "unknown"))
         except Exception:
-            self._version = "0.4.1"
+            self._version = "2.0.0-beta.1"
         return self._version
 
     def info(self) -> dict[str, Any]:

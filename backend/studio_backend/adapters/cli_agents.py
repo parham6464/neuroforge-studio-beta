@@ -507,7 +507,7 @@ def _consultant_sandbox() -> tuple[str, dict[str, str]]:
         "agents": {
             CONSULTANT_AGENT_ID: {
                 "mode": "primary",
-                "description": "Isolated silent consultant for NeuroForge Studio. Never uses tools.",
+                "description": "Isolated silent consultant for NeuroForge Studio Beta. Never uses tools.",
                 "system": CONSULTANT_AGENT_SYSTEM,
                 "permissions": [{"action": "*", "resource": "*", "effect": "deny"}],
             }

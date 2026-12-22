@@ -108,7 +108,7 @@ def main() -> int:
     runtime_tmp = ROOT / "build" / "runtime-tmp"
     runtime_tmp.mkdir(parents=True, exist_ok=True)
     env["TEMP"] = env["TMP"] = env["TMPDIR"] = str(runtime_tmp)
-    shared_models = Path(os.environ.get("APPDATA", "")) / "neuroforge-studio" / "data" / "voice-models"
+    shared_models = Path(os.environ.get("APPDATA", "")) / "NeuroForgeStudioBeta" / "data" / "voice-models"
     if shared_models.is_dir():
         env["STUDIO_VOSK_MODELS_DIR"] = str(shared_models)
     if FROZEN.is_file():
@@ -117,7 +117,7 @@ def main() -> int:
     else:
         env["PYTHONPATH"] = str(ROOT / "backend")
         env["PYTHONUTF8"] = "1"
-        command = [str(VENV_PY), "-m", "studio_backend", "serve", "--port", str(port), "--token", TOKEN, "--data-dir", str(data_dir), "--static-dir", str(ROOT / "desktop" / "frontend" / "dist"), "--neuroforge-source", r"D:\neuroforge"]
+        command = [str(VENV_PY), "-m", "studio_backend", "serve", "--port", str(port), "--token", TOKEN, "--data-dir", str(data_dir), "--static-dir", str(ROOT / "desktop" / "frontend" / "dist"), "--neuroforge-source", r"D:\NeuroForge-v2"]
         backend_kind = "source-python"
     log = open(LOG_PATH, "wb")
     proc = subprocess.Popen(command, cwd=str(ROOT), env=env, stdout=log, stderr=subprocess.STDOUT)
@@ -145,7 +145,7 @@ def main() -> int:
             base = f"http://127.0.0.1:{port}/?token={TOKEN}"
             page.goto(base, wait_until="domcontentloaded")
             page.locator(".ws-welcome h1").wait_for(timeout=25000)
-            checks["light_workspace_welcome"] = page.locator(".ws-welcome h1").inner_text().strip() == "NeuroForge Studio"
+            checks["light_workspace_welcome"] = page.locator(".ws-welcome h1").inner_text().strip() == "NeuroForge Studio Beta"
             page.locator(".ws-tree", has_text="UI Demo").wait_for(timeout=15000)
             checks["project_tree_visible"] = True
             checks["rail_navigation_present"] = all(page.locator(f'.nf-rail button[aria-label^="{prefix}"]').count() == 1 for prefix in ("Workspace", "Karen", "Operations", "Agents", "Universal AI Hub", "Integrations", "Reference Learning", "Studio Browser", "Mobile companion"))
@@ -281,8 +281,13 @@ def main() -> int:
             ops_text = page.locator(".ops-page").inner_text()
             checks["operations_terminal_grid_ui"] = "NEUROFORGE" in ops_text and "OPERATIONS" in ops_text and ("E2E Team Room" in ops_text or "Direct: Karen" in ops_text or "Infinity Learning" in ops_text)
             page.locator(".ops-inspector-tabs button", has_text="Tasks").click()
-            page.wait_for_timeout(400)
-            checks["operations_tasks_panel"] = page.locator(".ops-inspector .nf-taskpanel").count() >= 1 or "No active run" in page.locator(".ops-inspector").inner_text()
+            try:
+                page.locator(".ops-inspector .nf-taskpanel").first.wait_for(timeout=20000)
+                ops_task_panel_visible = True
+            except Exception:
+                ops_task_panel_visible = False
+            ops_inspector_text = page.locator(".ops-inspector").inner_text()
+            checks["operations_tasks_panel"] = ops_task_panel_visible or "No active run" in ops_inspector_text
             shot(page, "v2-06-operations.png")
             page.locator('.nf-rail button[aria-label^="Karen"]').click()
             page.locator(".karen-page").wait_for(timeout=20000)
