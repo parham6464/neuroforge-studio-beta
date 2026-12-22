@@ -21,9 +21,11 @@ import {
   AgentModelDialog,
   ConsultantFields,
   ModelPickerFields,
+  PromptEnhancerFields,
   pickDefaultProvider,
   preferredModelForProvider,
   type ConsultantConfig,
+  type PromptEnhancerConfig,
 } from '../components/AgentModelMenu';
 import { Badge, Button, EmptyState, ErrorNotice, Field, Modal, PageHeader, StatusBadge } from '../components/ui';
 
@@ -40,7 +42,8 @@ export function AgentsPage() {
   const { agents, refreshAgents, refreshProviders, providers, selectedProjectId, openAgent, notify, setPage, connected } = useStudio();
   const [addOpen, setAddOpen] = useState(false);
   const emptyConsultant: ConsultantConfig = { enabled: false, provider_id: '', model: '', max_tokens: 220 };
-  const [form, setForm] = useState({ name: '', provider_id: '', model: '', role: 'Developer', consultant: emptyConsultant });
+  const emptyEnhancer: PromptEnhancerConfig = { enabled: false, provider_id: '', model: '', max_tokens: 800, allow_questions: true };
+  const [form, setForm] = useState({ name: '', provider_id: '', model: '', role: 'Developer', consultant: emptyConsultant, prompt_enhancer: emptyEnhancer });
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -91,6 +94,7 @@ export function AgentsPage() {
       model: preferredModelForProvider(provider),
       role: 'Developer',
       consultant: { enabled: false, provider_id: '', model: '', max_tokens: 220 },
+      prompt_enhancer: { enabled: false, provider_id: '', model: '', max_tokens: 800, allow_questions: true },
     });
     setError('');
     setModelInfo('');
@@ -131,9 +135,16 @@ export function AgentsPage() {
       setError('برای مشاور پنهانی، پرووایدر و مدل مشاور را انتخاب کن یا آن را خاموش کن.');
       return;
     }
+    if (form.prompt_enhancer.enabled && (!form.prompt_enhancer.provider_id || !form.prompt_enhancer.model.trim())) {
+      setError('برای Prompt Enhancer، پرووایدر و مدل را انتخاب کن یا آن را خاموش کن.');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
+      const config: Record<string, any> = {};
+      if (form.consultant.enabled) config.consultant = { ...form.consultant, model: form.consultant.model.trim() };
+      if (form.prompt_enhancer.enabled) config.prompt_enhancer = { ...form.prompt_enhancer, model: form.prompt_enhancer.model.trim() };
       const created = await post<Agent>('/api/agents', {
         name: form.name.trim(),
         provider_id: provider.id,
@@ -141,7 +152,7 @@ export function AgentsPage() {
         model: form.model.trim(),
         role: form.role,
         subagent_visibility: 'unavailable',
-        config: form.consultant.enabled ? { consultant: { ...form.consultant, model: form.consultant.model.trim() } } : {},
+        config,
       });
       await Promise.all([refreshAgents(), refreshProviders()]);
       setAddOpen(false);
@@ -219,6 +230,8 @@ export function AgentsPage() {
             const usage = agent.usage || { messages: 0, actions: 0, tokens: null };
             const consultantCfg = agent.config?.consultant;
             const consultantOn = Boolean(consultantCfg && typeof consultantCfg === 'object' && consultantCfg.enabled);
+            const enhancerCfg = agent.config?.prompt_enhancer;
+            const enhancerOn = Boolean(enhancerCfg && typeof enhancerCfg === 'object' && enhancerCfg.enabled);
             return (
               <div
                 className={`card agent-card nf-agent-card ${agent.super_agent ? 'super' : ''}`}
@@ -254,6 +267,7 @@ export function AgentsPage() {
                   {(agent.room_ids?.length || 0) > 0 && <Badge tone="info">{agent.room_ids?.length} گفت‌وگو</Badge>}
                   {agent.super_agent && <Badge tone="ok">دسترسی کامل</Badge>}
                   {consultantOn && <Badge tone="accent" title={`Consultant model: ${String(consultantCfg?.model || '')}`}>مشاور پنهانی فعال</Badge>}
+                  {enhancerOn && <Badge tone="info" title={`Prompt Enhancer model: ${String(enhancerCfg?.model || '')}`}>Prompt Enhancer فعال</Badge>}
                 </div>
 
                 <div className="row-wrap nf-agent-actions">
@@ -318,6 +332,7 @@ export function AgentsPage() {
         />
         {modelInfo && <div className="banner banner-info" role="status">{modelInfo}</div>}
         <ConsultantFields value={form.consultant} onChange={(consultant) => setForm((current) => ({ ...current, consultant }))} providers={providers} />
+        <PromptEnhancerFields value={form.prompt_enhancer} onChange={(prompt_enhancer) => setForm((current) => ({ ...current, prompt_enhancer }))} providers={providers} />
         <p className="card-sub" style={{ marginBottom: 0 }}>
           بعد از ساخت، کارت ایجنت همین‌جا ظاهر می‌شود. برای شروع گفت‌وگو دکمهٔ «گفت‌وگو» را بزن. هر زمان خواستی از راست‌کلیک یا دکمهٔ «تغییر مدل» پرووایدر و مدلش را عوض کن.
         </p>

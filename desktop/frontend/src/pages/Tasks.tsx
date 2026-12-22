@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { del, formatError, get, patch, post } from '../lib/api';
-import type { Task } from '../lib/types';
+import type { Run, Task } from '../lib/types';
 import { useStudio, useStudioEvent } from '../state/StudioContext';
 import { Badge, Button, EmptyState, ErrorNotice, Field, Modal, PageHeader } from '../components/ui';
+import { TaskPanel } from '../components/TaskPanel';
 
 const COLUMNS: Array<{ key: string; label: string; tone: 'neutral' | 'info' | 'warn' | 'ok' | 'danger' }> = [
   { key: 'backlog', label: 'Backlog', tone: 'neutral' },
@@ -16,6 +17,7 @@ const COLUMNS: Array<{ key: string; label: string; tone: 'neutral' | 'info' | 'w
 export function TasksPage() {
   const { selectedProject, selectedProjectId, agents, notify } = useStudio();
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [runs, setRuns] = useState<Run[]>([]);
   const [error, setError] = useState('');
   const [addOpen, setAddOpen] = useState(false);
   const [form, setForm] = useState({ title: '', description: '', status: 'backlog', priority: 'normal', owner_agent_id: '', evidence: '' });
@@ -24,10 +26,16 @@ export function TasksPage() {
   const load = useCallback(async () => {
     if (!selectedProjectId) {
       setTasks([]);
+      setRuns([]);
       return;
     }
     try {
-      setTasks(await get<Task[]>(`/api/projects/${selectedProjectId}/tasks`));
+      const [taskList, runList] = await Promise.all([
+        get<Task[]>(`/api/projects/${selectedProjectId}/tasks`),
+        get<Run[]>(`/api/runs?project_id=${encodeURIComponent(selectedProjectId)}&limit=8`).catch(() => [] as Run[]),
+      ]);
+      setTasks(taskList);
+      setRuns(runList);
       setError('');
     } catch (err) {
       setError(formatError(err));
@@ -44,6 +52,10 @@ export function TasksPage() {
       if (event.type === 'tasks.changed' || String(payload.type || '').startsWith('task.')) {
         if (!selectedProjectId || !payload.project_id || payload.project_id === selectedProjectId) void load();
       }
+    }
+    if (event.type === 'run.updated') {
+      const updated = event.payload?.run as Run | undefined;
+      if (updated && updated.project_id === selectedProjectId) void load();
     }
   });
 
@@ -118,6 +130,42 @@ export function TasksPage() {
       />
       {error && <ErrorNotice message={error} onDismiss={() => setError('')} />}
 
+      <section className="nf-prompt-todos-section" aria-label="Prompt todo lists">
+        <div className="nf-prompt-todos-head">
+          <div className="grow">
+            <strong>Todo هر پرامپت</strong>
+            <small>هر نوبت گفتگو یک کار جداست: اول todo کلی همان پرامپت را می‌بینی و زیرش مراحل واقعی انجام کار (فکر کردن، ابزارها و پاسخ) باز می‌شوند.</small>
+          </div>
+          <Badge tone={runs.some((run) => run.status === 'running' || run.status === 'queued') ? 'info' : 'neutral'}>{runs.length} نوبت اخیر</Badge>
+        </div>
+        {runs.length === 0 && <div className="nf-todo-empty">برای این پروژه هنوز گفتگویی با todo ثبت نشده است. از Workspace یک پیام بفرست.</div>}
+        <div className="ws-run-prompt-list nf-prompt-todos-list">
+          {runs.slice(0, 6).map((run, index) => {
+            const doneTodos = (run.todos || []).filter((todo) => todo.status === 'done').length;
+            return (
+              <details className={`ws-run-prompt ${run.status === 'running' ? 'active' : ''} status-${run.status}`} key={run.id} open={run.status === 'running' || run.status === 'queued' || index === 0}>
+                <summary className="ws-run-prompt-head">
+                  <span className="ws-run-prompt-dot" aria-hidden="true" />
+                  <span className="grow">
+                    <strong className="truncate">{run.title || 'این نوبت'}</strong>
+                    <small>
+                      {run.status === 'running' ? 'در حال انجام' : run.status === 'queued' ? 'در صف اجرا' : run.status === 'completed' ? 'تمام شد' : run.status === 'failed' ? 'ناموفق' : run.status === 'waiting_input' ? 'منتظر جواب' : run.status}
+                      {' · '}todo {doneTodos}/{(run.todos || []).length}
+                    </small>
+                  </span>
+                  <span className="nf-run-prompt-pct">{run.progress}%</span>
+                </summary>
+                <TaskPanel run={run} title="todo و مراحل این پرامپت" />
+              </details>
+            );
+          })}
+        </div>
+      </section>
+
+      <div className="nf-tasks-board-head">
+        <strong>تختهٔ کارهای پروژه (Task Board)</strong>
+        <small>کارت‌های مستقل پروژه برای مالک، اولویت و شاهد؛ جدا از todo هر پرامپت.</small>
+      </div>
       <div className="kanban">
         {COLUMNS.map((column) => (
           <div className="kanban-col" key={column.key}>

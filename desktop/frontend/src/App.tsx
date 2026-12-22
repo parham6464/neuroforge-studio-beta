@@ -6,6 +6,7 @@ import {
   BookOpen,
   Bot,
   Cable,
+  CalendarClock,
   CheckCircle2,
   ClipboardList,
   Crown,
@@ -46,6 +47,7 @@ import { KarenPage } from './pages/Karen';
 import { OperationsPage } from './pages/Operations';
 import { ConnectorsPage } from './pages/Connectors';
 import { ReferencesPage } from './pages/References';
+import { SchedulesPage } from './pages/Schedules';
 import { BrowserPage } from './pages/Browser';
 import { MobilePage } from './pages/Mobile';
 import { Logo } from './components/Logo';
@@ -62,6 +64,7 @@ const PRIMARY_RAIL: RailItem[] = [
   { id: 'hub', label: 'Universal AI Hub · model backends', short: 'AI Hub', icon: PlugZap },
   { id: 'connectors', label: 'Integrations & coworker tools', short: 'Tools', icon: Cable },
   { id: 'references', label: 'Reference Learning · books & documents', short: 'Learn', icon: BookOpen },
+  { id: 'schedules', label: 'Scheduled Jobs · cron automation', short: 'Cron', icon: CalendarClock },
   { id: 'browser', label: 'Studio Browser', short: 'Browser', icon: Globe },
   { id: 'mobile', label: 'Mobile companion · QR pairing', short: 'Mobile', icon: Smartphone },
 ];
@@ -256,6 +259,7 @@ export default function App() {
               {page === 'hub' && <AIHubPage />}
               {page === 'connectors' && <ConnectorsPage />}
               {page === 'references' && <ReferencesPage />}
+              {page === 'schedules' && <SchedulesPage />}
               {page === 'browser' && <BrowserPage />}
               {page === 'mobile' && <MobilePage />}
               {page === 'agents' && <AgentsPage />}

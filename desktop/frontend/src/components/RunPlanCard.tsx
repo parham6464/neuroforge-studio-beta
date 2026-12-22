@@ -13,15 +13,19 @@ function PlanTaskIcon({ status }: { status: string }) {
 function runStatusLabel(run: Run): string {
   if (run.status === 'completed') return 'تمام شد';
   if (run.status === 'failed') return 'ناتمام ماند';
-  if (run.status === 'cancelled') return 'متوقف شد';
+  if (run.status === 'cancelled' || run.status === 'stopped') return 'متوقف شد';
   if (run.status === 'waiting_input') return 'منتظر جواب تو';
+  if (run.status === 'queued') return 'در صف اجرا';
   if (run.status === 'running') return 'در حال انجام';
   return run.status.replace('_', ' ');
 }
 
 export function RunPlanCard({ run, dark = false }: { run: Run; dark?: boolean }) {
   const [open, setOpen] = useState(true);
-  if (!run.tasks || run.tasks.length === 0) return null;
+  const todos = run.todos || [];
+  const steps = run.tasks || [];
+  if (todos.length === 0 && steps.length === 0) return null;
+  const doneTodos = todos.filter((todo) => todo.status === 'done').length;
   return (
     <div className={`nf-run-plan ${dark ? 'dark' : ''} status-${run.status}`} data-run-id={run.id}>
       <button
@@ -29,30 +33,51 @@ export function RunPlanCard({ run, dark = false }: { run: Run; dark?: boolean })
         className="nf-run-plan-head"
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
-        aria-label="نمایش مراحل این کار"
+        aria-label="نمایش todo و مراحل این کار"
       >
         <span className="nf-run-plan-badge"><ListChecks size={14} /></span>
         <span className="grow nf-run-plan-heading">
-          <strong>مراحل این کار</strong>
-          <small>{runStatusLabel(run)}</small>
+          <strong>todo و مراحل این کار</strong>
+          <small>{runStatusLabel(run)}{todos.length ? ` · todo ${doneTodos}/${todos.length}` : ''}{steps.length ? ` · ${steps.length} مرحله` : ''}</small>
         </span>
         <span className="nf-run-plan-progress">{run.progress}%</span>
         <ChevronDown size={14} className={`nf-run-plan-chevron ${open ? 'open' : ''}`} aria-hidden="true" />
       </button>
       {open && (
-        <div className="nf-run-plan-list" role="list">
-          {run.tasks.map((task) => {
-            const detailText = task.detail || task.result;
-            return (
-              <div className={`nf-run-plan-row status-${task.status}`} key={task.id} role="listitem">
-                <PlanTaskIcon status={task.status} />
-                <div className="grow nf-run-plan-body">
-                  <span className="nf-run-plan-title">{task.title}</span>
-                  {(task.status === 'in_progress' || task.status === 'failed') && detailText && <small className="nf-run-plan-detail">{detailText}</small>}
+        <div className="nf-run-plan-body">
+          <div className="nf-run-plan-section-label">Todo کلی این پرامپت</div>
+          <div className="nf-run-plan-list" role="list" aria-label="Prompt todo list">
+            {todos.length === 0 && <div className="nf-run-plan-empty">todo ثبت نشده است.</div>}
+            {todos.map((todo) => {
+              const detailText = todo.detail || todo.result;
+              return (
+                <div className={`nf-run-plan-row nf-run-plan-todo status-${todo.status}`} key={todo.id} role="listitem">
+                  <PlanTaskIcon status={todo.status} />
+                  <div className="grow nf-run-plan-body">
+                    <span className="nf-run-plan-title">{todo.title}</span>
+                    {detailText && <small className="nf-run-plan-detail">{detailText}</small>}
+                  </div>
+                  <small className="nf-run-plan-pct">{todo.progress}%</small>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
+          <div className="nf-run-plan-section-label">مراحل انجام کار</div>
+          <div className="nf-run-plan-list nf-run-plan-steps" role="list" aria-label="Activity steps">
+            {steps.length === 0 && <div className="nf-run-plan-empty">هنوز مرحله‌ای ثبت نشده است.</div>}
+            {steps.map((task) => {
+              const detailText = task.detail || task.result;
+              return (
+                <div className={`nf-run-plan-row nf-run-plan-step status-${task.status}`} key={task.id} role="listitem">
+                  <PlanTaskIcon status={task.status} />
+                  <div className="grow nf-run-plan-body">
+                    <span className="nf-run-plan-title">{task.title}</span>
+                    {(task.status === 'in_progress' || task.status === 'failed') && detailText && <small className="nf-run-plan-detail">{detailText}</small>}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
     </div>

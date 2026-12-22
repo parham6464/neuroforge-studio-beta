@@ -4,13 +4,13 @@
   "heading": "NeuroForge Studio",
   "runtime": {
     "mode": "bundled-runtime",
-    "port": 59689,
-    "url": "http://127.0.0.1:59689",
-    "data_dir": "D:\\NeuroForge-Studio\\build\\runtime-tmp\\neuroforge-studio-smoke-33984\\data",
-    "log_file": "D:\\NeuroForge-Studio\\build\\runtime-tmp\\neuroforge-studio-smoke-33984\\logs\\backend.log",
+    "port": 49580,
+    "url": "http://127.0.0.1:49580",
+    "data_dir": "D:\\NeuroForge-Studio\\build\\runtime-tmp\\neuroforge-studio-smoke-32588\\data",
+    "log_file": "D:\\NeuroForge-Studio\\build\\runtime-tmp\\neuroforge-studio-smoke-32588\\logs\\backend.log",
     "static_dir": "D:\\NeuroForge-Studio\\build\\installed-test\\resources\\renderer",
     "neuroforge_version": "0.4.1",
-    "studio_version": "0.2.4"
+    "studio_version": "0.3.0"
   },
   "electron": "38.8.6",
   "platform": "win32"

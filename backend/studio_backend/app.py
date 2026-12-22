@@ -161,6 +161,63 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def resume_infinity(project_id: str) -> dict[str, Any]:
         return store.resume_infinity(project_id)
 
+    @app.get("/api/projects/{project_id}/goal")
+    def get_goal(project_id: str) -> dict[str, Any]:
+        return {"goal": store.get_goal(project_id)}
+
+    @app.post("/api/projects/{project_id}/goal/start")
+    def start_goal(project_id: str, payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+        return store.start_goal(project_id, payload)
+
+    @app.post("/api/projects/{project_id}/goal/pause")
+    def pause_goal(project_id: str) -> dict[str, Any]:
+        return {"goal": store.pause_goal(project_id)}
+
+    @app.post("/api/projects/{project_id}/goal/resume")
+    def resume_goal(project_id: str, payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+        return store.resume_goal(project_id, options=payload)
+
+    @app.post("/api/projects/{project_id}/goal/stop")
+    def stop_goal(project_id: str) -> dict[str, Any]:
+        return {"goal": store.stop_goal(project_id)}
+
+    @app.get("/api/goals")
+    def list_goals(project_id: str | None = None, limit: int = 20) -> list[dict[str, Any]]:
+        return store.list_goals(project_id=project_id, limit=limit)
+
+    # ------------------------------------------------------------ cron jobs
+    @app.get("/api/schedules")
+    def list_schedules(project_id: str | None = None) -> list[dict[str, Any]]:
+        return store.list_schedules(project_id=project_id)
+
+    @app.post("/api/schedules")
+    def create_schedule(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        return store.create_schedule(payload)
+
+    @app.get("/api/schedules/{job_id}")
+    def get_schedule(job_id: str) -> dict[str, Any]:
+        return store.get_schedule(job_id)
+
+    @app.patch("/api/schedules/{job_id}")
+    def update_schedule(job_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        return store.update_schedule(job_id, payload)
+
+    @app.delete("/api/schedules/{job_id}")
+    def delete_schedule(job_id: str) -> dict[str, Any]:
+        return store.delete_schedule(job_id)
+
+    @app.post("/api/schedules/{job_id}/run")
+    def run_schedule(job_id: str) -> dict[str, Any]:
+        return store.run_schedule_now(job_id)
+
+    @app.post("/api/schedules/{job_id}/pause")
+    def pause_schedule(job_id: str) -> dict[str, Any]:
+        return store.update_schedule(job_id, {"enabled": False})
+
+    @app.post("/api/schedules/{job_id}/resume")
+    def resume_schedule(job_id: str) -> dict[str, Any]:
+        return store.update_schedule(job_id, {"enabled": True})
+
     @app.get("/api/projects/{project_id}/rooms")
     def list_rooms(project_id: str) -> list[dict[str, Any]]:
         return store.list_rooms(project_id)
@@ -632,6 +689,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not data:
             raise HTTPException(status_code=400, detail="Reference file is empty.")
         return store.create_reference(project_id=project_id or None, agent_id=agent_id or None, title=title, filename=file.filename or "reference.txt", mime=file.content_type or "", data=data)
+
+    @app.post("/api/references/folder")
+    def create_reference_folder(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        return store.create_reference_folder(
+            path=str(payload.get("path") or ""),
+            title=str(payload.get("title") or ""),
+            project_id=str(payload.get("project_id") or "") or None,
+            agent_id=str(payload.get("agent_id") or "") or None,
+        )
 
     @app.get("/api/references/{source_id}")
     def get_reference(source_id: str, chunk_limit: int = 40) -> dict[str, Any]:

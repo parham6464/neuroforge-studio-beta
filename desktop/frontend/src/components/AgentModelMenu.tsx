@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Crown, MessageSquare, RefreshCw, Settings2 } from 'lucide-react';
+import { Check, Crown, MessageSquare, RefreshCw, Settings2, Sparkles } from 'lucide-react';
 import { formatError, patch, post } from '../lib/api';
 import type { Agent, Provider } from '../lib/types';
 import { useStudio } from '../state/StudioContext';
@@ -120,6 +120,46 @@ export function ModelPickerFields({
 }
 
 export type ConsultantConfig = { enabled: boolean; provider_id: string; model: string; max_tokens: number };
+export type PromptEnhancerConfig = { enabled: boolean; provider_id: string; model: string; max_tokens: number; allow_questions: boolean };
+
+const MODEL_PROVIDER_KINDS = ['openai-compatible', 'ollama-local', 'opencode', 'claude-code', 'codex'];
+
+function usableModelProviders(providers: Provider[]): Provider[] {
+  return providers.filter((provider) => provider.kind !== 'neuroforge' && MODEL_PROVIDER_KINDS.includes(provider.kind));
+}
+
+function sortedModels(models: string[]): string[] {
+  const unique = Array.from(new Set(models || []));
+  return [...unique.filter(isFastModel), ...unique.filter((model) => !isFastModel(model))];
+}
+
+function useAuxiliaryProviderRefresh(refreshProviders: () => Promise<void>) {
+  const [refreshing, setRefreshing] = useState(false);
+  const [note, setNote] = useState('');
+  const [refreshError, setRefreshError] = useState('');
+  const refresh = async (providerId: string): Promise<Provider | null> => {
+    if (!providerId) return null;
+    setRefreshing(true);
+    setNote('');
+    setRefreshError('');
+    try {
+      const response = await post<{ provider: Provider; result: any }>(`/api/providers/${providerId}/test`, {});
+      await refreshProviders();
+      const fresh = response.provider;
+      const models = fresh?.models || [];
+      const result = response.result || {};
+      if (result.ok) setNote(models.length ? `${models.length} مدل دریافت شد؛ مدل‌های سریع با ⚡ مشخص شده‌اند.` : 'اتصال برقرار است، ولی این پرووایدر لیست مدل برنمی‌گرداند؛ نام مدل را دستی بنویس.');
+      else setRefreshError(result.error || result.detail || 'تست پرووایدر ناموفق بود.');
+      return fresh || null;
+    } catch (err) {
+      setRefreshError(formatError(err));
+      return null;
+    } finally {
+      setRefreshing(false);
+    }
+  };
+  return { refreshing, note, refreshError, refresh, reset: () => { setNote(''); setRefreshError(''); } };
+}
 
 export function consultantFromAgent(agent: Agent | null): ConsultantConfig {
   const raw = agent?.config?.consultant;
@@ -134,10 +174,27 @@ export function consultantFromAgent(agent: Agent | null): ConsultantConfig {
   return { enabled: false, provider_id: '', model: '', max_tokens: 220 };
 }
 
+export function promptEnhancerFromAgent(agent: Agent | null): PromptEnhancerConfig {
+  const raw = agent?.config?.prompt_enhancer;
+  if (raw && typeof raw === 'object') {
+    return {
+      enabled: Boolean(raw.enabled),
+      provider_id: String(raw.provider_id || ''),
+      model: String(raw.model || ''),
+      max_tokens: Math.max(128, Math.min(2400, Number(raw.max_tokens) || 800)),
+      allow_questions: raw.allow_questions !== false,
+    };
+  }
+  return { enabled: false, provider_id: '', model: '', max_tokens: 800, allow_questions: true };
+}
+
 export function ConsultantFields({ value, onChange, providers }: { value: ConsultantConfig; onChange: (next: ConsultantConfig) => void; providers: Provider[] }) {
-  const usable = providers.filter((provider) => provider.kind === 'openai-compatible' || provider.kind === 'ollama-local' || provider.kind === 'opencode');
+  const { refreshProviders } = useStudio();
+  const usable = usableModelProviders(providers);
   const selected = usable.find((provider) => provider.id === value.provider_id) || null;
-  const models = Array.from(new Set(selected?.models || []));
+  const models = sortedModels(selected?.models || []);
+  const discovery = useAuxiliaryProviderRefresh(refreshProviders);
+  const autoRef = useRef('');
   const update = (patch: Partial<ConsultantConfig>) => {
     const next = { ...value, ...patch };
     if (next.enabled && !next.provider_id && usable.length) {
@@ -146,6 +203,23 @@ export function ConsultantFields({ value, onChange, providers }: { value: Consul
     }
     onChange(next);
   };
+  const selectProvider = (nextId: string) => {
+    const provider = usable.find((item) => item.id === nextId) || null;
+    update({ provider_id: nextId, model: preferredModelForProvider(provider) });
+    discovery.reset();
+    if (provider && !(provider.models?.length) && provider.status !== 'unavailable') void discovery.refresh(nextId);
+  };
+  useEffect(() => {
+    if (!value.enabled || !value.provider_id) return;
+    const provider = usable.find((item) => item.id === value.provider_id);
+    if (!provider || (provider.models?.length || 0) > 0 || provider.status === 'unavailable') return;
+    if (autoRef.current === `${value.provider_id}`) return;
+    autoRef.current = `${value.provider_id}`;
+    void discovery.refresh(value.provider_id).then((fresh) => {
+      if (fresh?.models?.length && !value.model.trim()) update({ model: preferredModelForProvider(fresh) });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value.enabled, value.provider_id, usable.length]);
   return (
     <div className={`nf-consultant-box ${value.enabled ? 'on' : ''}`}>
       <label className="checkbox-row nf-consultant-toggle">
@@ -158,7 +232,7 @@ export function ConsultantFields({ value, onChange, providers }: { value: Consul
       {value.enabled && (
         usable.length === 0 ? (
           <div className="banner banner-warn" style={{ marginTop: 8 }}>
-            <span>برای مشاور به یک پرووایدر HTTP مثل Z.AI، DeepSeek، OpenRouter یا Custom، یا OpenCode CLI نیاز است. اول از AI Hub یکی را وصل کن.</span>
+            <span>برای مشاور به یک پرووایدر مدل وصل‌شده نیاز است (OpenCode، Z.AI، DeepSeek، OpenRouter، Claude Code، Codex، Custom یا Ollama). اول از AI Hub یکی را وصل کن.</span>
           </div>
         ) : (
           <>
@@ -168,16 +242,13 @@ export function ConsultantFields({ value, onChange, providers }: { value: Consul
                   className="select"
                   aria-label="پرووایدر مشاور"
                   value={value.provider_id}
-                  onChange={(event) => {
-                    const provider = usable.find((item) => item.id === event.target.value) || null;
-                    update({ provider_id: event.target.value, model: preferredModelForProvider(provider) });
-                  }}
+                  onChange={(event) => selectProvider(event.target.value)}
                 >
                   {!selected && <option value="">انتخاب پرووایدر…</option>}
                   {usable.map((provider) => <option key={provider.id} value={provider.id}>{providerLabel(provider)}</option>)}
                 </select>
               </Field>
-              <Field label="مدل مشاور" hint={models.length ? 'مدل‌های سریع‌تر با ⚡ اول لیست آمده‌اند. OpenCode CLI ایزوله، بدون ابزار و آرشیوی اجرا می‌شود.' : 'این پرووایدر لیست مدل ندارد؛ نام مدل را دستی بنویس.'}>
+              <Field label="مدل مشاور" hint={models.length ? 'مدل‌های سریع‌تر با ⚡ اول لیست آمده‌اند. هر پرووایدری که وصل کردی در لیست پرووایدرها می‌آید.' : 'این پرووایدر هنوز لیست مدل ندارد؛ دکمهٔ دریافت مدل‌ها را بزن یا نام مدل را دستی بنویس.'}>
                 {models.length ? (
                   <select className="select" dir="ltr" aria-label="مدل مشاور" value={value.model} onChange={(event) => update({ model: event.target.value })}>
                     {!value.model && <option value="">انتخاب مدل…</option>}
@@ -199,7 +270,103 @@ export function ConsultantFields({ value, onChange, providers }: { value: Consul
                 />
               </Field>
             </div>
+            <div className="nf-model-picker-actions">
+              <Button type="button" size="sm" onClick={() => { if (value.provider_id) void discovery.refresh(value.provider_id).then((fresh) => { if (fresh?.models?.length && !value.model.trim()) update({ model: preferredModelForProvider(fresh) }); }); }} loading={discovery.refreshing} disabled={!value.provider_id}>
+                <RefreshCw size={13} /> دریافت / به‌روزرسانی مدل‌ها
+              </Button>
+              {discovery.note && <span className="text-xs text-muted">{discovery.note}</span>}
+              {discovery.refreshError && <span className="text-xs" style={{ color: 'var(--danger, #c0392b)' }}>{discovery.refreshError}</span>}
+            </div>
             <p className="card-sub" style={{ marginBottom: 0 }}>مشاور فقط راهنمای کوتاه تولید می‌کند و همان راهنما مخفیانه به ایجنت اصلی می‌رسد؛ در چت چیزی از او دیده نمی‌شود. اگر مشاور در دسترس نباشد، ایجنت اصلی بدون او ادامه می‌دهد.</p>
+          </>
+        )
+      )}
+    </div>
+  );
+}
+
+export function PromptEnhancerFields({ value, onChange, providers }: { value: PromptEnhancerConfig; onChange: (next: PromptEnhancerConfig) => void; providers: Provider[] }) {
+  const { refreshProviders } = useStudio();
+  const usable = usableModelProviders(providers);
+  const selected = usable.find((provider) => provider.id === value.provider_id) || null;
+  const models = sortedModels(selected?.models || []);
+  const discovery = useAuxiliaryProviderRefresh(refreshProviders);
+  const autoRef = useRef('');
+  const update = (patch: Partial<PromptEnhancerConfig>) => {
+    const next = { ...value, ...patch };
+    if (next.enabled && !next.provider_id && usable.length) {
+      next.provider_id = usable[0].id;
+      next.model = preferredModelForProvider(usable[0]);
+    }
+    onChange(next);
+  };
+  const selectProvider = (nextId: string) => {
+    const provider = usable.find((item) => item.id === nextId) || null;
+    update({ provider_id: nextId, model: preferredModelForProvider(provider) });
+    discovery.reset();
+    if (provider && !(provider.models?.length) && provider.status !== 'unavailable') void discovery.refresh(nextId);
+  };
+  useEffect(() => {
+    if (!value.enabled || !value.provider_id) return;
+    const provider = usable.find((item) => item.id === value.provider_id);
+    if (!provider || (provider.models?.length || 0) > 0 || provider.status === 'unavailable') return;
+    if (autoRef.current === `${value.provider_id}`) return;
+    autoRef.current = `${value.provider_id}`;
+    void discovery.refresh(value.provider_id).then((fresh) => {
+      if (fresh?.models?.length && !value.model.trim()) update({ model: preferredModelForProvider(fresh) });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value.enabled, value.provider_id, usable.length]);
+  return (
+    <div className={`nf-enhancer-box ${value.enabled ? 'on' : ''}`}>
+      <label className="checkbox-row nf-enhancer-toggle">
+        <input type="checkbox" checked={value.enabled} onChange={(event) => update({ enabled: event.target.checked })} />
+        <span>
+          <strong><Sparkles size={13} /> بهبوددهندهٔ پرامپت (Prompt Enhancer)</strong>
+          <small>اختیاری، جدا از مشاور: قبل از شروع کار، پرامپت خام تو به یک مدل انتخاب‌شده داده می‌شود. آن مدل اگر ابهامی ببیند چند سؤال کوتاه می‌پرسد؛ مدل اصلی از روی گفتگو و زمینه جواب می‌دهد و سپس Prompt Enhancer یک «سوپر پرامپت» کامل می‌سازد و کار اصلی روی همان انجام می‌شود. مثل این است که اول از یک AI دیگر پرامپت کامل گرفته باشی.</small>
+        </span>
+      </label>
+      {value.enabled && (
+        usable.length === 0 ? (
+          <div className="banner banner-warn" style={{ marginTop: 8 }}>
+            <span>برای Prompt Enhancer به یک پرووایدر مدل وصل‌شده نیاز است. از AI Hub هر پرووایدری را که وصل کردی اینجا در لیست می‌آید.</span>
+          </div>
+        ) : (
+          <>
+            <div className="form-row" style={{ marginTop: 8 }}>
+              <Field label="پرووایدر Prompt Enhancer">
+                <select className="select" aria-label="پرووایدر Prompt Enhancer" value={value.provider_id} onChange={(event) => selectProvider(event.target.value)}>
+                  {!selected && <option value="">انتخاب پرووایدر…</option>}
+                  {usable.map((provider) => <option key={provider.id} value={provider.id}>{providerLabel(provider)}</option>)}
+                </select>
+              </Field>
+              <Field label="مدل Prompt Enhancer" hint="می‌تواند هر مدل وصل‌شده‌ای باشد؛ مدل‌های سریع‌تر با ⚡ اول لیست می‌آیند. اگر مدل‌ها لیست نشده، دکمهٔ دریافت مدل‌ها را بزن.">
+                {models.length ? (
+                  <select className="select" dir="ltr" aria-label="مدل Prompt Enhancer" value={value.model} onChange={(event) => update({ model: event.target.value })}>
+                    {!value.model && <option value="">انتخاب مدل…</option>}
+                    {value.model && !models.includes(value.model) && <option value={value.model}>{value.model}</option>}
+                    {models.map((model) => <option key={model} value={model}>{isFastModel(model) ? `⚡ ${model}` : model}</option>)}
+                  </select>
+                ) : (
+                  <input className="input" dir="ltr" aria-label="مدل Prompt Enhancer" value={value.model} onChange={(event) => update({ model: event.target.value })} placeholder="مثلاً opencode-go/glm-5.4" />
+                )}
+              </Field>
+              <Field label="سقف توکن خروجی" hint="۱۲۸ تا ۲۴۰۰؛ پیش‌فرض ۸۰۰ توکن برای ساختن سوپر پرامپت.">
+                <input className="input" type="number" min={128} max={2400} aria-label="سقف توکن Prompt Enhancer" value={value.max_tokens} onChange={(event) => update({ max_tokens: Math.max(128, Math.min(2400, Number(event.target.value) || 800)) })} />
+              </Field>
+            </div>
+            <div className="nf-model-picker-actions">
+              <Button type="button" size="sm" onClick={() => { if (value.provider_id) void discovery.refresh(value.provider_id).then((fresh) => { if (fresh?.models?.length && !value.model.trim()) update({ model: preferredModelForProvider(fresh) }); }); }} loading={discovery.refreshing} disabled={!value.provider_id}>
+                <RefreshCw size={13} /> دریافت / به‌روزرسانی مدل‌ها
+              </Button>
+              <label className="checkbox-row" style={{ margin: 0 }}>
+                <input type="checkbox" checked={value.allow_questions} onChange={(event) => update({ allow_questions: event.target.checked })} />
+                <span>اگر لازم بود سؤال روشن‌کننده بپرسد (از مدل اصلی جواب می‌گیرد)</span>
+              </label>
+              {discovery.note && <span className="text-xs text-muted">{discovery.note}</span>}
+              {discovery.refreshError && <span className="text-xs" style={{ color: 'var(--danger, #c0392b)' }}>{discovery.refreshError}</span>}
+            </div>
+            <p className="card-sub" style={{ marginBottom: 0 }}>اگر Prompt Enhancer خطا بدهد یا در دسترس نباشد، کار اصلی با همان پرامپت خودت بدون توقف ادامه می‌یابد. این قابلیت فقط روی پیام‌های کاربر اجرا می‌شود، نه پیام‌های داخلی ایجنت‌ها.</p>
           </>
         )
       )}
@@ -212,6 +379,7 @@ export function AgentModelDialog({ agent, onClose }: { agent: Agent | null; onCl
   const [providerId, setProviderId] = useState('');
   const [model, setModel] = useState('');
   const [consultant, setConsultant] = useState<ConsultantConfig>({ enabled: false, provider_id: '', model: '', max_tokens: 220 });
+  const [promptEnhancer, setPromptEnhancer] = useState<PromptEnhancerConfig>({ enabled: false, provider_id: '', model: '', max_tokens: 800, allow_questions: true });
   const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -227,6 +395,7 @@ export function AgentModelDialog({ agent, onClose }: { agent: Agent | null; onCl
     setProviderId(chosen?.id || '');
     setModel(agent.super_agent ? String(agent.brain_model || agent.model || '') : String(agent.model || ''));
     setConsultant(consultantFromAgent(agent));
+    setPromptEnhancer(promptEnhancerFromAgent(agent));
     setError('');
     setInfo('');
     autoRefreshedRef.current = '';
@@ -299,11 +468,16 @@ export function AgentModelDialog({ agent, onClose }: { agent: Agent | null; onCl
       setError('برای مشاور پنهانی، پرووایدر و مدل مشاور را انتخاب کن یا آن را خاموش کن.');
       return;
     }
+    if (promptEnhancer.enabled && (!promptEnhancer.provider_id || !promptEnhancer.model.trim())) {
+      setError('برای Prompt Enhancer، پرووایدر و مدل را انتخاب کن یا آن را خاموش کن.');
+      return;
+    }
     setSaving(true);
     setError('');
     try {
       const consultantPayload = consultant.enabled ? { ...consultant, model: consultant.model.trim() } : { enabled: false };
-      await patch(`/api/agents/${agent.id}`, { provider_id: providerId, model: model.trim(), consultant: consultantPayload });
+      const enhancerPayload = promptEnhancer.enabled ? { ...promptEnhancer, model: promptEnhancer.model.trim() } : { enabled: false };
+      await patch(`/api/agents/${agent.id}`, { provider_id: providerId, model: model.trim(), consultant: consultantPayload, prompt_enhancer: enhancerPayload });
       await Promise.all([refreshAgents(), refreshProviders()]);
       notify(`مدل ${agent.name} به ${model.trim()} تغییر کرد.`, 'ok');
       onClose();
@@ -360,6 +534,7 @@ export function AgentModelDialog({ agent, onClose }: { agent: Agent | null; onCl
         />
       )}
       <ConsultantFields value={consultant} onChange={setConsultant} providers={providers} />
+      <PromptEnhancerFields value={promptEnhancer} onChange={setPromptEnhancer} providers={providers} />
       {info && <div className="banner banner-info" role="status">{info}</div>}
       {currentProvider && <p className="card-sub" style={{ marginBottom: 0 }}>مدل انتخابی فقط برای همین ایجنت ذخیره می‌شود و تغییرش به بقیهٔ ایجنت‌ها دست نمی‌زند. اگر پرووایدر OpenCode باشد، مدل‌های سریع مثل Flash/Mini/Haiku در گروه «پیشنهاد سریع و سبک» می‌آیند.</p>}
     </Modal>

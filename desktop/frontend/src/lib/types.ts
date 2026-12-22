@@ -4,6 +4,7 @@ export type PageId =
   | 'operations'
   | 'connectors'
   | 'references'
+  | 'schedules'
   | 'browser'
   | 'mobile'
   | 'more'
@@ -105,6 +106,20 @@ export interface RunTask {
   updated_at: string;
 }
 
+export interface RunTodo {
+  id: string;
+  run_id: string;
+  order_index: number;
+  title: string;
+  detail: string;
+  status: 'todo' | 'in_progress' | 'done' | 'failed' | 'cancelled' | string;
+  progress: number;
+  source: string;
+  result: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface Run {
   id: string;
   project_id?: string | null;
@@ -117,10 +132,76 @@ export interface Run {
   summary: string;
   meta: Record<string, any>;
   tasks: RunTask[];
+  todos?: RunTodo[];
   task_counts?: { total: number; done: number; in_progress: number; failed: number };
+  todo_counts?: { total: number; done: number; in_progress: number; failed: number };
   created_at: string;
   updated_at: string;
   finished_at?: string | null;
+}
+
+export interface GoalAttempt {
+  iteration: number;
+  at?: string;
+  duration_ms?: number;
+  status: 'reached' | 'not_reached' | 'verification_failed' | 'blocked' | 'error' | string;
+  summary: string;
+  evidence: string;
+  next_step: string;
+  verify?: { ok?: boolean; exit_code?: number; output_preview?: string };
+  error?: string;
+}
+
+export interface GoalRun {
+  id: string;
+  project_id: string;
+  room_id?: string | null;
+  agent_id: string;
+  title: string;
+  goal: string;
+  acceptance_criteria: string;
+  verify_command: string;
+  max_runtime_seconds: number;
+  cooldown_seconds: number;
+  use_model: boolean;
+  provider_id: string;
+  model: string;
+  status: 'running' | 'pausing' | 'stopping' | 'paused' | 'achieved' | 'blocked' | 'stopped' | 'failed' | string;
+  iteration: number;
+  attempts: GoalAttempt[];
+  last_attempt?: GoalAttempt | null;
+  output_path: string;
+  last_error: string;
+  elapsed_seconds: number;
+  session_id: string;
+  started_at: string;
+  updated_at: string;
+  stopped_at?: string | null;
+  finished_at?: string | null;
+  report_message_id?: string | null;
+}
+
+export interface ScheduledJob {
+  id: string;
+  name: string;
+  project_id: string;
+  room_id?: string | null;
+  agent_id: string;
+  prompt: string;
+  schedule_kind: 'interval' | 'daily' | 'weekly' | 'cron' | string;
+  interval_seconds: number;
+  time_of_day: string;
+  weekdays: number[];
+  cron_expr: string;
+  enabled: boolean;
+  next_run_at: string;
+  last_run_at?: string | null;
+  last_status: string;
+  last_error: string;
+  last_message_id?: string;
+  schedule_label: string;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface Interaction {

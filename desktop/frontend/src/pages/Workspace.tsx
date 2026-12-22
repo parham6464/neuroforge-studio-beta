@@ -15,6 +15,7 @@ import {
   Plus,
   Send,
   Square,
+  Target,
   Users,
   X,
 } from 'lucide-react';
@@ -26,6 +27,7 @@ import { AgentContextMenu } from '../components/AgentModelMenu';
 import { ChatStream } from '../components/ChatStream';
 import { Composer } from '../components/Composer';
 import { InfinityModal } from '../components/InfinityModal';
+import { GoalModal } from '../components/GoalModal';
 import { Logo } from '../components/Logo';
 import { TaskPanel } from '../components/TaskPanel';
 import { UsageWidget } from '../components/UsageWidget';
@@ -98,6 +100,8 @@ export function WorkspacePage() {
   const [roomModal, setRoomModal] = useState<{ projectId: string } | null>(null);
   const [infinityModal, setInfinityModal] = useState<{ id: string; name: string } | null>(null);
   const [infinityStatus, setInfinityStatus] = useState<Record<string, string>>({});
+  const [goalModal, setGoalModal] = useState<{ id: string; name: string } | null>(null);
+  const [goalStatus, setGoalStatus] = useState<Record<string, string>>({});
   const [roomForm, setRoomForm] = useState({ name: '', kind: 'team', category: 'General', agent_ids: ['agt_karen'] as string[] });
   const [roomBusy, setRoomBusy] = useState(false);
   const [roomError, setRoomError] = useState('');
@@ -167,6 +171,18 @@ export function WorkspacePage() {
     setInfinityStatus(Object.fromEntries(entries));
   }, [projects]);
 
+  const loadGoalStatuses = useCallback(async () => {
+    const entries = await Promise.all(projects.map(async (project) => {
+      try {
+        const result = await get<{ goal: { status: string } | null }>(`/api/projects/${project.id}/goal`);
+        return [project.id, result.goal?.status || 'idle'] as const;
+      } catch {
+        return [project.id, 'idle'] as const;
+      }
+    }));
+    setGoalStatus(Object.fromEntries(entries));
+  }, [projects]);
+
   const loadAllRooms = useCallback(async () => {
     await Promise.all(projects.map((project) => loadRooms(project.id)));
   }, [projects, loadRooms]);
@@ -174,6 +190,7 @@ export function WorkspacePage() {
   useEffect(() => {
     void loadAllRooms();
     void loadInfinityStatuses();
+    void loadGoalStatuses();
     if (projects.length) {
       setExpandedProjects((current) => {
         if (Object.keys(current).length) return current;
@@ -182,7 +199,7 @@ export function WorkspacePage() {
         return next;
       });
     }
-  }, [projects, loadAllRooms, loadInfinityStatuses, selectedProjectId]);
+  }, [projects, loadAllRooms, loadInfinityStatuses, loadGoalStatuses, selectedProjectId]);
 
   const addTabForRoom = useCallback(
     (room: Room) => {
@@ -388,11 +405,17 @@ export function WorkspacePage() {
       if (payload.project_id) void loadRooms(payload.project_id);
       else void loadAllRooms();
       void loadInfinityStatuses();
+      void loadGoalStatuses();
       return;
     }
     if (type === 'infinity.updated') {
       const updated = payload.run;
       if (updated?.project_id) setInfinityStatus((current) => ({ ...current, [updated.project_id]: updated.status }));
+      return;
+    }
+    if (type === 'goal.updated') {
+      const updated = payload.goal;
+      if (updated?.project_id) setGoalStatus((current) => ({ ...current, [updated.project_id]: updated.status }));
       return;
     }
     if (['message.created', 'agent.reply', 'run.updated', 'agent.retry', 'interaction.created', 'interaction.updated'].includes(type)) {
@@ -410,7 +433,8 @@ export function WorkspacePage() {
 
   // Default right panel to Tasks while a run is active and the user hasn't chosen a tab.
   const roomRuns = useMemo(() => runs.filter((run) => run.room_id === activeRoomId), [runs, activeRoomId]);
-  const activeRun = useMemo(() => roomRuns.find((run) => run.status === 'running' || run.status === 'waiting_input') || roomRuns[0] || null, [roomRuns]);
+  const activeRun = useMemo(() => roomRuns.find((run) => run.status === 'running' || run.status === 'waiting_input') || roomRuns.find((run) => run.status === 'queued') || roomRuns[0] || null, [roomRuns]);
+  const orderedRuns = useMemo(() => (activeRun ? [activeRun, ...roomRuns.filter((run) => run.id !== activeRun.id)] : roomRuns), [activeRun, roomRuns]);
   const busy = Boolean(activeRun && activeRun.status === 'running' && Date.now() - new Date(activeRun.updated_at || activeRun.created_at).getTime() < 15 * 60 * 1000);
   const [stoppingRunId, setStoppingRunId] = useState('');
   const stopActiveRun = async () => {
@@ -671,6 +695,13 @@ export function WorkspacePage() {
                   </button>
                   <button
                     type="button"
+                    className={`nf-mini-icon ws-goal-btn ${['running', 'pausing', 'stopping'].includes(goalStatus[project.id] || '') ? 'running' : ''}`}
+                    onClick={() => setGoalModal({ id: project.id, name: project.name })}
+                    title={`حالت هدف برای ${project.name}${['running', 'pausing', 'stopping'].includes(goalStatus[project.id] || '') ? ' · در حال اجرا' : ''}`}
+                    aria-label={`Goal Mode for ${project.name}`}
+                  ><Target size={14} /></button>
+                  <button
+                    type="button"
                     className={`nf-mini-icon ws-infinity-btn ${['running', 'stopping'].includes(infinityStatus[project.id] || '') ? 'running' : ''}`}
                     onClick={() => setInfinityModal({ id: project.id, name: project.name })}
                     title={`Infinity Learning for ${project.name}${['running', 'stopping'].includes(infinityStatus[project.id] || '') ? ' · running' : ''}`}
@@ -776,7 +807,8 @@ export function WorkspacePage() {
                     <Square size={10} fill="currentColor" /> توقف
                   </button>
                 )}
-                {activeRun && <span className={`nf-run-chip status-${activeRun.status}`}>{activeRun.status === 'running' ? 'در حال انجام' : activeRun.status === 'completed' ? 'تمام شد' : activeRun.status === 'failed' ? 'ناموفق' : activeRun.status === 'cancelled' ? 'متوقف شد' : activeRun.status === 'waiting_input' ? 'منتظر جواب' : activeRun.status.replace('_', ' ')} · {activeRun.progress}%</span>}
+                {activeRun && <span className={`nf-run-chip status-${activeRun.status}`}>{activeRun.status === 'running' ? 'در حال انجام' : activeRun.status === 'completed' ? 'تمام شد' : activeRun.status === 'failed' ? 'ناموفق' : activeRun.status === 'cancelled' ? 'متوقف شد' : activeRun.status === 'waiting_input' ? 'منتظر جواب' : activeRun.status === 'queued' ? 'در صف' : activeRun.status.replace('_', ' ')} · {activeRun.progress}%</span>}
+                <button type="button" className="nf-mini-link" onClick={() => activeProject && setGoalModal({ id: activeProject.id, name: activeProject.name })}>حالت هدف</button>
                 <button type="button" className="nf-mini-link" onClick={() => setInspectorTab('tasks')}>کارها</button>
               </div>
             </div>
@@ -916,15 +948,30 @@ export function WorkspacePage() {
             </>
           )}
           {inspectorTab === 'tasks' && (
-            <>
-              {activeRun ? <TaskPanel run={activeRun} /> : <TaskPanel run={null} />}
-              {runs.filter((run) => run.id !== activeRun?.id).slice(0, 4).map((run) => (
-                <div className="ws-run-history" key={run.id} onClick={() => setInspectorTab('tasks')}>
-                  <div className="row-between"><strong className="truncate">{run.title || 'Chat turn'}</strong><span>{run.progress}%</span></div>
-                  <small>{run.status} · {run.tasks.length} tasks · {formatWhen(run.created_at)}</small>
-                </div>
-              ))}
-            </>
+            <div className="ws-run-prompt-list">
+              {orderedRuns.length === 0 && <TaskPanel run={null} />}
+              {orderedRuns.slice(0, 8).map((run, index) => {
+                const doneTodos = (run.todos || []).filter((todo) => todo.status === 'done').length;
+                return (
+                  <details className={`ws-run-prompt ${run.id === activeRun?.id ? 'active' : ''} status-${run.status}`} key={run.id} open={run.id === activeRun?.id || index === 0}>
+                    <summary className="ws-run-prompt-head">
+                      <span className="ws-run-prompt-dot" aria-hidden="true" />
+                      <span className="grow">
+                        <strong className="truncate">{run.title || 'این نوبت'}</strong>
+                        <small>
+                          {run.status === 'running' ? 'در حال انجام' : run.status === 'queued' ? 'در صف اجرا' : run.status === 'completed' ? 'تمام شد' : run.status === 'failed' ? 'ناموفق' : run.status === 'waiting_input' ? 'منتظر جواب' : run.status === 'cancelled' ? 'متوقف شد' : run.status}
+                          {' · '}todo {doneTodos}/{(run.todos || []).length}
+                          {' · '}{formatWhen(run.created_at)}
+                        </small>
+                      </span>
+                      <span className="nf-run-prompt-pct">{run.progress}%</span>
+                    </summary>
+                    <TaskPanel run={run} title="todo و مراحل این پرامپت" />
+                  </details>
+                );
+              })}
+              {orderedRuns.length > 8 && <div className="ws-inspector-empty">نمایش ۸ نوبت آخر از {orderedRuns.length} نوبت این اتاق.</div>}
+            </div>
           )}
           {inspectorTab === 'files' && (
             <div className="ws-file-list">
@@ -997,6 +1044,7 @@ export function WorkspacePage() {
       {agentMenu && <AgentContextMenu agentId={agentMenu.agentId} x={agentMenu.x} y={agentMenu.y} onClose={() => setAgentMenu(null)} />}
 
       <InfinityModal projectId={infinityModal?.id || null} projectName={infinityModal?.name} onClose={() => { setInfinityModal(null); void loadInfinityStatuses(); }} />
+      <GoalModal projectId={goalModal?.id || null} projectName={goalModal?.name} onClose={() => { setGoalModal(null); void loadGoalStatuses(); }} />
 
       <Modal open={Boolean(filePreview) || filePreviewBusy} onClose={() => { setFilePreview(null); setFilePreviewBusy(false); }} title={filePreview ? `File · ${filePreview.path}` : 'Opening file…'} wide>
         {filePreviewBusy && <Spinner label="Reading file…" />}

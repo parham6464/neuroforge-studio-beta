@@ -319,12 +319,16 @@ def test_cli_progress_updates_tailored_tasks_and_syncs_todowrite(store, sample_p
     }
     store._handle_cli_progress(run["id"], task["id"], todo_event, state)
     synced = store.get_run(run["id"])
-    titles = [item["title"] for item in synced["tasks"]]
+    titles = [item["title"] for item in synced["todos"]]
     assert titles == ["بررسی کدهای اصلی", "اجرای تستها", "جمعبندی نتیجه"]
-    statuses = {item["title"]: item["status"] for item in synced["tasks"]}
+    statuses = {item["title"]: item["status"] for item in synced["todos"]}
     assert statuses["بررسی کدهای اصلی"] == "in_progress"
     assert statuses["اجرای تستها"] == "todo"
     assert statuses["جمعبندی نتیجه"] == "done"
+    # todowrite replaces only the overall todo list; live activity steps remain.
+    activity_titles = [item["title"] for item in synced["tasks"]]
+    assert any("calc.py" in title and "خواندن" in title for title in activity_titles)
+    assert not any(title == "اجرای تستها" for title in activity_titles)
 
 
 def test_resume_failed_run_continues_original_request_with_friendly_error(client, sample_project: Path) -> None:

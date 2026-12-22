@@ -1,0 +1,46 @@
+{
+  "ok": true,
+  "text": "MCP_NEUROFORGE_OK — called neuroforge MCP `analyze` (neuroforge_analyze): 1512 files, 7781 symbols (7781 symbol_count; 7781 in overview), 234 edges, 18 routes.",
+  "events": 6,
+  "event_types": [
+    "step_start",
+    "tool_use",
+    "step_finish",
+    "step_start",
+    "text",
+    "step_finish"
+  ],
+  "tool_events": [
+    {
+      "event": "tool_use",
+      "type": "tool",
+      "tool": "neuroforge_analyze",
+      "status": "completed",
+      "title": "neuroforge_analyze",
+      "output_chars": 11004
+    },
+    {
+      "event": "step_finish",
+      "type": "step-finish",
+      "tool": null,
+      "status": null,
+      "title": null,
+      "output_chars": 0
+    },
+    {
+      "event": "step_finish",
+      "type": "step-finish",
+      "tool": null,
+      "status": null,
+      "title": null,
+      "output_chars": 0
+    }
+  ],
+  "evidence": {
+    "status": "executed",
+    "duration_ms": 32610,
+    "model": "opencode-go/deepseek-v4.1-flash",
+    "session_id": "ses_d64259fdfffeIlK66GK1kUMnWX"
+  },
+  "note": "OpenCode CLI was run through cli_agents.respond in source mode; it auto-attached the bundled NeuroForge MCP server and called neuroforge_analyze with real project stats. Tool output payload is trimmed here to keep evidence small."
+}

@@ -170,12 +170,19 @@ def test_karen_accepts_opencode_consultant_muse_ember_and_keeps_guidance_hidden(
     assert karen["super_agent"] is True
     assert karen["brain_provider_id"] == "prov-opencode"
 
-    # Other external CLIs stay rejected; only HTTP providers and OpenCode may be silent consultants.
-    bad = client.patch(
+    # 0.3.0: every connected model provider (including Claude Code / Codex) can be chosen for consultant.
+    other = client.patch(
         "/api/agents/agt_karen",
         json={"consultant": {"enabled": True, "provider_id": "prov-claude", "model": "claude-haiku"}},
     )
-    assert bad.status_code == 400 and "OpenCode" in bad.json()["error"]
+    assert other.status_code == 200, other.text
+    assert other.json()["config"]["consultant"]["provider_id"] == "prov-claude"
+    assert other.json()["config"]["consultant"]["model"] == "claude-haiku"
+    restored = client.patch(
+        "/api/agents/agt_karen",
+        json={"consultant": {"enabled": True, "provider_id": "prov-opencode", "model": "opencode-go/muse-ember-1.1"}},
+    )
+    assert restored.status_code == 200, restored.text
 
     project = client.post("/api/projects", json={"name": "Muse Consultant", "path": str(sample_project)}).json()
     room = client.post(

@@ -24,7 +24,7 @@
     "mobile_url": "https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site"
   },
   "pairing": {
-    "pair": "pair_d7f6ba1a1f82880bea03",
+    "pair": "pair_2f945566e8a27a13349d",
     "broker": "wss://broker.emqx.io:8084/mqtt",
     "label": "NeuroForge Studio"
   },
@@ -33,14 +33,14 @@
   ],
   "reply_preview": "فایل‌های پروژهٔ Mobile Verify (2 مورد):\n- README.md (31 bytes)\n- hello.py (34 bytes)",
   "stale_interaction": {
-    "id": "ask_46629d05cc88",
+    "id": "ask_eca0c6b2c245",
     "title": "Karen needs a detail"
   },
   "console_errors": [],
   "hosting_worker_csp_notes": [
     "Creating a worker from 'https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site/sw.js' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked.",
-    "Creating a worker from 'blob:https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site/7f5bf48b-1f55-444f-8156-ecf93ef8926c' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked.",
+    "Creating a worker from 'blob:https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site/63546db2-e435-44a4-9641-39cc38dc9b77' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked.",
     "Creating a worker from 'https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site/sw.js' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked.",
-    "Creating a worker from 'blob:https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site/45667129-8b55-47e2-8dde-c63ea0b16ed3' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked."
+    "Creating a worker from 'blob:https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site/ee06874f-d679-4ee0-8fc4-bcbc28e3d570' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked."
   ]
 }

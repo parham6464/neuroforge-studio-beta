@@ -1,0 +1,34 @@
+{
+  "backend": "frozen-runtime",
+  "ok": true,
+  "checks": {
+    "new_rail_cron_button_present": true,
+    "chat_prompt_todo_card_visible": true,
+    "tasks_tab_lists_prompt_todos": true,
+    "tasks_tab_activity_steps_grouped_under_todo": true,
+    "goal_modal_started_and_achieved": true,
+    "goal_modal_shows_attempt_evidence": true,
+    "schedule_created_ui": true,
+    "schedule_run_now_dispatched_ui": true,
+    "reference_folder_card_ready_ui": true,
+    "reference_folder_api_kind_and_root": true,
+    "agent_has_consultant_and_prompt_enhancer_controls": true,
+    "prompt_enhancer_lists_connected_provider": true,
+    "prompt_enhancer_lists_models_of_any_provider": true,
+    "agent_created_with_prompt_enhancer_badge": true,
+    "task_board_page_shows_prompt_todos": true,
+    "no_console_or_page_errors": true
+  },
+  "passed": 16,
+  "total": 16,
+  "screenshots": [
+    "docs/screenshots/v3-01-tasks-todo.png",
+    "docs/screenshots/v3-02-goal-achieved.png",
+    "docs/screenshots/v3-03-schedules.png",
+    "docs/screenshots/v3-04-references-folder.png",
+    "docs/screenshots/v3-05-prompt-enhancer.png",
+    "docs/screenshots/v3-06-task-board-todos.png"
+  ],
+  "errors": [],
+  "finished_at": "2026-12-22T04:16:46Z"
+}

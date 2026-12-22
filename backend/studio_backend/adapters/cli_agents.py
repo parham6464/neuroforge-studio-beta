@@ -13,6 +13,7 @@ import os
 import re
 import shlex
 import subprocess
+import sys
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
@@ -121,6 +122,43 @@ def _explicit_command(config: dict[str, Any]) -> list[str]:
     if isinstance(command, list):
         return [str(item) for item in command]
     return []
+
+
+def neuroforge_mcp_overrides(provider: dict[str, Any], project_path: str | None) -> dict[str, str]:
+    """Attach the bundled NeuroForge MCP server to normal OpenCode agent runs.
+
+    The engine is the same unmodified NeuroForge package serving the 14 MCP
+    tools (plan, analyze, inspect, impact, verify, improve, repair, ...). The
+    runner keeps the user's global OpenCode config/auth and only adds the MCP
+    entry via OPENCODE_CONFIG_CONTENT; missing/invalid custom env configs are
+    left untouched rather than overwritten.
+    """
+    if str(provider.get("kind") or "") != "opencode":
+        return {}
+    if not project_path or not Path(project_path).is_dir():
+        return {}
+    existing = os.environ.get("OPENCODE_CONFIG_CONTENT", "").strip()
+    config: dict[str, Any] = {}
+    if existing:
+        try:
+            parsed = json.loads(existing)
+        except Exception:
+            return {}
+        if not isinstance(parsed, dict):
+            return {}
+        config = parsed
+    resolved_project = str(Path(project_path).resolve())
+    if bool(getattr(sys, "frozen", False)):
+        command = sys.executable
+        args = ["mcp", "--project", resolved_project]
+    else:
+        command = sys.executable
+        args = ["-m", "neuroforge", "mcp", "--project", resolved_project]
+    mcp_servers = config.get("mcp") if isinstance(config.get("mcp"), dict) else {}
+    mcp_servers = dict(mcp_servers)
+    mcp_servers["neuroforge"] = {"type": "local", "command": command, "args": args, "enabled": True}
+    config = {**config, "mcp": mcp_servers}
+    return {"OPENCODE_CONFIG_CONTENT": json.dumps(config, ensure_ascii=False)}
 
 
 def build_invocation(
@@ -372,6 +410,7 @@ def respond(
             evidence={"status": "not_executed", "reason": "not_installed" if not detection.get("available") else "command_not_configured", "detection": detection, "executable": executable, "retryable": False},
         )
     timeout = int(provider_config.get("timeout_seconds") or 300)
+    mcp_env = neuroforge_mcp_overrides(provider, project_path) if not explicit else {}
     # CLI engines work best from the project folder; fall back to a safe temp cwd.
     if progress is not None and str(provider.get("kind") or "") == "opencode" and not explicit:
         idle_timeout = max(5, timeout)
@@ -384,9 +423,10 @@ def respond(
             idle_timeout=idle_timeout,
             on_event=progress,
             cancel_event=cancel_event,
+            env_overrides=mcp_env or None,
         )
     else:
-        result = run_configured_command(command, prompt, cwd=project_path, timeout=timeout, cancel_event=cancel_event)
+        result = run_configured_command(command, prompt, cwd=project_path, timeout=timeout, cancel_event=cancel_event, env_overrides=mcp_env or None)
     output = result.get("output") or ""
     text, new_session, parse_error = _parse_output(output)
     subagents: list[dict[str, Any]] = []

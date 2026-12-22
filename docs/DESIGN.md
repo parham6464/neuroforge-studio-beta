@@ -152,6 +152,33 @@ only `desktop/electron`).
   includes a plain-language system health check so the user can see at a glance
   what is ready and what needs attention.
 
+## 0.3.0 design note
+
+- **Todo first, steps second**: a prompt owns an overall todo checklist
+  (`run_todos`) while live activity stays in `run_tasks`; Tasks surfaces group
+  runs by prompt card, show the checklist first and nest the working steps below.
+- **Calm concurrent intake**: quick state questions get an immediate local
+  answer; longer work for the same room+agent is queued with an honest ack and
+  a visible todo rather than interleaving two model calls in one session.
+- **Goal Mode is evidence-gated, not time-gated**: attempts run event-driven
+  with a cooldown, keep attempt history/evidence, optionally require an
+  independent verify command, and only surface a final answer when achieved,
+  blocked, stopped, or the explicit time guard is reached.
+- **Automatic references**: a compact reference library overview (titles,
+  summaries, tool-folder paths) is always part of the context, with matching
+  chunks ranked on top; folder/repo sources are first-class alongside books.
+- **Optional Prompt Enhancer**: sits beside the hidden consultant per agent,
+  uses any connected provider, asks the main model clarifying questions when
+  needed, fails open, and feeds one complete super-prompt to the real work.
+- **NeuroForge strength on every prompt**: every model-backed prompt runs fresh real
+  `plan` + `analyze` (+ `security` when relevant) and injects the full bounded report
+  (step details, acceptance, risks, missing requirements, architecture and security
+  findings) instead of a 700-char plan summary; OpenCode runs also get the bundled
+  NeuroForge MCP server automatically, and Goal Mode attempts get the fresh report too.
+- **Karen parity**: the user-facing Karen can perform the app operations the
+  user can, via deterministic intents plus a validated model-assisted action
+  plan; destructive actions keep an explicit approval card.
+
 ## 0.2.4 design note
 
 - **Visible, honest progress**: each user turn gets a short plan written in

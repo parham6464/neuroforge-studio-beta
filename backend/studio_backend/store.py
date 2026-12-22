@@ -20,12 +20,14 @@ import tempfile
 import threading
 import time
 import uuid
-from collections import OrderedDict
+from collections import OrderedDict, deque
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from . import __version__, progress_plan, reply_style, vault
+from . import __version__, goal_support, progress_plan, prompt_enhance, reply_style, scheduling, vault
+from . import app_action_catalog as actions_catalog
 from . import context_optimizer as ctxopt
 from . import integrations as integration_hub
 from . import karen as karen_planner
@@ -142,16 +144,23 @@ class StudioStore:
         self.settings.ensure_dirs()
         self.db = Database(settings.db_path)
         self.db.init()
+        self._migrate_schema()
         self.bridge = bridge or NeuroForgeBridge(settings.neuroforge_source)
         self.bus = bus or EventBus()
         self.plugins = PluginRegistry()
         self.tools = ToolRegistry()
         self._dispatch_lock = threading.Lock()
+        self._dispatch_cv = threading.Condition()
+        self._dispatch_busy: set[str] = set()
+        self._dispatch_queues: dict[str, deque[str]] = {}
         self.retry_policy = retry_mod.RetryPolicy.from_env()
         self._advisory_cache: OrderedDict[str, Any] = OrderedDict()
         self._advisory_lock = threading.Lock()
         self._infinity_lock = threading.RLock()
         self._infinity_context: dict[str, dict[str, Any]] = {}
+        self._goal_lock = threading.RLock()
+        self._goal_context: dict[str, dict[str, Any]] = {}
+        self._scheduler_stop = threading.Event()
         self._run_cancel_events: dict[str, threading.Event] = {}
         self._voice: Any = None
         self._remote: Any = None
@@ -159,11 +168,49 @@ class StudioStore:
         self._ensure_builtins()
         self._register_plugins_and_tools()
         self._recover_infinity_runs()
+        self._recover_goal_runs()
         auto_voice = os.environ.get("STUDIO_VOICE_AUTO_DOWNLOAD", "1") not in {"0", "false", "no"}
         self._voice = voice_mod.VoiceService(self.settings.data_dir, auto_download=auto_voice)
         self._remote = remote_mod.RemoteRelay(self)
         if os.environ.get("STUDIO_REMOTE_DISABLE", "") not in {"1", "true", "yes"}:
             threading.Thread(target=self._start_remote_safe, daemon=True).start()
+        if os.environ.get("STUDIO_SCHEDULER_DISABLE", "0") not in {"1", "true", "yes"}:
+            self._start_scheduler()
+
+    # ---------------------------------------------------------- migration
+    def _ensure_column(self, table: str, column: str, ddl: str) -> bool:
+        try:
+            columns = {row["name"] for row in self.db.query(f"PRAGMA table_info({table})")}
+        except Exception:
+            return False
+        if not columns or column in columns:
+            return False
+        self.db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+        return True
+
+    def _migrate_schema(self) -> None:
+        # Existing 0.2.x databases predate Reference folders and run_todos.
+        self._ensure_column("reference_sources", "kind", "TEXT NOT NULL DEFAULT 'file'")
+        self._ensure_column("reference_sources", "root_path", "TEXT NOT NULL DEFAULT ''")
+        self._ensure_column("reference_sources", "meta_json", "TEXT NOT NULL DEFAULT '{}'")
+        try:
+            has_todos = int((self.db.query_one("SELECT COUNT(*) AS n FROM run_todos") or {}).get("n") or 0)
+            has_old_tasks = int((self.db.query_one("SELECT COUNT(*) AS n FROM run_tasks") or {}).get("n") or 0)
+            if has_todos == 0 and has_old_tasks > 0:
+                rows = self.db.query(
+                    "SELECT rt.* FROM run_tasks rt JOIN runs r ON r.id = rt.run_id ORDER BY r.created_at ASC, rt.order_index ASC, rt.created_at ASC"
+                )
+                params = [
+                    ("todo_" + str(row.get("id") or ""), row["run_id"], int(row.get("order_index") or 0), row.get("title") or "کار", row.get("detail") or "", row.get("status") or "todo", int(row.get("progress") or 0), "legacy", row.get("result") or "", row.get("created_at") or now(), row.get("updated_at") or now())
+                    for row in rows
+                ]
+                if params:
+                    self.db.execute_many(
+                        "INSERT OR IGNORE INTO run_todos (id,run_id,order_index,title,detail,status,progress,source,result,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                        params,
+                    )
+        except Exception:
+            pass
 
     # ------------------------------------------------------------------ seed
     def _seed(self) -> None:
@@ -719,7 +766,7 @@ class StudioStore:
         return message
 
     def submit_dispatch(self, message_id: str) -> None:
-        thread = threading.Thread(target=self._dispatch_safe, args=(message_id,), daemon=True)
+        thread = threading.Thread(target=self._intake_safe, args=(message_id,), daemon=True)
         thread.start()
 
     def _dispatch_safe(self, message_id: str) -> None:
@@ -790,11 +837,11 @@ class StudioStore:
         provider = self._provider_from_row(row)
         meta["provider_name"] = str(provider.get("name") or provider_id)
         kind = str(provider.get("kind") or "")
-        if kind not in {"openai-compatible", "ollama-local", "opencode"}:
-            meta["error"] = "Consultant provider must be an HTTP chat provider or OpenCode CLI."
+        if kind not in {"openai-compatible", "ollama-local", "opencode", "claude-code", "codex"}:
+            meta["error"] = "Consultant provider must be a connected model provider."
             return meta
-        is_cli = kind == "opencode"
-        meta["transport"] = "opencode-cli" if is_cli else "http"
+        is_cli = kind in CLI_KINDS
+        meta["transport"] = "cli" if is_cli else "http"
         try:
             default_timeout = 60 if is_cli else 20
             timeout_high = 120 if is_cli else 60
@@ -871,6 +918,251 @@ class StudioStore:
         meta.update({"used": True, "guidance_chars": len(guidance), "usage": usage, "guidance": guidance})
         return meta
 
+    def _call_auxiliary_model(
+        self,
+        *,
+        provider_id: str = "",
+        provider: dict[str, Any] | None = None,
+        model: str,
+        system: str,
+        user: str,
+        max_tokens: int = 600,
+        timeout: int = 45,
+        purpose: str = "studio_aux",
+        session_id: str = "",
+        agent_id: str | None = None,
+        room_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Call one model for a bounded helper task (enhancer, clarify, action plan)."""
+        try:
+            if provider is None:
+                row = self.db.query_one("SELECT * FROM providers WHERE id = ?", (provider_id,))
+                if not row:
+                    return {"ok": False, "text": "", "error": "Provider no longer exists.", "latency_ms": 0, "usage": {}, "transport": ""}
+                provider = self._provider_from_row(row)
+            kind = str(provider.get("kind") or "")
+            pid = str(provider.get("id") or provider_id)
+            model = str(model or (provider.get("config") or {}).get("default_model") or "").strip()
+            if not model:
+                return {"ok": False, "text": "", "error": "Model is not configured.", "latency_ms": 0, "usage": {}, "transport": kind}
+            is_cli = kind in CLI_KINDS
+            try:
+                timeout_int = max(5, int(timeout))
+                max_tokens_int = max(32, int(max_tokens))
+            except (TypeError, ValueError):
+                timeout_int, max_tokens_int = 45, 600
+            started = time.perf_counter()
+            if is_cli:
+                prompt = f"{system}\n\n{user}"
+                result = cli_agents.consultant_review(provider=provider, model=model, prompt=prompt, timeout=timeout_int)
+                transport = "cli"
+            elif kind in {"openai-compatible", "ollama-local"}:
+                result = openai_compatible.chat_completion(
+                    provider,
+                    model=model,
+                    messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+                    timeout=timeout_int,
+                    max_tokens=max_tokens_int,
+                    session_id=session_id or f"{purpose}-{room_id or 'studio'}",
+                )
+                transport = "http"
+            else:
+                return {"ok": False, "text": "", "error": f"Provider kind '{kind}' cannot run {purpose}.", "latency_ms": 0, "usage": {}, "transport": kind}
+            latency_ms = int(result.get("latency_ms") or (time.perf_counter() - started) * 1000)
+            text = str(result.get("text") or "").strip()
+            ok = bool(result.get("ok")) and bool(text)
+            error = "" if ok else str(result.get("error") or "Empty model response.")[:300]
+            usage = result.get("usage") if isinstance(result.get("usage"), dict) else {}
+            if not usage and text:
+                usage = {"prompt_tokens": ctxopt.estimate_tokens(system + "\n" + user), "completion_tokens": ctxopt.estimate_tokens(text)}
+            if usage and ok:
+                try:
+                    self._record_usage(pid, model, usage, int(result.get("cache_hit_tokens") or 0), source="studio")
+                except Exception:
+                    pass
+            try:
+                self._audit(provider_id=pid or None, provider_name=str(provider.get("name") or pid), host="" if is_cli else urlparse(str(provider.get("base_url") or "")).netloc, model=model, metadata={"kind": purpose, "ok": ok, "latency_ms": latency_ms, "max_tokens": max_tokens_int, "agent_id": agent_id, "room_id": room_id, **({"error": error} if error else {})})
+            except Exception:
+                pass
+            return {"ok": ok, "text": text, "error": error, "latency_ms": latency_ms, "usage": usage, "transport": transport, "provider_id": pid, "provider_name": str(provider.get("name") or pid), "model": model}
+        except Exception as exc:
+            return {"ok": False, "text": "", "error": f"{type(exc).__name__}: {exc}"[:300], "latency_ms": 0, "usage": {}, "transport": ""}
+
+    def _main_model_for_agent(self, agent: dict[str, Any]) -> tuple[dict[str, Any] | None, str, str]:
+        provider: dict[str, Any] | None = None
+        model = str(agent.get("model") or "").strip()
+        provider_id = str(agent.get("provider_id") or "").strip()
+        if provider_id and model:
+            row = self.db.query_one("SELECT * FROM providers WHERE id = ?", (provider_id,))
+            if row:
+                provider = self._provider_from_row(row)
+        if not provider or (provider.get("kind") == "neuroforge"):
+            if agent.get("id") == KAREN_ID or (agent.get("config") or {}).get("super"):
+                brain_provider, brain_model, reason = self._karen_brain(agent)
+                if brain_provider and not reason:
+                    return brain_provider, brain_model, ""
+                return None, "", reason or "No main model is connected."
+            if provider and provider.get("kind") == "neuroforge":
+                return None, "", "The main agent uses the local NeuroForge engine, not a chat model."
+        if not provider:
+            return None, "", "The main agent has no model provider."
+        return provider, model or str((provider.get("config") or {}).get("default_model") or ""), ""
+
+    def _enhance_prompt(
+        self,
+        agent: dict[str, Any],
+        room: dict[str, Any],
+        project: dict[str, Any] | None,
+        message: dict[str, Any],
+        *,
+        cancel_event: threading.Event | None = None,
+    ) -> dict[str, Any] | None:
+        """Optionally rewrite the user's request into a complete super-prompt."""
+        raw = (agent.get("config") or {}).get("prompt_enhancer")
+        if not isinstance(raw, dict) or not raw.get("enabled"):
+            return None
+        provider_id = str(raw.get("provider_id") or "").strip()
+        model = str(raw.get("model") or "").strip()
+        meta: dict[str, Any] = {"enabled": True, "used": False, "provider_id": provider_id, "model": model, "rounds": 0, "questions": []}
+        if not provider_id or not model:
+            meta["error"] = "Prompt Enhancer provider/model is not configured."
+            return meta
+        row = self.db.query_one("SELECT * FROM providers WHERE id = ?", (provider_id,))
+        if not row:
+            meta["error"] = "Prompt Enhancer provider no longer exists."
+            return meta
+        provider = self._provider_from_row(row)
+        meta["provider_name"] = str(provider.get("name") or provider_id)
+        kind = str(provider.get("kind") or "")
+        if kind not in {"openai-compatible", "ollama-local", "opencode", "claude-code", "codex"}:
+            meta["error"] = "Prompt Enhancer provider kind is not supported."
+            return meta
+        try:
+            max_tokens = max(128, min(2400, int(raw.get("max_tokens") or 800)))
+            timeout = max(10, min(180, int(raw.get("timeout_seconds") or (75 if kind in CLI_KINDS else 45))))
+            allow_questions = bool(raw.get("allow_questions", True))
+            max_questions = max(1, min(5, int(raw.get("max_questions") or 3)))
+            context_chars = max(800, min(8000, int(raw.get("context_chars") or 4000)))
+        except (TypeError, ValueError):
+            max_tokens, timeout, allow_questions, max_questions, context_chars = 800, 45, True, 3, 4000
+        content = str(message.get("content") or "").strip()
+        if not content:
+            return meta
+        started = time.perf_counter()
+        language = reply_style.detect_language(content)
+        recent = self.list_messages(room["id"], limit=10)
+        memory_text = self._memory_context((project or {}).get("id"), content)
+        try:
+            ref_data = self.reference_context(agent["id"], (project or {}).get("id"), content, budget_chars=1600)
+            ref_block = str(ref_data.get("text") or "")
+        except Exception:
+            ref_block = ""
+        context_block = prompt_enhance.build_enhancer_context(
+            agent_name=str(agent.get("name") or "Agent"),
+            agent_role=str(agent.get("role") or "Agent"),
+            project_name=str((project or {}).get("name") or ""),
+            project_path=str((project or {}).get("path") or ""),
+            recent_messages=recent,
+            memory_text=memory_text,
+            reference_block=ref_block,
+        )[:context_chars]
+        system_prompt = prompt_enhance.ENHANCER_SYSTEM_PROMPT.format(max_questions=max_questions)
+        first = self._call_auxiliary_model(
+            provider=provider,
+            provider_id=provider_id,
+            model=model,
+            system=system_prompt,
+            user=prompt_enhance.build_first_user_message(content, context_block, max_questions=max_questions, language=language),
+            max_tokens=max_tokens,
+            timeout=timeout,
+            purpose="prompt_enhancer",
+            session_id=f"enhancer-{room['id']}",
+            agent_id=agent.get("id"),
+            room_id=room["id"],
+        )
+        meta["rounds"] = 1
+        if not first.get("ok"):
+            meta["error"] = str(first.get("error") or "Prompt Enhancer call failed.")[:300]
+            meta["latency_ms"] = int((time.perf_counter() - started) * 1000)
+            return meta
+        parsed = prompt_enhance.parse_enhancer_response(first.get("text") or "", max_questions=max_questions)
+        questions = parsed["questions"]
+        enhanced = str(parsed["enhanced_prompt"] or "").strip()
+        answers = ""
+        if questions and allow_questions and not (cancel_event is not None and cancel_event.is_set()):
+            meta["questions"] = questions
+            main_provider, main_model, main_reason = self._main_model_for_agent(agent)
+            meta["main_clarify"] = "skipped"
+            if main_provider and main_model:
+                answers_prompt = (
+                    f"Context:\n{context_block}\n\nUser's request:\n{content}\n\n"
+                    "Clarifying questions from the Prompt Enhancer:\n" + "\n".join(f"{i + 1}. {q}" for i, q in enumerate(questions)) +
+                    "\n\nAnswer all questions concisely and in order."
+                )
+                answer_result = self._call_auxiliary_model(
+                    provider=main_provider,
+                    provider_id=str(main_provider.get("id") or ""),
+                    model=main_model,
+                    system=prompt_enhance.MAIN_CLARIFY_SYSTEM_PROMPT,
+                    user=answers_prompt,
+                    max_tokens=min(1000, max(320, max_tokens)),
+                    timeout=min(60, max(20, timeout)),
+                    purpose="prompt_enhancer_clarify",
+                    session_id=f"enhancer-clarify-{room['id']}",
+                    agent_id=agent.get("id"),
+                    room_id=room["id"],
+                )
+                if answer_result.get("ok") and str(answer_result.get("text") or "").strip():
+                    answers = str(answer_result.get("text") or "").strip()[:2400]
+                    meta["main_clarify"] = "answered"
+                    second = self._call_auxiliary_model(
+                        provider=provider,
+                        provider_id=provider_id,
+                        model=model,
+                        system=system_prompt,
+                        user=prompt_enhance.build_final_user_message(content, context_block, questions, answers, language=language),
+                        max_tokens=max_tokens,
+                        timeout=timeout,
+                        purpose="prompt_enhancer",
+                        session_id=f"enhancer-{room['id']}",
+                        agent_id=agent.get("id"),
+                        room_id=room["id"],
+                    )
+                    meta["rounds"] = 2
+                    if second.get("ok"):
+                        parsed2 = prompt_enhance.parse_enhancer_response(second.get("text") or "", max_questions=max_questions)
+                        if parsed2["enhanced_prompt"]:
+                            enhanced = parsed2["enhanced_prompt"].strip()
+                        else:
+                            meta["error"] = "Prompt Enhancer returned no final super-prompt after clarification."
+                    else:
+                        meta["error"] = str(second.get("error") or "Second Prompt Enhancer call failed.")[:300]
+                else:
+                    meta["main_clarify"] = "failed"
+                    meta["error"] = str(answer_result.get("error") or "Main model could not answer clarifying questions.")[:300]
+            else:
+                meta["main_clarify"] = "unavailable"
+                meta["error"] = (main_reason or "Main model unavailable for clarification.")[:300]
+        meta["latency_ms"] = int((time.perf_counter() - started) * 1000)
+        if not enhanced:
+            meta.setdefault("error", "Prompt Enhancer returned an empty prompt.")
+            return meta
+        if cancel_event is not None and cancel_event.is_set():
+            meta["error"] = "Cancelled before enhancement finished."
+            return meta
+        meta.update({
+            "used": True,
+            "rounds": meta["rounds"],
+            "questions_count": len(meta.get("questions") or []),
+            "suggested_questions_count": len(questions),
+            "answers_chars": len(answers),
+            "original_chars": len(content),
+            "enhanced_chars": len(enhanced),
+            "enhanced_preview": enhanced[:700],
+            "_enhanced_prompt": enhanced[:12000],
+        })
+        return meta
+
     def _invoke_agent(
         self,
         agent: dict[str, Any],
@@ -892,8 +1184,28 @@ class StudioStore:
             row = self.db.query_one("SELECT * FROM providers WHERE id = ?", (agent["provider_id"],))
             provider = self._provider_from_row(row) if row else None
         engine = agent["engine"]
-        context = self._build_room_context(agent, room, project, message, advisory=advisory, prompt_override=prompt_override, peer_context=peer_context)
         cancel_event = self._run_cancel_events.get(run_id) if run_id else None
+        enhancer_meta: dict[str, Any] | None = None
+        enhancer_cfg = (agent.get("config") or {}).get("prompt_enhancer")
+        if (
+            isinstance(enhancer_cfg, dict)
+            and enhancer_cfg.get("enabled")
+            and prompt_override is None
+            and message.get("sender_type") == "user"
+            and engine in {"openai-compatible", "ollama-local"} | CLI_KINDS
+        ):
+            try:
+                enhancer_meta = self._enhance_prompt(agent, room, project, message, cancel_event=cancel_event)
+            except Exception as exc:
+                enhancer_meta = {"enabled": True, "used": False, "error": f"{type(exc).__name__}: {exc}"[:300]}
+            if enhancer_meta and enhancer_meta.get("used") and enhancer_meta.get("_enhanced_prompt"):
+                enhanced = str(enhancer_meta.get("_enhanced_prompt") or "").strip()
+                original = str(message.get("content") or "").strip()
+                effective = enhanced
+                if original and original not in enhanced:
+                    effective += "\n\n[Original user message — keep these exact requirements and wording]\n" + original
+                prompt_override = effective
+        context = self._build_room_context(agent, room, project, message, advisory=advisory, prompt_override=prompt_override, peer_context=peer_context)
         consultant_meta: dict[str, Any] | None = None
         try:
             if engine in {"openai-compatible", "ollama-local"} or engine in CLI_KINDS:
@@ -915,7 +1227,7 @@ class StudioStore:
                 reply = neuroforge_core.respond(agent=agent, project=project, message=content, kind=message.get("kind", "message"), bridge=self.bridge)
                 reply.evidence["neuroforge_assisted"] = True
                 if advisory:
-                    reply.evidence["neuroforge_advisory"] = {key: advisory.get(key) for key in ("ok", "mode", "gate", "cached", "duration_ms")}
+                    reply.evidence["neuroforge_advisory"] = {key: advisory.get(key) for key in ("ok", "mode", "gate", "cached", "duration_ms", "checks", "errors")}
             elif engine in {"openai-compatible", "ollama-local"}:
                 if not provider:
                     reply = AdapterReply(text="This agent has no model provider configured.", ok=False, action="chat", evidence={"status": "not_executed", "retryable": False})
@@ -996,7 +1308,7 @@ class StudioStore:
                                 "attempts": attempts["count"],
                                 "vision": {"sent_images": context["metrics"].get("vision_images_sent", 0), "fallback_local_analysis": context["metrics"].get("vision_fallback_note", False)},
                                 "neuroforge_assisted": True,
-                                "neuroforge_advisory": {key: (advisory or {}).get(key) for key in ("ok", "mode", "gate", "cached", "duration_ms")},
+                                "neuroforge_advisory": {key: (advisory or {}).get(key) for key in ("ok", "mode", "gate", "cached", "duration_ms", "checks", "errors")},
                                 "context_metrics": advisory_meta,
                             },
                         )
@@ -1021,7 +1333,7 @@ class StudioStore:
                                 "friendly_error": True,
                                 "cancelled": cancelled,
                                 "neuroforge_assisted": True,
-                                "neuroforge_advisory": {key: (advisory or {}).get(key) for key in ("ok", "mode", "gate", "cached", "duration_ms")},
+                                "neuroforge_advisory": {key: (advisory or {}).get(key) for key in ("ok", "mode", "gate", "cached", "duration_ms", "checks", "errors")},
                                 "context_metrics": advisory_meta,
                             },
                         )
@@ -1095,7 +1407,7 @@ class StudioStore:
                     self._audit(provider_id=provider["id"], provider_name=provider["name"], host="", model=model or "cli", metadata={"kind": "cli_agent", "room_id": room["id"], "ok": reply.ok, "status": reply.evidence.get("status"), "attempts": attempts["count"], "session_reused": session_reused, "neuroforge_advisory": bool(advisory and advisory.get("ok"))})
                     reply.evidence["attempts"] = attempts["count"]
                     reply.evidence["neuroforge_assisted"] = True
-                    reply.evidence["neuroforge_advisory"] = {key: (advisory or {}).get(key) for key in ("ok", "mode", "gate", "cached", "duration_ms")}
+                    reply.evidence["neuroforge_advisory"] = {key: (advisory or {}).get(key) for key in ("ok", "mode", "gate", "cached", "duration_ms", "checks", "errors")}
                     reply.evidence["context_metrics"] = context["metrics"]
                     reply.evidence["session_reused"] = session_reused
                     reply.evidence["model"] = model
@@ -1107,9 +1419,12 @@ class StudioStore:
             self._set_agent_status(agent["id"], "idle", "")
         if consultant_meta is not None:
             reply.evidence["consultant"] = consultant_meta
+        if enhancer_meta is not None:
+            public_enhancer = {key: value for key, value in enhancer_meta.items() if not key.startswith("_")}
+            reply.evidence["prompt_enhancer"] = public_enhancer
         reply.evidence.setdefault("neuroforge_assisted", True)
         if advisory:
-            reply.evidence.setdefault("neuroforge_advisory", {key: advisory.get(key) for key in ("ok", "mode", "gate", "cached", "duration_ms")})
+            reply.evidence.setdefault("neuroforge_advisory", {key: advisory.get(key) for key in ("ok", "mode", "gate", "cached", "duration_ms", "checks", "errors")})
         if run_id:
             self._merge_run_meta(run_id, {"context": context["metrics"], "last_agent": agent["id"]})
         if reply.subagents and agent.get("subagent_visibility") in {"full", "partial"}:
@@ -1274,6 +1589,235 @@ class StudioStore:
             self._update_run_task(task["id"], status="done", progress=100, result=peer["content"][:300], detail="Agent-to-agent handoff recorded")
         return message
 
+    def _existing_active_run_for_message(self, message_id: str) -> dict[str, Any] | None:
+        row = self.db.query_one("SELECT * FROM runs WHERE trigger_message_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1", (message_id,))
+        if not row:
+            return None
+        run = self._run_from_row(row)
+        if run.get("status") in {"queued", "running", "waiting_input"}:
+            return run
+        return None
+
+    @staticmethod
+    def _dispatch_key(room_id: str, targets: list[dict[str, Any]]) -> str:
+        ids = ",".join(sorted(str(agent.get("id") or "") for agent in targets))
+        return f"{room_id}|{ids}"
+
+    def _create_run_with_todos(
+        self,
+        message: dict[str, Any],
+        room: dict[str, Any],
+        project: dict[str, Any],
+        targets: list[dict[str, Any]],
+        *,
+        status: str = "queued",
+        kind: str | None = None,
+        extra_meta: dict[str, Any] | None = None,
+    ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        title = re.sub(r"\s+", " ", message.get("content") or "").strip()[:90] or "Chat turn"
+        language = reply_style.detect_language(message.get("content") or "")
+        if kind is None:
+            kind = "karen" if len(targets) == 1 and targets[0].get("id") == KAREN_ID else "chat"
+        meta: dict[str, Any] = {"retries": 0, "context": {}, "queue_key": self._dispatch_key(room["id"], targets)}
+        artifact = message.get("artifact") if isinstance(message.get("artifact"), dict) else {}
+        if artifact.get("origin"):
+            meta["origin"] = artifact.get("origin")
+        if artifact.get("scheduled_job_id"):
+            meta["scheduled_job_id"] = artifact.get("scheduled_job_id")
+        if extra_meta:
+            meta.update(extra_meta)
+        run = self._create_run(kind=kind, title=title, project_id=project["id"], room_id=room["id"], trigger_message_id=message["id"], meta=meta)
+        if status != "running":
+            self.db.execute("UPDATE runs SET status = ?, updated_at = ? WHERE id = ?", (status, now(), run["id"]))
+        if kind == "quick":
+            specs = [{
+                "title": "پاسخ سریع به پرسش وضعیت" if language == "fa" else "Quick status answer",
+                "detail": "بررسی وضعیت زنده بدون مدل سنگین" if language == "fa" else "Checked live status without the heavy model",
+            }]
+        else:
+            specs = progress_plan.plan_for_request(
+                message.get("content") or "",
+                attachments=message.get("attachments") or [],
+                agent_names=[agent.get("name") or "" for agent in targets],
+                language=language,
+            )
+        self._replace_run_todos(run["id"], specs, source="plan")
+        return self.get_run(run["id"]), specs
+
+    def _quick_status_reply(self, agent: dict[str, Any], room: dict[str, Any], project: dict[str, Any] | None, message: dict[str, Any]) -> str:
+        content = str(message.get("content") or "")
+        fa = reply_style.detect_language(content) == "fa"
+        projects = [project] if project else self.list_projects()
+        if not projects:
+            return "هنوز پروژه‌ای ثبت نشده است." if fa else "No project is registered yet."
+        lines: list[str] = []
+        if len(projects) == 1:
+            item = projects[0]
+            lines.append(f"پروژهٔ **{item['name']}** الان در مسیر `{item['path']}` است." if fa else f"Project **{item['name']}** is at `{item['path']}`.")
+        else:
+            lines.append("پروژه‌ها الان این مسیرها را دارند:" if fa else "Current project folders:")
+            for item in projects[:6]:
+                lines.append(f"- **{item['name']}**: `{item['path']}`")
+        scope_runs = self.list_runs(room_id=room["id"], limit=8) if room else []
+        if not scope_runs and project:
+            scope_runs = self.list_runs(project_id=project["id"], limit=8)
+        active = [run for run in scope_runs if run["status"] in {"running", "queued", "waiting_input"}]
+        if active:
+            lines.append("")
+            lines.append("کارهای در جریان:" if fa else "Work in progress:")
+            for run in active[:4]:
+                current = next((todo for todo in run.get("todos") or [] if todo["status"] == "in_progress"), None)
+                current_text = f" — {current['title']}" if current else ""
+                lines.append(f"- «{run['title'][:70]}»: `{run['status']}`، {run['progress']}%{current_text}")
+        latest = scope_runs[0] if scope_runs else None
+        if latest:
+            lines.append("")
+            if fa:
+                label = {
+                    "completed": "تمام شد", "failed": "ناموفق بود", "cancelled": "متوقف شد",
+                    "running": "در حال انجام است", "queued": "در صف است", "waiting_input": "منتظر پاسخ توست",
+                }.get(latest["status"], latest["status"])
+                lines.append(f"آخرین کار: «{latest['title'][:70]}» {label}" + (f" — {latest['summary'][:180]}" if latest.get("summary") else ""))
+            else:
+                lines.append(f"Latest run: «{latest['title'][:70]}» is {latest['status']}" + (f" — {latest['summary'][:180]}" if latest.get("summary") else ""))
+        else:
+            lines.append("هنوز کاری در این پروژه اجرا نشده است." if fa else "No run has been started in this project yet.")
+        return "\n".join(lines)
+
+    def _handle_quick_status(self, message: dict[str, Any], room: dict[str, Any], project: dict[str, Any], targets: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        agent = targets[0]
+        language = reply_style.detect_language(message.get("content") or "")
+        fa = language == "fa"
+        run, _specs = self._create_run_with_todos(message, room, project, targets, status="running", kind="quick")
+        run_id = run["id"]
+        todos = self.list_run_todos(run_id)
+        if todos:
+            self._update_run_todo(todos[0]["id"], status="in_progress", progress=60)
+        task = self._add_run_task(
+            run_id,
+            str(todos[0]["title"]) if todos else ("پاسخ سریع وضعیت" if fa else "Quick status"),
+            detail=("بررسی وضعیت زنده" if fa else "Checking live state"),
+            owner_agent_id=agent["id"],
+            status="in_progress",
+            progress=50,
+        )
+        try:
+            text = self._quick_status_reply(agent, room, project, message)
+        except Exception as exc:
+            text = ("نتوانستم وضعیت را بخوانم: " + type(exc).__name__) if fa else ("Could not read the status: " + type(exc).__name__)
+        posted = self._insert_message(
+            room["id"],
+            sender_type="agent",
+            sender_id=agent["id"],
+            sender_name=agent["name"],
+            recipient_id=message.get("sender_id") or "all",
+            kind="message",
+            content=text,
+            artifact={"action": "quick-status", "ok": True, "evidence": {"quick": True, "run_id": run_id}},
+            requires_response=False,
+        )
+        if self._run_task_exists(task["id"]):
+            self._update_run_task(task["id"], status="done", progress=100, detail="پاسخ سریع ارسال شد" if fa else "Quick answer sent", result=text[:500])
+        if todos:
+            self._update_run_todo(todos[0]["id"], status="done", progress=100, result=text[:500])
+        self._finish_run(run_id, status="completed", summary="Quick status answered immediately.")
+        return [posted]
+
+    def _post_queue_ack(self, room: dict[str, Any], agent: dict[str, Any], message: dict[str, Any], run: dict[str, Any], active: dict[str, Any] | None = None) -> dict[str, Any] | None:
+        fa = reply_style.detect_language(message.get("content") or "") == "fa"
+        if active is not None:
+            content = (
+                "ثبتش کردم کنار کار فعلی؛ این درخواست با todo‌هایش در صف است و به‌محض تمام‌شدن کار در حال اجرا خودکار انجام می‌شود."
+                if fa else
+                "Added alongside the current work; this request and its todos are queued and will run automatically right after the active work finishes."
+            )
+        else:
+            content = (
+                "پیامت رسید. الان یک کار دیگر در حال اجراست؛ این درخواست به‌همراه todo‌هایش در صف ثبت شد و خودکار بعد از آن اجرا می‌شود."
+                if fa else
+                "Got it. Another task is running now; this request and its todos are queued and will run automatically next."
+            )
+        try:
+            return self._insert_message(
+                room["id"],
+                sender_type="agent",
+                sender_id=agent["id"],
+                sender_name=agent["name"],
+                recipient_id=message.get("sender_id") or "all",
+                kind="message",
+                content=content,
+                artifact={"action": "queued", "ok": True, "evidence": {"quick": True, "queued": True, "run_id": run["id"], "side_added_to": (active or {}).get("id") or ""}},
+                requires_response=False,
+            )
+        except Exception:
+            return None
+
+    def _intake_safe(self, message_id: str) -> None:
+        try:
+            self._intake_dispatch(message_id)
+        except Exception as exc:
+            self.emit("dispatch.error", {"message_id": message_id, "error": f"{type(exc).__name__}: {exc}"})
+
+    def _intake_dispatch(self, message_id: str) -> None:
+        """Fast intake: quick status questions answer immediately; work queues per room+agent."""
+        message = self._get_message(message_id)
+        if message["sender_type"] != "user":
+            return
+        room = self.get_room(message["room_id"])
+        project = self.get_project(room["project_id"])
+        targets = [agent for agent in self._select_recipients(message) if agent["status"] not in {"paused", "disabled", "offline"}]
+        if not targets:
+            self._session_event(room["active_session_id"], room["id"], "dispatch.empty", {"message_id": message_id})
+            return
+        try:
+            self._maybe_ingest_chat_references(room, project, message, targets)
+        except Exception:
+            pass
+        content = str(message.get("content") or "")
+        if len(targets) == 1 and not (message.get("attachments") or []) and karen_planner.is_quick_status_query(content):
+            self._handle_quick_status(message, room, project, targets)
+            return
+        side_add = karen_planner.is_side_addition(content)
+        active: dict[str, Any] | None = None
+        if side_add:
+            for run in self.list_runs(room_id=room["id"], limit=10):
+                if run.get("trigger_message_id") != message_id and run.get("status") in {"running", "waiting_input"}:
+                    active = run
+                    break
+        key = self._dispatch_key(room["id"], targets)
+        extra_meta: dict[str, Any] = {}
+        if active is not None:
+            extra_meta.update({"side_added_to": active["id"], "parent_run_id": active["id"]})
+        run, _specs = self._create_run_with_todos(message, room, project, targets, status="queued", extra_meta=extra_meta)
+        with self._dispatch_cv:
+            if key in self._dispatch_busy:
+                self._dispatch_queues.setdefault(key, deque()).append(message_id)
+                queued = True
+            else:
+                self._dispatch_busy.add(key)
+                queued = False
+        self.emit("run.updated", {"run": self.get_run(run["id"])})
+        if queued:
+            self._post_queue_ack(room, targets[0], message, run, active if side_add else None)
+            return
+        threading.Thread(target=self._dispatch_key_worker, args=(key, message_id), daemon=True, name=f"dispatch-{key[:24]}").start()
+
+    def _dispatch_key_worker(self, key: str, first_message_id: str) -> None:
+        next_message_id: str | None = first_message_id
+        while next_message_id:
+            try:
+                self.dispatch_message(next_message_id)
+            except Exception as exc:
+                self.emit("dispatch.error", {"message_id": next_message_id, "error": f"{type(exc).__name__}: {exc}"})
+            with self._dispatch_cv:
+                queue = self._dispatch_queues.get(key)
+                if queue:
+                    next_message_id = queue.popleft()
+                else:
+                    self._dispatch_busy.discard(key)
+                    self._dispatch_queues.pop(key, None)
+                    next_message_id = None
+
     def dispatch_message(self, message_id: str) -> list[dict[str, Any]]:
         message = self._get_message(message_id)
         if message["sender_type"] != "user":
@@ -1288,32 +1832,45 @@ class StudioStore:
             self._maybe_ingest_chat_references(room, project, message, targets)
         except Exception:
             pass
-        title = re.sub(r"\s+", " ", message.get("content") or "").strip()[:90] or "Chat turn"
         language = reply_style.detect_language(message.get("content") or "")
         fa = language == "fa"
-        run = self._create_run(kind="karen" if len(targets) == 1 and targets[0].get("id") == KAREN_ID else "chat", title=title, project_id=project["id"], room_id=room["id"], trigger_message_id=message_id)
-        run_id = run["id"]
-        cancel_event = threading.Event()
-        self._run_cancel_events[run_id] = cancel_event
-        internal_mode = bool(targets) and all(str(agent.get("engine") or "") == "neuroforge" for agent in targets)
-        plan_specs = progress_plan.plan_for_request(
-            message.get("content") or "",
-            attachments=message.get("attachments") or [],
-            agent_names=[agent.get("name") or "" for agent in targets],
-            language=language,
-        )
-        plan_tasks: list[dict[str, Any]] = []
-        for index, spec in enumerate(plan_specs):
-            plan_tasks.append(
-                self._add_run_task(
-                    run_id,
-                    spec.get("title") or ("کار" if fa else "Task"),
-                    detail=spec.get("detail") or "",
-                    status="in_progress" if index == 0 else "todo",
-                    progress=15 if index == 0 else 0,
-                )
+        existing = self._existing_active_run_for_message(message_id)
+        if existing:
+            run = existing
+            run_id = run["id"]
+            if run.get("status") == "queued":
+                self.db.execute("UPDATE runs SET status = 'running', updated_at = ? WHERE id = ?", (now(), run_id))
+                run = self._emit_run(run_id)
+            else:
+                run = self._emit_run(run_id)
+        else:
+            run, _specs = self._create_run_with_todos(message, room, project, targets, status="running")
+            run_id = run["id"]
+        cancel_event = self._run_cancel_events.get(run_id)
+        if cancel_event is None:
+            cancel_event = threading.Event()
+            self._run_cancel_events[run_id] = cancel_event
+        todo_rows = self.list_run_todos(run_id)
+        if not todo_rows:
+            specs = progress_plan.plan_for_request(
+                message.get("content") or "",
+                attachments=message.get("attachments") or [],
+                agent_names=[agent.get("name") or "" for agent in targets],
+                language=language,
             )
-        context_task = plan_tasks[0]
+            todo_rows = self._replace_run_todos(run_id, specs, source="plan")
+        first_todo = todo_rows[0] if todo_rows else None
+        internal_mode = bool(targets) and all(str(agent.get("engine") or "") == "neuroforge" for agent in targets)
+        context_title = str(first_todo["title"]) if first_todo else ("فهم درخواست و مرور گفتگو" if fa else "Understand request & prepare context")
+        context_task = self._add_run_task(
+            run_id,
+            context_title,
+            detail=("آماده‌سازی زمینه و بررسی اولیه" if fa else "Preparing compact context and initial checks"),
+            status="in_progress",
+            progress=15,
+        )
+        if first_todo:
+            self._update_run_todo(first_todo["id"], status="in_progress", progress=40)
         roster_names = [agent["name"] for agent in room["agents"]]
         advisory: dict[str, Any] | None = None
         if internal_mode:
@@ -1326,37 +1883,41 @@ class StudioStore:
             self._update_run_task(advisory_task["id"], status="failed", progress=100, detail="پوشهٔ پروژه روی دیسک پیدا نشد؛ بررسی اولیهٔ NeuroForge انجام نشد.")
         if internal_mode:
             self._update_run_task(context_task["id"], status="done", progress=100, detail="Stable-prefix context, room summary and memory compiled once for the whole turn.")
+            if first_todo:
+                self._update_run_todo(first_todo["id"], status="done", progress=100, detail="پوشش داده شد" if fa else "Covered")
         else:
             prep_detail = "مرور درخواست و بررسی اولیه انجام شد" if fa else "Request reviewed and initial checks are ready"
+            advisory_checks = (advisory or {}).get("checks") or {}
+            advisory_labels = "+".join(name for name in ("plan", "analyze", "security") if advisory_checks.get(name))
             if advisory and advisory.get("ok") is False:
                 prep_detail += "؛ بررسی اولیهٔ نوروفورج کامل نشد" if fa else "; the initial NeuroForge check was incomplete"
-            self._update_run_task(context_task["id"], status="done", progress=100, detail=prep_detail)
+            elif advisory_labels:
+                prep_detail += f" · NeuroForge real {advisory_labels}"
+            self._update_run_task(context_task["id"], status="done", progress=100, detail=prep_detail, result=str((advisory or {}).get("compact") or "")[:1500])
+            if first_todo:
+                self._update_run_todo(first_todo["id"], status="done", progress=100, detail=prep_detail, result=str((advisory or {}).get("compact") or "")[:1000])
         replies: list[dict[str, Any]] = []
         initial_replies: list[dict[str, Any]] = []
         pending_peers: list[dict[str, Any]] = []
         waiting_interactions: list[dict[str, Any]] = []
-        plan_index = 1
-
+        todo_cursor = 1
         for agent in targets:
             if cancel_event.is_set():
                 break
-            task: dict[str, Any] | None = None
-            while plan_index < len(plan_tasks):
-                candidate = plan_tasks[plan_index]
-                plan_index += 1
-                if candidate["id"] == context_task["id"]:
-                    continue
-                task = self._update_run_task(
-                    candidate["id"],
-                    status="in_progress",
-                    progress=15,
-                    owner_agent_id=agent["id"],
-                    detail=candidate.get("detail") or ("در حال انجام…" if fa else "Working on it…"),
-                )
-                break
-            if task is None:
-                default_title = ("پاسخ: " if fa else "Reply: ") + str(agent["name"])
-                task = self._add_run_task(run_id, default_title, owner_agent_id=agent["id"], status="in_progress", progress=10)
+            turn_todo: dict[str, Any] | None = None
+            if todo_cursor < len(todo_rows):
+                turn_todo = todo_rows[todo_cursor]
+                todo_cursor += 1
+                self._update_run_todo(turn_todo["id"], status="in_progress", progress=50)
+            default_title = ("پاسخ: " if fa else "Reply: ") + str(agent["name"])
+            task = self._add_run_task(
+                run_id,
+                str(turn_todo["title"]) if turn_todo else default_title,
+                detail=("در حال انجام…" if fa else "Working on it…"),
+                owner_agent_id=agent["id"],
+                status="in_progress",
+                progress=15,
+            )
             reply = self._invoke_agent(agent, room, project, message, run_id=run_id, run_task_id=task["id"], advisory=advisory)
             if cancel_event.is_set():
                 reply = AdapterReply(
@@ -1367,7 +1928,7 @@ class StudioStore:
                 )
             reply, created, peers = self._apply_reply_directives(room, project, agent, reply, run_id=run_id, roster_names=roster_names, recipient_id=message.get("sender_id") or "all")
             waiting_interactions.extend(created)
-            waiting_interactions.extend(item for item in (reply.evidence.get("interactions") or []) if item.get("id") not in {existing.get("id") for existing in waiting_interactions})
+            waiting_interactions.extend(item for item in (reply.evidence.get("interactions") or []) if item.get("id") not in {existing_interaction.get("id") for existing_interaction in waiting_interactions})
             posted = self._post_agent_reply(room, agent, reply, recipient_id=message.get("sender_id") or "all")
             replies.append(posted)
             initial_replies.append(posted)
@@ -1375,15 +1936,20 @@ class StudioStore:
             if reply.ok:
                 done_detail = "انجام شد" if fa else "Done"
                 task_status = "done"
+                todo_status = "done"
             elif cancelled_reply:
                 done_detail = "متوقف شد" if fa else "Stopped"
                 task_status = "cancelled"
+                todo_status = "cancelled"
             else:
                 attempts = reply.evidence.get("attempts") if isinstance(reply.evidence, dict) else None
                 done_detail = "انجام نشد" if fa else ("Failed" + (f" · attempts={attempts}" if attempts else ""))
                 task_status = "failed"
+                todo_status = "failed"
             if self._run_task_exists(task["id"]):
                 self._update_run_task(task["id"], status=task_status, progress=100 if reply.ok else 95, result=reply.text[:500], detail=done_detail)
+            if turn_todo:
+                self._update_run_todo(turn_todo["id"], status=todo_status, progress=100 if reply.ok else 95, result=reply.text[:400], detail=done_detail)
             for target_name, content in peers:
                 pending_peers.append({"sender": agent, "target_name": target_name, "content": content, "depth": 0, "source": posted})
 
@@ -1411,7 +1977,7 @@ class StudioStore:
             peer_reply = self._invoke_agent(target, room, project, peer_message, run_id=run_id, run_task_id=peer_task["id"], advisory=advisory, prompt_override=peer_prompt, peer_context={"from": sender["name"], "depth": int(item.get("depth") or 0) + 1})
             peer_reply, created, peers = self._apply_reply_directives(room, project, target, peer_reply, run_id=run_id, roster_names=roster_names, recipient_id=sender["id"])
             waiting_interactions.extend(created)
-            waiting_interactions.extend(item for item in (peer_reply.evidence.get("interactions") or []) if item.get("id") not in {existing.get("id") for existing in waiting_interactions})
+            waiting_interactions.extend(item for item in (peer_reply.evidence.get("interactions") or []) if item.get("id") not in {existing_interaction.get("id") for existing_interaction in waiting_interactions})
             posted_reply = self._post_agent_reply(room, target, peer_reply, recipient_id=sender["id"], kind="peer_message")
             replies.append(posted_reply)
             self._update_run_task(peer_task["id"], status="done" if peer_reply.ok else "failed", progress=100, result=peer_reply.text[:500], detail=(("پاسخ داده شد" if peer_reply.ok else "انجام نشد") if fa else f"Peer reply from {target['name']} to {sender['name']}"))
@@ -1422,14 +1988,13 @@ class StudioStore:
         if cancel_event.is_set():
             self._finish_run(run_id, status="cancelled", summary="Stopped by user.")
         elif waiting_interactions:
-            # Leave the run open in waiting_input so the UI can show the paused task until the user answers.
             waiting_task = self._add_run_task(run_id, "Waiting for your input / permission", status="in_progress", progress=50, detail=f"{len(waiting_interactions)} interaction(s) waiting")
             self._finish_run(run_id, status="waiting_input", summary=f"Waiting for you: {waiting_task['title']}", meta={"interactions": [i["id"] for i in waiting_interactions]})
         elif len(failed_initial) == len(initial_replies):
             self._finish_run(run_id, status="failed", summary="All replies failed. See task details for the recorded error.")
         else:
             self._complete_remaining_plan_tasks(run_id, language)
-            self._finish_run(run_id, status="completed", summary=f"{len(initial_replies)} initial repl(ies), {len([r for r in replies if r.get('kind') in {'peer_message', 'handoff'}] )} peer message(s).")
+            self._finish_run(run_id, status="completed", summary=f"{len(initial_replies)} initial repl(ies), {len([r for r in replies if r.get('kind') in {'peer_message', 'handoff'}])} peer message(s).")
         return replies
 
     def _complete_remaining_plan_tasks(self, run_id: str, language: str) -> None:
@@ -1442,6 +2007,7 @@ class StudioStore:
                     progress=100,
                     detail="در پاسخ نهایی پوشش داده شد" if language == "fa" else "Covered in the final reply",
                 )
+        self._complete_remaining_run_todos(run_id, language)
 
     def request_review(self, room_id: str, message_id: str, reviewer_agent_id: str, note: str = "") -> dict[str, Any]:
         room = self.get_room(room_id)
@@ -1581,8 +2147,8 @@ class StudioStore:
             raise ValueError("Choose a consultant model or disable the agent consultant.")
         provider = self.get_provider(provider_id)
         kind = str(provider.get("kind") or "")
-        if kind not in {"openai-compatible", "ollama-local", "opencode"}:
-            raise ValueError("Agent consultant must use an HTTP chat provider (OpenAI-compatible, Z.AI, custom or Ollama) or OpenCode CLI; other CLI providers are too expensive for silent background checks.")
+        if kind not in {"openai-compatible", "ollama-local", "opencode", "claude-code", "codex"}:
+            raise ValueError("Agent consultant must use a connected model provider (OpenAI-compatible, Z.AI, custom, Ollama, OpenCode CLI, Claude Code or Codex); NeuroForge's internal engine cannot be a consultant.")
 
         def bounded(key: str, default: int, low: int, high: int) -> int:
             try:
@@ -1591,7 +2157,8 @@ class StudioStore:
                 value = default
             return max(low, min(high, value))
 
-        timeout_default, timeout_low, timeout_high = (60, 15, 120) if kind == "opencode" else (20, 5, 60)
+        is_cli = kind in CLI_KINDS
+        timeout_default, timeout_low, timeout_high = (60, 15, 120) if is_cli else (20, 5, 60)
         return {
             "enabled": True,
             "provider_id": provider_id,
@@ -1599,6 +2166,45 @@ class StudioStore:
             "max_tokens": bounded("max_tokens", 220, 64, 600),
             "timeout_seconds": bounded("timeout_seconds", timeout_default, timeout_low, timeout_high),
             "context_chars": bounded("context_chars", 3500, 800, 8000),
+        }
+
+    def _normalize_prompt_enhancer_config(self, raw: Any) -> dict[str, Any] | None:
+        """Validate the optional Prompt Enhancer model attached to an agent."""
+        if raw is None:
+            return None
+        if not isinstance(raw, dict):
+            raise ValueError("prompt_enhancer must be an object.")
+        if not bool(raw.get("enabled")):
+            return {"enabled": False}
+        provider_id = str(raw.get("provider_id") or "").strip()
+        model = str(raw.get("model") or "").strip()
+        if not provider_id:
+            raise ValueError("Choose a Prompt Enhancer provider or disable it.")
+        if not model:
+            raise ValueError("Choose a Prompt Enhancer model or disable it.")
+        provider = self.get_provider(provider_id)
+        kind = str(provider.get("kind") or "")
+        if kind not in {"openai-compatible", "ollama-local", "opencode", "claude-code", "codex"}:
+            raise ValueError("Prompt Enhancer must use a connected model provider; NeuroForge's internal engine runs locally and cannot be the enhancer.")
+
+        def bounded(key: str, default: int, low: int, high: int) -> int:
+            try:
+                value = int(raw.get(key) if raw.get(key) is not None else default)
+            except (TypeError, ValueError):
+                value = default
+            return max(low, min(high, value))
+
+        is_cli = kind in CLI_KINDS
+        timeout_default, timeout_low, timeout_high = (75, 15, 180) if is_cli else (45, 10, 120)
+        return {
+            "enabled": True,
+            "provider_id": provider_id,
+            "model": model[:200],
+            "max_tokens": bounded("max_tokens", 800, 128, 2400),
+            "timeout_seconds": bounded("timeout_seconds", timeout_default, timeout_low, timeout_high),
+            "allow_questions": bool(raw.get("allow_questions", True)),
+            "max_questions": bounded("max_questions", 3, 1, 5),
+            "context_chars": bounded("context_chars", 4000, 800, 8000),
         }
 
     def create_agent(self, data: dict[str, Any]) -> dict[str, Any]:
@@ -1635,6 +2241,20 @@ class StudioStore:
                 config.pop("consultant", None)
             else:
                 config["consultant"] = normalized_consultant
+        if "prompt_enhancer" in config:
+            normalized_enhancer = self._normalize_prompt_enhancer_config(config.get("prompt_enhancer"))
+            if normalized_enhancer is None:
+                config.pop("prompt_enhancer", None)
+            else:
+                config["prompt_enhancer"] = normalized_enhancer
+        if "consultant" in data and "consultant" not in config:
+            normalized_top = self._normalize_consultant_config(data.get("consultant"))
+            if normalized_top is not None:
+                config["consultant"] = normalized_top
+        if "prompt_enhancer" in data and "prompt_enhancer" not in config:
+            normalized_top_enhancer = self._normalize_prompt_enhancer_config(data.get("prompt_enhancer"))
+            if normalized_top_enhancer is not None:
+                config["prompt_enhancer"] = normalized_top_enhancer
         config["neuroforge_assisted"] = True
         if provider is not None and engine in CLI_KINDS and not config.get("instruction"):
             config["instruction"] = str(data.get("instruction") or "")[:4000]
@@ -1658,6 +2278,7 @@ class StudioStore:
                 updates[key] = str(data[key])
         config_patch: dict[str, Any] = {}
         remove_consultant = False
+        remove_enhancer = False
         if "config" in data:
             config_patch = dict(data["config"] or {})
             if "consultant" in config_patch:
@@ -1667,6 +2288,13 @@ class StudioStore:
                     remove_consultant = True
                 else:
                     config_patch["consultant"] = normalized_cfg
+            if "prompt_enhancer" in config_patch:
+                normalized_enh = self._normalize_prompt_enhancer_config(config_patch.get("prompt_enhancer"))
+                if normalized_enh is None:
+                    config_patch.pop("prompt_enhancer", None)
+                    remove_enhancer = True
+                else:
+                    config_patch["prompt_enhancer"] = normalized_enh
         consultant_supplied = "consultant" in data
         if consultant_supplied:
             normalized_consultant = self._normalize_consultant_config(data.get("consultant"))
@@ -1675,6 +2303,14 @@ class StudioStore:
                 config_patch.pop("consultant", None)
             else:
                 config_patch["consultant"] = normalized_consultant
+        enhancer_supplied = "prompt_enhancer" in data
+        if enhancer_supplied:
+            normalized_enhancer = self._normalize_prompt_enhancer_config(data.get("prompt_enhancer"))
+            if normalized_enhancer is None:
+                remove_enhancer = True
+                config_patch.pop("prompt_enhancer", None)
+            else:
+                config_patch["prompt_enhancer"] = normalized_enhancer
         if "status" in data:
             status = str(data["status"])
             if status not in {"idle", "working", "waiting", "paused", "offline", "disabled", "done", "failed"}:
@@ -1718,11 +2354,13 @@ class StudioStore:
 
         # Merge config patches onto the freshest row (Karen's brain binding may
         # have just been updated by set_karen_brain above).
-        if config_patch or remove_consultant:
+        if config_patch or remove_consultant or remove_enhancer:
             latest = self._get_agent(agent_id)
             merged_config = {**(latest.get("config") or {}), **config_patch}
             if remove_consultant:
                 merged_config.pop("consultant", None)
+            if remove_enhancer:
+                merged_config.pop("prompt_enhancer", None)
             updates["config_json"] = _dumps(merged_config)
 
         if updates:
@@ -1923,13 +2561,19 @@ class StudioStore:
         if attached:
             raise ValueError(f"Provider is used by agents: {', '.join(item['name'] for item in attached)}")
         consultant_users: list[str] = []
+        enhancer_users: list[str] = []
         for row in self.db.query("SELECT name, config_json FROM agents"):
-            cfg = _loads(row.get("config_json"), {})
+            cfg = _loads(row.get("config_json"), {}) or {}
             consultant = cfg.get("consultant") if isinstance(cfg.get("consultant"), dict) else {}
             if consultant.get("enabled") and str(consultant.get("provider_id") or "") == provider_id:
                 consultant_users.append(str(row.get("name") or "agent"))
+            enhancer = cfg.get("prompt_enhancer") if isinstance(cfg.get("prompt_enhancer"), dict) else {}
+            if enhancer.get("enabled") and str(enhancer.get("provider_id") or "") == provider_id:
+                enhancer_users.append(str(row.get("name") or "agent"))
         if consultant_users:
             raise ValueError(f"Provider is used as consultant by agents: {', '.join(consultant_users)}")
+        if enhancer_users:
+            raise ValueError(f"Provider is used as Prompt Enhancer by agents: {', '.join(enhancer_users)}")
         vault.delete_secret(provider_id)
         self.db.execute("DELETE FROM providers WHERE id = ?", (provider_id,))
         self.add_timeline(type="provider.deleted", title=f"Provider removed: {provider['name']}")
@@ -2876,7 +3520,7 @@ class StudioStore:
         text = (
             f"سلام! من کارن هستم، سوپرایجنت و رئیس‌دفتر NeuroForge Studio. الان {len(projects)} پروژه در کارگاه داریم"
             + (f" و {len(active)} کار در حال اجراست" if active else "")
-            + f".\nمغز مدل من: {brain}.\nمی‌توانم پروژه و پوشه و فایل بسازم، ایجنت تعریف کنم، به همه اتاق‌ها و فایل‌ها سر بزنم، وضعیت کار همه را بگویم، پروایدر جدید وصل کنم و کارها را با NeuroForge پیش ببرم. مثلاً بگو: «وضعیت ایجنت‌های پروژه را بگو» یا «یک فایل notes.md بساز و داخلش بنویس سلام»."
+            + f".\nمغز مدل من: {brain}.\nمی‌توانم مثل خودت با کل Studio کار کنم: پروژه و اتاق و ایجنت بسازم یا عوض کنم، مرجع و پوشهٔ ابزارها را یاد بگیرم، حالت هدف و Infinity Learning را روشن/متوقف کنم، کار زمان‌بندی‌شده (Cron) بسازم، Prompt Enhancer و مشاور را فعال کنم، و کارهای در حال اجرا را مدیریت کنم. مثلاً بگو: «حالت هدف: تست‌ها سبز شوند تا جواب ندادی ادامه بده» یا «هر روز ساعت ۹ گزارش وضعیت پروژه را بفرست»."
         )
         return AdapterReply(text=text, ok=True, action="super-agent", evidence={"karen": True, "intent": "greeting", "brain_ready": bool(provider and not reason), "brain_reason": reason, "model": model})
 
@@ -2888,7 +3532,7 @@ class StudioStore:
         text += " تا آن موقع هم می‌توانم دستورهای مستقیم را اجرا کنم: ساخت پروژه، پوشه و فایل، ساخت ایجنت، خواندن فایل‌ها، وضعیت کار تیم و تحلیل NeuroForge."
         if advisory_text:
             text += "\n\nخلاصهٔ تحلیل NeuroForge:\n" + advisory_text[:800]
-        return AdapterReply(text=text, ok=True, action="super-agent", evidence={"karen": True, "fallback": True, "brain_reason": reason, "neuroforge_advisory": {key: (advisory or {}).get(key) for key in ("ok", "mode", "gate", "cached")}})
+        return AdapterReply(text=text, ok=True, action="super-agent", evidence={"karen": True, "fallback": True, "brain_reason": reason, "neuroforge_advisory": {key: (advisory or {}).get(key) for key in ("ok", "mode", "gate", "cached", "checks")}})
 
     def _invoke_karen(self, agent: dict[str, Any], room: dict[str, Any], project: dict[str, Any] | None, message: dict[str, Any], *, run_id: str | None = None, run_task_id: str | None = None, advisory: dict[str, Any] | None = None, prompt_override: str | None = None) -> AdapterReply:
         content = str(message.get("content") or "").strip()
@@ -2907,12 +3551,27 @@ class StudioStore:
                 continue
         providers = self.list_providers()
         integrations = self.list_integrations()
-        plan = karen_planner.parse_intent(content, projects=projects, agents=agents, rooms=rooms, providers=providers, integrations=integrations)
+        schedule_rows: list[dict[str, Any]] = []
+        try:
+            schedule_rows = self.list_schedules()
+        except Exception:
+            pass
+        goal_rows: list[dict[str, Any]] = []
+        try:
+            goal_rows = self.list_goals(limit=8)
+        except Exception:
+            pass
+        plan = karen_planner.parse_intent(content, projects=projects, agents=agents, rooms=rooms, providers=providers, integrations=integrations, schedules=schedule_rows, goals=goal_rows)
         actions = plan.get("actions") or []
         if plan.get("intent") == "work.resume" or (actions and actions[0].get("action") == "work.resume"):
             resume_reply = self._continue_previous_work(agent, room, project, message, run_id=run_id, run_task_id=run_task_id, advisory=advisory)
             if resume_reply is not None:
                 return resume_reply
+        if not actions and karen_planner.looks_like_app_command(content):
+            proposed = self._propose_karen_actions(agent, room, project, message)
+            if proposed:
+                plan = {"intent": "app.actions", "actions": proposed}
+                actions = proposed
         if not actions:
             reply = self._karen_model_reply(agent, room, project, message, run_id=run_id, run_task_id=run_task_id, advisory=advisory)
             reply.evidence.setdefault("values", {"faith_love_layer": bool(self.get_setting("faith_love_layer", True))})
@@ -2981,7 +3640,7 @@ class StudioStore:
             "karen": True,
             "intent": plan.get("intent"),
             "actions": action_results,
-            "neuroforge_advisory": {key: (advisory or {}).get(key) for key in ("ok", "mode", "gate", "cached")},
+            "neuroforge_advisory": {key: (advisory or {}).get(key) for key in ("ok", "mode", "gate", "cached", "checks")},
             "memory_mode": bool(self.get_setting("memory_mode", True)),
         }
         if attachments:
@@ -2991,6 +3650,91 @@ class StudioStore:
         if browser_url:
             evidence["browser_url"] = browser_url
         return AdapterReply(text="\n\n".join(section for section in sections if section) or "انجام شد.", ok=overall_ok, action="super-agent", evidence=evidence)
+
+    def _propose_karen_actions(self, agent: dict[str, Any], room: dict[str, Any], project: dict[str, Any] | None, message: dict[str, Any]) -> list[dict[str, Any]]:
+        """Model-assisted app action planning for phrasings the local parser missed.
+
+        Only the user-facing Karen uses this; the hidden consultant never gets
+        action access. Proposed action names and arguments are validated against
+        the fixed catalog before execution.
+        """
+        provider, model, reason = self._karen_brain(self._get_agent(KAREN_ID))
+        if not provider or reason or not model:
+            return []
+        content = str(message.get("content") or "").strip()
+        projects = [{"id": p["id"], "name": p["name"], "path": p["path"]} for p in self.list_projects()]
+        agents = []
+        for item in self.list_agents():
+            cfg = item.get("config") or {}
+            cons = cfg.get("consultant") if isinstance(cfg.get("consultant"), dict) else {}
+            enh = cfg.get("prompt_enhancer") if isinstance(cfg.get("prompt_enhancer"), dict) else {}
+            agents.append({
+                "id": item["id"], "name": item["name"], "role": item.get("role") or "",
+                "provider_id": item.get("provider_id") or cfg.get("brain_provider_id") or "",
+                "model": item.get("model") or cfg.get("brain_model") or "",
+                "consultant": {"enabled": bool(cons.get("enabled")), "provider_id": cons.get("provider_id") or "", "model": cons.get("model") or ""},
+                "prompt_enhancer": {"enabled": bool(enh.get("enabled")), "provider_id": enh.get("provider_id") or "", "model": enh.get("model") or ""},
+            })
+        providers = [{"id": p["id"], "name": p["name"], "kind": p["kind"], "status": p.get("status"), "models": (p.get("models") or [])[:20], "has_key": bool(p.get("has_key"))} for p in self.list_providers()]
+        rooms = []
+        for item in projects:
+            try:
+                rooms.extend({"id": r["id"], "name": r["name"], "project_id": r["project_id"]} for r in self.list_rooms(item["id"]))
+            except Exception:
+                continue
+        try:
+            schedules = [{"id": s["id"], "name": s["name"], "project_id": s["project_id"], "enabled": s["enabled"], "schedule": s["schedule_label"], "prompt": s["prompt"][:120]} for s in self.list_schedules()]
+        except Exception:
+            schedules = []
+        try:
+            goals = [{"id": g["id"], "project_id": g["project_id"], "status": g["status"], "goal": g["goal"][:160], "title": g.get("title") or ""} for g in self.list_goals(limit=8)]
+        except Exception:
+            goals = []
+        recent = [{"role": "user" if m.get("sender_type") == "user" else "agent", "content": str(m.get("content") or "")[:240]} for m in self.list_messages(room["id"], limit=5)]
+        settings_payload = {key: self.get_setting(key, default) for key, default in (("memory_mode", True), ("faith_love_layer", True), ("workspace_root", ""), ("infinity_interval", 45), ("infinity_use_model", True))}
+        state = {
+            "current_project_id": (project or {}).get("id") or "",
+            "current_room_id": room.get("id") or "",
+            "projects": projects,
+            "agents": agents,
+            "providers": providers,
+            "rooms": rooms[:30],
+            "schedules": schedules[:20],
+            "goals": goals,
+            "settings": settings_payload,
+            "recent_conversation": recent,
+        }
+        system = (
+            "You are the action planner for Karen, NeuroForge Studio's user-facing Super Agent. "
+            "Decide whether the user's latest message asks to perform an operation inside Studio from the catalog below. "
+            "Karen has the same app capabilities as the user; destructive operations will show an approval card automatically. "
+            "Return ONLY one JSON object: {\"actions\": [{\"action\": \"catalog.name\", \"args\": {...}, \"title\": \"short label\"}]}. "
+            "Return {\"actions\": []} when the message is ordinary conversation, a question, or work that should be answered/executed normally instead of an app operation. "
+            "Use only actions listed in the catalog, at most 4, with exact ids from the state or the user's message. Never invent IDs, paths, keys or completed results. "
+            "Do not write code or explain; output the JSON object only.\n\n"
+            "ACTION CATALOG:\n" + actions_catalog.catalog_text()
+        )
+        user = f"Current Studio state:\n{json.dumps(state, ensure_ascii=False)}\n\nUser message:\n{content}"
+        result = self._call_auxiliary_model(
+            provider=provider,
+            provider_id=str(provider.get("id") or ""),
+            model=model,
+            system=system,
+            user=user,
+            max_tokens=800,
+            timeout=75 if str(provider.get("kind") or "") in CLI_KINDS else 45,
+            purpose="karen_action_plan",
+            session_id=f"karen-actions-{room['id']}",
+            agent_id=KAREN_ID,
+            room_id=room["id"],
+        )
+        if not result.get("ok"):
+            return []
+        data = prompt_enhance._scan_json_object(str(result.get("text") or ""))
+        if not isinstance(data, dict):
+            return []
+        raw_actions = data.get("actions") if isinstance(data.get("actions"), list) else ([data] if data.get("action") else [])
+        return actions_catalog.filter_actions(raw_actions, limit=4)
 
     def _karen_model_reply(self, agent: dict[str, Any], room: dict[str, Any], project: dict[str, Any] | None, message: dict[str, Any], *, run_id: str | None = None, run_task_id: str | None = None, advisory: dict[str, Any] | None = None, prompt_override: str | None = None) -> AdapterReply:
         provider, model, reason = self._karen_brain(agent)
@@ -3320,23 +4064,12 @@ class StudioStore:
         return bool(self.db.query_one("SELECT id FROM run_tasks WHERE id = ?", (task_id,)))
 
     def _sync_run_tasks_from_todos(self, run_id: str, todos: list[dict[str, Any]]) -> None:
-        existing = self.db.query("SELECT id FROM run_tasks WHERE run_id = ? ORDER BY order_index, rowid", (run_id,))
-        for index, todo in enumerate(todos):
-            fields = {
-                "title": todo.get("title") or "کار",
-                "detail": todo.get("detail") or "",
-                "status": todo.get("status") or "todo",
-                "progress": int(todo.get("progress") or 0),
-                "result": "",
-            }
-            if index < len(existing):
-                self._update_run_task(existing[index]["id"], **fields)
-            else:
-                self._add_run_task(run_id, fields["title"], detail=fields["detail"], status=fields["status"], progress=fields["progress"])
-        for extra in existing[len(todos):]:
-            self.db.execute("DELETE FROM run_tasks WHERE id = ?", (extra["id"],))
-        self._recompute_run(run_id)
-        self._emit_run(run_id)
+        """OpenCode todowrite snapshots update the prompt's overall todo list.
+
+        Activity steps (tool calls, peer turns) stay in run_tasks so the Tasks
+        panel can show the todo checklist above what is happening right now.
+        """
+        self._replace_run_todos(run_id, todos, source="model")
 
     def _handle_cli_progress(self, run_id: str, task_id: str | None, event: dict[str, Any], state: dict[str, Any]) -> None:
         """Translate live OpenCode events into visible, human task progress."""
@@ -3474,8 +4207,11 @@ class StudioStore:
             if active_runs:
                 lines.append("- کارهای اخیر:")
                 for run in active_runs:
-                    task_bits = "، ".join(f"{task['title']} ({task['progress']}% {task['status']})" for task in run["tasks"][:4])
-                    lines.append(f"  - «{run['title'][:60]}»: `{run['status']}`، پیشرفت کل **{run['progress']}%**" + (f" — {task_bits}" if task_bits else ""))
+                    todo_rows = run.get("todos") or []
+                    todo_done = len([item for item in todo_rows if item.get("status") == "done"])
+                    current_todo = next((item for item in todo_rows if item.get("status") == "in_progress"), None)
+                    plan_bits = "، ".join(f"{item['title']} ({item.get('progress', 0)}%)" for item in todo_rows[:4])
+                    lines.append(f"  - «{run['title'][:60]}»: `{run['status']}`، پیشرفت کل **{run['progress']}%**؛ todo: {todo_done}/{len(todo_rows)}" + (f" — الان: {current_todo['title']}" if current_todo else (f" — {plan_bits}" if plan_bits else "")))
                     if run.get("meta", {}).get("last_retry"):
                         retry = run["meta"]["last_retry"]
                         lines.append(f"    - تلاش مجدد {retry.get('attempt')}/{self.retry_policy.max_retries}: {retry.get('error', '')[:120]}")
@@ -3523,6 +4259,18 @@ class StudioStore:
     def _execute_karen_action(self, action: dict[str, Any], *, room: dict[str, Any], project: dict[str, Any] | None, run_id: str | None, task_id: str | None, advisory: dict[str, Any] | None, original_message: str = "") -> dict[str, Any]:
         name = action.get("action") or ""
         args = action.get("args") or {}
+        destructive = {"project.delete", "room.delete", "agent.delete", "provider.delete", "memory.delete", "reference.delete", "references.delete", "schedule.delete", "task.delete"}
+        if name in destructive and not args.get("_approved"):
+            interaction = self._create_interaction(
+                run_id=run_id,
+                room_id=room["id"],
+                agent_id=KAREN_ID,
+                kind="approval",
+                title=f"تأیید کارن برای {name}",
+                prompt=f"کارن می‌خواهد این عملیات را انجام دهد: {name} {json.dumps(args, ensure_ascii=False)[:700]}",
+                action={"type": "karen_app_action", "action": name, "args": {**args, "_approved": True}},
+            )
+            return {"ok": True, "waiting": True, "text": f"برای انجام `{name}` تأیید تو را می‌خواهم؛ کارت تأیید بالا را ببین و اگر موافقی تأیید کن.", "interaction": interaction}
         if name == "clarify":
             question = str(args.get("question") or "برای ادامه به اطلاعات بیشتری نیاز دارم.")
             interaction = self._create_interaction(run_id=run_id, room_id=room["id"], agent_id=KAREN_ID, kind="question", title="Karen needs a detail", prompt=question, action={"type": "clarify_resume", "original": original_message})
@@ -3808,6 +4556,332 @@ class StudioStore:
             ok = bool(result.get("ok"))
             detail = result.get("detail") or result.get("error") or ("انجام شد" if ok else "ناموفق")
             return {"ok": ok, "text": f"نتیجهٔ اقدام `{args.get('action')}`: {detail}"}
+        if name == "project.update":
+            project_id = str(args.get("project_id") or (project or {}).get("id") or "")
+            if not project_id:
+                raise ValueError("project_id مشخص نیست.")
+            payload = {key: args[key] for key in ("name", "description", "category") if key in args and args[key] is not None}
+            if not payload:
+                return {"ok": False, "text": "فیلدی برای تغییر پروژه مشخص نشده است."}
+            updated = self.update_project(project_id, payload)
+            return {"ok": True, "text": f"پروژهٔ **{updated['name']}** به‌روزرسانی شد."}
+        if name == "project.delete":
+            project_id = str(args.get("project_id") or (project or {}).get("id") or "")
+            if not project_id:
+                raise ValueError("project_id مشخص نیست.")
+            existing_project = self.get_project(project_id)
+            self.delete_project(project_id)
+            return {"ok": True, "text": f"پروژهٔ **{existing_project['name']}** حذف شد (فایل‌های روی دیسک دست‌نخورده ماندند)."}
+        if name == "room.update":
+            room_id = str(args.get("room_id") or room.get("id") or "")
+            payload = {key: args[key] for key in ("name", "category", "description", "kind", "auto_dispatch") if key in args and args[key] is not None}
+            if not payload:
+                return {"ok": False, "text": "فیلدی برای تغییر اتاق مشخص نشده است."}
+            updated = self.update_room(room_id, payload)
+            return {"ok": True, "text": f"اتاق **{updated['name']}** به‌روزرسانی شد."}
+        if name == "room.delete":
+            room_id = str(args.get("room_id") or "")
+            if not room_id:
+                raise ValueError("room_id مشخص نیست.")
+            existing_room = self.get_room(room_id)
+            self.delete_room(room_id)
+            return {"ok": True, "text": f"اتاق **{existing_room['name']}** حذف شد."}
+        if name == "room.assign":
+            room_id = str(args.get("room_id") or "")
+            if not room_id:
+                raise ValueError("room_id مشخص نیست.")
+            agent_ids = [str(item) for item in (args.get("agent_ids") or []) if item]
+            updated = self.assign_room_agents(room_id, agent_ids)
+            return {"ok": True, "text": f"اعضای اتاق **{updated['name']}** به‌روزرسانی شد ({len(updated.get('agents') or [])} ایجنت)."}
+        if name == "room.message":
+            room_id = str(args.get("room_id") or room.get("id") or "")
+            content = str(args.get("content") or "").strip()
+            if not room_id or not content:
+                raise ValueError("room_id و متن پیام لازم است.")
+            message = self.post_message(room_id, {"content": content, "recipient_id": str(args.get("recipient_id") or "all"), "dispatch": True})
+            return {"ok": True, "text": f"پیام در اتاق **{self.get_room(room_id)['name']}** ثبت و برای بررسی ارسال شد.", "message_id": message["id"]}
+        if name == "agent.list":
+            entries = [item for item in self.list_agents() if not item.get("internal")]
+            lines = [f"- **{item['name']}** ({item.get('role') or 'Agent'}) — `{item.get('model') or item.get('engine') or 'n/a'}` · `{item.get('status')}`" for item in entries[:20]]
+            return {"ok": True, "text": "ایجنت‌ها:\n" + "\n".join(lines)}
+        if name == "agent.update":
+            agent_id = str(args.get("agent_id") or "")
+            if not agent_id:
+                raise ValueError("agent_id مشخص نیست.")
+            payload: dict[str, Any] = {}
+            for key in ("name", "role", "provider_id", "model", "config"):
+                if key in args and args[key] is not None:
+                    payload[key] = args[key]
+            if "config" in payload and isinstance(payload["config"], dict):
+                payload["config"] = _loads(_dumps(payload["config"]), {})
+            if not payload:
+                return {"ok": False, "text": "فیلدی برای تغییر ایجنت مشخص نشده است."}
+            updated = self.update_agent(agent_id, payload)
+            return {"ok": True, "text": f"ایجنت **{updated['name']}** به‌روزرسانی شد (مدل `{updated.get('model') or ''}`)."}
+        if name == "agent.configure":
+            agent_id = str(args.get("agent_id") or KAREN_ID)
+            feature = str(args.get("feature") or "")
+            if feature not in {"prompt_enhancer", "consultant"}:
+                raise ValueError("feature باید prompt_enhancer یا consultant باشد.")
+            target = self._get_agent(agent_id)
+            enabled = bool(args.get("enabled"))
+            if not enabled:
+                normalized_cfg: dict[str, Any] = {"enabled": False}
+            else:
+                provider_id = str(args.get("provider_id") or "").strip()
+                model_name = str(args.get("model") or "").strip()
+                if not provider_id:
+                    provider, brain_model, _reason = self._main_model_for_agent(target)
+                    if not provider:
+                        raise ValueError("برای فعال‌کردن این قابلیت یک پرووایدر مدل لازم است.")
+                    provider_id = str(provider.get("id") or "")
+                    model_name = model_name or brain_model
+                raw_cfg: dict[str, Any] = {"enabled": True, "provider_id": provider_id, "model": model_name}
+                for key in ("max_tokens", "timeout_seconds", "context_chars", "allow_questions", "max_questions"):
+                    if key in args and args[key] is not None:
+                        raw_cfg[key] = args[key]
+                normalized_cfg = self._normalize_prompt_enhancer_config(raw_cfg) if feature == "prompt_enhancer" else self._normalize_consultant_config(raw_cfg)
+                if not normalized_cfg:
+                    raise ValueError("تنظیمات نامعتبر است.")
+            updated = self.update_agent(agent_id, {"config": {feature: normalized_cfg if normalized_cfg else {"enabled": False}}})
+            model_label = (updated.get("config") or {}).get(feature) or {}
+            state_label = "روشن" if model_label.get("enabled") else "خاموش"
+            label = "Prompt Enhancer" if feature == "prompt_enhancer" else "مشاور پنهانی"
+            extra = f" با مدل `{model_label.get('model')}`" if model_label.get("enabled") and model_label.get("model") else ""
+            return {"ok": True, "text": f"{label} برای **{updated['name']}** {state_label} شد{extra}."}
+        if name == "agent.action":
+            agent_id = str(args.get("agent_id") or "")
+            if not agent_id:
+                raise ValueError("agent_id مشخص نیست.")
+            updated = self.agent_action(agent_id, str(args.get("action") or "start"))
+            return {"ok": True, "text": f"وضعیت **{updated['name']}** به `{updated.get('status')}` تغییر کرد."}
+        if name == "agent.delete":
+            agent_id = str(args.get("agent_id") or "")
+            existing_agent = self._get_agent(agent_id)
+            self.delete_agent(agent_id)
+            return {"ok": True, "text": f"ایجنت **{existing_agent['name']}** حذف شد."}
+        if name == "provider.test":
+            provider_id = str(args.get("provider_id") or "")
+            if not provider_id:
+                raise ValueError("provider_id مشخص نیست.")
+            result = self.test_provider(provider_id)
+            outcome = result.get("result") if isinstance(result.get("result"), dict) else result
+            ok = bool(outcome.get("ok"))
+            return {"ok": ok, "text": f"تست پرووایدر **{self.get_provider(provider_id)['name']}**: {'موفق' if ok else 'ناموفق'} ({outcome.get('detail') or outcome.get('version') or ''})".strip()}
+        if name == "provider.update":
+            provider_id = str(args.get("provider_id") or "")
+            if not provider_id:
+                raise ValueError("provider_id مشخص نیست.")
+            payload = {key: args[key] for key in ("name", "base_url", "models", "config") if key in args and args[key] is not None}
+            if not payload:
+                return {"ok": False, "text": "فیلدی برای تغییر پرووایدر مشخص نشده است."}
+            updated = self.update_provider(provider_id, payload)
+            return {"ok": True, "text": f"پرووایدر **{updated['name']}** به‌روزرسانی شد."}
+        if name == "provider.delete":
+            provider_id = str(args.get("provider_id") or "")
+            if not provider_id:
+                raise ValueError("provider_id مشخص نیست.")
+            existing_provider = self.get_provider(provider_id)
+            self.delete_provider(provider_id)
+            return {"ok": True, "text": f"پرووایدر **{existing_provider['name']}** حذف شد."}
+        if name == "task.create":
+            resolved_project = self._resolve_karen_project(args.get("project_id"), room)
+            task = self.create_task(resolved_project["id"], {
+                "title": str(args.get("title") or args.get("description") or "کار جدید")[:240],
+                "description": str(args.get("description") or ""),
+                "status": str(args.get("status") or "backlog"),
+                "priority": str(args.get("priority") or "normal"),
+                "owner_agent_id": args.get("owner_agent_id") or None,
+                "evidence": str(args.get("evidence") or ""),
+            })
+            return {"ok": True, "text": f"به تسک‌های پروژهٔ **{resolved_project['name']}** اضافه شد: «{task['title']}»."}
+        if name == "task.update":
+            task_id = str(args.get("task_id") or "")
+            if not task_id:
+                raise ValueError("task_id مشخص نیست.")
+            payload = {key: args[key] for key in ("title", "description", "status", "priority", "owner_agent_id", "evidence") if key in args and args[key] is not None}
+            task = self.update_task(task_id, payload)
+            return {"ok": True, "text": f"تسک «{task['title']}» به‌روزرسانی شد (`{task['status']}`)."}
+        if name == "task.delete":
+            task_id = str(args.get("task_id") or "")
+            if not task_id:
+                raise ValueError("task_id مشخص نیست.")
+            self.delete_task(task_id)
+            return {"ok": True, "text": "تسک حذف شد."}
+        if name == "task.list":
+            resolved_project = self._resolve_karen_project(args.get("project_id"), room)
+            tasks = self.list_tasks(resolved_project["id"])
+            if not tasks:
+                return {"ok": True, "text": f"تسک‌های پروژهٔ **{resolved_project['name']}** خالی است."}
+            lines = [f"- [{item['status']}] **{item['title']}** ({item.get('priority') or 'normal'})" for item in tasks[:20]]
+            return {"ok": True, "text": f"تسک‌های پروژهٔ **{resolved_project['name']}** ({len(tasks)}):\n" + "\n".join(lines)}
+        if name == "memory.delete":
+            entry_id = str(args.get("entry_id") or "")
+            if not entry_id:
+                raise ValueError("entry_id مشخص نیست.")
+            self.delete_memory(entry_id)
+            return {"ok": True, "text": "آیتم حافظه حذف شد."}
+        if name == "settings.get":
+            payload = self.list_settings()
+            lines = [f"- `{key}`: {json.dumps(value, ensure_ascii=False)}" for key, value in sorted(payload.items())]
+            return {"ok": True, "text": "تنظیمات فعلی Studio:\n" + "\n".join(lines)}
+        if name == "settings.update":
+            allowed_keys = {"memory_mode", "faith_love_layer", "workspace_root", "infinity_interval", "infinity_use_model"}
+            updates = {key: args[key] for key in allowed_keys if key in args}
+            if not updates:
+                return {"ok": False, "text": "هیچ تنظیم قابل‌تغییری مشخص نشده است."}
+            if "memory_mode" in updates:
+                updates["memory_mode"] = bool(updates["memory_mode"])
+            if "faith_love_layer" in updates:
+                updates["faith_love_layer"] = bool(updates["faith_love_layer"])
+            if "infinity_use_model" in updates:
+                updates["infinity_use_model"] = bool(updates["infinity_use_model"])
+            if "infinity_interval" in updates:
+                updates["infinity_interval"] = max(0.02, min(float(updates["infinity_interval"]), 3600.0))
+            if "workspace_root" in updates:
+                updates["workspace_root"] = str(updates["workspace_root"] or "")
+            for key, value in updates.items():
+                self.set_setting(key, value)
+            self.emit("settings.changed", updates)
+            return {"ok": True, "text": "تنظیمات ذخیره شد: " + "، ".join(f"`{key}`={value}" for key, value in updates.items())}
+        if name in {"reference.add_folder", "references.add_folder"}:
+            resolved_project = self._resolve_karen_project(args.get("project_id"), room)
+            folder = self.create_reference_folder(
+                path=str(args.get("path") or ""),
+                project_id=resolved_project["id"],
+                agent_id=str(args.get("agent_id") or "") or None,
+                title=str(args.get("title") or ""),
+            )
+            return {"ok": True, "text": f"پوشهٔ مرجع **{folder['title']}** (`{folder['path']}`) ثبت شد و در پس‌زمینه index می‌شود؛ از این به بعد خودکار در یادگیری و پاسخ‌ها استفاده می‌شود.", "reference_id": folder["id"]}
+        if name in {"reference.add_file", "references.add_file"}:
+            resolved_project = self._resolve_karen_project(args.get("project_id"), room)
+            raw_path = str(args.get("path") or "").strip()
+            if not raw_path:
+                raise ValueError("مسیر فایل مشخص نیست.")
+            candidate = Path(raw_path).expanduser()
+            if not candidate.is_absolute():
+                candidate = Path(resolved_project["path"]) / candidate
+            candidate = candidate.resolve()
+            if not candidate.is_file():
+                raise ValueError(f"فایل پیدا نشد: {candidate}")
+            if candidate.stat().st_size > 80 * 1024 * 1024:
+                raise ValueError("فایل از سقف ۸۰ مگابایت بزرگ‌تر است.")
+            record = self.create_reference(project_id=resolved_project["id"], agent_id=str(args.get("agent_id") or "") or None, title=str(args.get("title") or candidate.stem), filename=candidate.name, mime=mimetypes.guess_type(candidate.name)[0] or "", data=candidate.read_bytes())
+            return {"ok": True, "text": f"فایل مرجع **{record['title']}** (`{record['filename']}`) ثبت شد و در پس‌زمینه یاد گرفته می‌شود.", "reference_id": record["id"]}
+        if name in {"reference.reindex", "references.reindex"}:
+            source_id = str(args.get("source_id") or "")
+            record = self.reindex_reference(source_id)
+            return {"ok": True, "text": f"مرجع **{record['title']}** دوباره در حال index شدن است."}
+        if name in {"reference.delete", "references.delete"}:
+            source_id = str(args.get("source_id") or "")
+            row = self.get_reference(source_id, include_chunks=False)
+            self.delete_reference(source_id)
+            return {"ok": True, "text": f"مرجع **{row['title']}** حذف شد."}
+        if name == "goal.start":
+            resolved_project = self._resolve_karen_project(args.get("project_id"), room)
+            goal_text = str(args.get("goal") or "").strip()
+            if not goal_text:
+                raise ValueError("متن هدف مشخص نیست.")
+            run = self.start_goal(resolved_project["id"], {
+                "goal": goal_text,
+                "acceptance_criteria": str(args.get("acceptance_criteria") or ""),
+                "verify_command": str(args.get("verify_command") or ""),
+                "max_runtime_seconds": args.get("max_runtime_seconds") or 21600,
+                "cooldown_seconds": args.get("cooldown_seconds") if args.get("cooldown_seconds") is not None else 2,
+                "agent_id": str(args.get("agent_id") or KAREN_ID),
+                "room_id": str(args.get("room_id") or room.get("id") or ""),
+            })
+            if run.get("status") in {"running", "pausing", "stopping"}:
+                return {"ok": True, "text": f"حالت هدف برای پروژهٔ **{resolved_project['name']}** فعال است (تلاش {run.get('iteration', 0)}). تا رسیدن واقعی به هدف، یا گزارش مانع بیرونی، یا توقف تو ادامه می‌دهم و تا آن موقع پاسخ نهایی نمی‌دهم.\n**هدف:** {run.get('goal', '')[:400]}", "goal_id": run.get("id")}
+            return {"ok": True, "text": f"وضعیت حالت هدف: `{run.get('status')}` — تلاش {run.get('iteration', 0)}.", "goal_id": run.get("id")}
+        if name == "goal.pause":
+            resolved_project = self._resolve_karen_project(args.get("project_id"), room)
+            run = self.pause_goal(resolved_project["id"])
+            if not run:
+                return {"ok": True, "text": "حالت هدفی برای توقف موقت پیدا نشد."}
+            return {"ok": True, "text": f"حالت هدف پروژهٔ **{resolved_project['name']}** موقتاً متوقف شد (تلاش {run.get('iteration', 0)})؛ همهٔ تلاش‌ها ذخیره شد و با Resume ادامه می‌دهد."}
+        if name == "goal.resume":
+            resolved_project = self._resolve_karen_project(args.get("project_id"), room)
+            try:
+                run = self.resume_goal(resolved_project["id"], options={"max_runtime_seconds": args.get("max_runtime_seconds")} if args.get("max_runtime_seconds") else None)
+            except ValueError as exc:
+                return {"ok": False, "text": str(exc)}
+            return {"ok": True, "text": f"حالت هدف پروژهٔ **{resolved_project['name']}** از سر گرفته شد؛ تلاش {run.get('iteration', 0)} و وضعیت `{run.get('status')}`."}
+        if name == "goal.stop":
+            resolved_project = self._resolve_karen_project(args.get("project_id"), room)
+            run = self.stop_goal(resolved_project["id"])
+            if not run:
+                return {"ok": True, "text": "حالت هدف فعالی پیدا نشد."}
+            return {"ok": True, "text": f"حالت هدف متوقف شد؛ وضعیت `{run.get('status')}`، تلاش‌ها {run.get('iteration', 0)}." + (f" گزارش: `{run.get('output_path')}`" if run.get("output_path") else "")}
+        if name == "goal.status":
+            resolved_project = self._resolve_karen_project(args.get("project_id"), room)
+            run = self.get_goal(resolved_project["id"])
+            if not run:
+                return {"ok": True, "text": f"برای پروژهٔ **{resolved_project['name']}** هنوز حالت هدفی شروع نشده است."}
+            lines = [f"حالت هدف پروژهٔ **{resolved_project['name']}**: وضعیت `{run.get('status')}`، تلاش‌ها **{run.get('iteration', 0)}**", f"**هدف:** {str(run.get('goal') or '')[:500]}"]
+            for item in (run.get("attempts") or [])[-4:]:
+                lines.append(f"- تلاش {item.get('iteration')} [{item.get('status')}]: {str(item.get('summary') or '')[:220]}" + (f" | شاهد: {str(item.get('evidence') or '')[:180]}" if item.get("evidence") else ""))
+            if run.get("last_error"):
+                lines.append(f"آخرین پیام/خطا: {str(run.get('last_error'))[:260]}")
+            if run.get("output_path"):
+                lines.append(f"گزارش: `{run.get('output_path')}`")
+            return {"ok": True, "text": "\n".join(lines)}
+        if name == "schedule.create":
+            resolved_project = self._resolve_karen_project(args.get("project_id"), room)
+            payload = {**args, "project_id": resolved_project["id"]}
+            payload.setdefault("agent_id", KAREN_ID)
+            job = self.create_schedule(payload)
+            return {"ok": True, "text": f"زمان‌بندی **{job['name']}** ساخته شد: {job['schedule_label']}؛ اجرای بعدی: `{job.get('next_run_at') or '—'}`.\nکار: {job['prompt'][:300]}", "job_id": job["id"]}
+        if name == "schedule.list":
+            project_id = args.get("project_id") or None
+            jobs = self.list_schedules(project_id=project_id or None)
+            if not jobs:
+                return {"ok": True, "text": "هیچ کار زمان‌بندی‌شده‌ای ثبت نشده است."}
+            lines = [f"- **{job['name']}** (`{'فعال' if job['enabled'] else 'متوقف'}`) — {job['schedule_label']} · بعدی: `{job.get('next_run_at') or '—'}` · آخرین وضعیت: `{job.get('last_status') or '—'}`" for job in jobs[:20]]
+            return {"ok": True, "text": f"کارهای زمان‌بندی‌شده ({len(jobs)}):\n" + "\n".join(lines)}
+        if name == "schedule.update":
+            job_id = str(args.get("job_id") or "")
+            payload = {key: value for key, value in args.items() if key in {"name", "prompt", "agent_id", "room_id", "enabled", "schedule_kind", "interval_seconds", "time_of_day", "weekdays", "cron_expr"}}
+            job = self.update_schedule(job_id, payload)
+            return {"ok": True, "text": f"زمان‌بندی **{job['name']}** به‌روزرسانی شد: {job['schedule_label']} ({'فعال' if job['enabled'] else 'متوقف'})."}
+        if name == "schedule.pause":
+            job = self.update_schedule(str(args.get("job_id") or ""), {"enabled": False})
+            return {"ok": True, "text": f"زمان‌بندی **{job['name']}** متوقف شد."}
+        if name == "schedule.resume":
+            job = self.update_schedule(str(args.get("job_id") or ""), {"enabled": True})
+            return {"ok": True, "text": f"زمان‌بندی **{job['name']}** دوباره فعال شد؛ اجرای بعدی: `{job.get('next_run_at') or '—'}`."}
+        if name == "schedule.run":
+            result = self.run_schedule_now(str(args.get("job_id") or ""))
+            if result.get("status") == "error":
+                return {"ok": False, "text": f"اجرای زمان‌بندی ناموفق بود: {result.get('error')}"}
+            if result.get("status") == "skipped_busy":
+                return {"ok": True, "text": "اجرای قبلی این زمان‌بندی هنوز تمام نشده؛ این نوبت رد شد."}
+            return {"ok": True, "text": "زمان‌بندی همین حالا اجرا شد و پیامش به اتاق مربوطه فرستاده شد."}
+        if name == "schedule.delete":
+            job_id = str(args.get("job_id") or "")
+            job = self.get_schedule(job_id)
+            self.delete_schedule(job_id)
+            return {"ok": True, "text": f"زمان‌بندی **{job['name']}** حذف شد."}
+        if name == "run.cancel_active":
+            run_id = str(args.get("run_id") or "")
+            target = None
+            if run_id:
+                target = self.get_run(run_id)
+            else:
+                room_id = str(args.get("room_id") or room.get("id") or "")
+                project_id = str(args.get("project_id") or (project or {}).get("id") or "")
+                runs = self.list_runs(room_id=room_id or None, project_id=project_id or None, limit=20) if (room_id or project_id) else self.list_runs(limit=20)
+                target = next((item for item in runs if item.get("status") in {"running", "waiting_input"}), None)
+            if not target:
+                return {"ok": True, "text": "کار در حال اجرایی برای توقف پیدا نشد."}
+            self.cancel_run(target["id"])
+            return {"ok": True, "text": f"کار «{target.get('title', '')[:60]}» متوقف شد."}
+        if name == "run.list":
+            runs = self.list_runs(room_id=args.get("room_id") or None, project_id=args.get("project_id") or None, limit=10)
+            if not runs:
+                return {"ok": True, "text": "کاری ثبت نشده است."}
+            lines = [f"- «{run['title'][:60]}» — `{run['status']}`، {run['progress']}%، todo: {len(run.get('todos') or [])} ({sum(1 for todo in (run.get('todos') or []) if todo.get('status') == 'done')} انجام‌شده)" for run in runs]
+            return {"ok": True, "text": "کارهای اخیر:\n" + "\n".join(lines)}
         return {"ok": False, "text": f"این اقدام برای کارن تعریف نشده است: {name}"}
 
     # ====================================================== file attachments
@@ -3943,6 +5017,25 @@ class StudioStore:
             path.write_text(str(action.get("content") or ""), encoding="utf-8")
             self._audit(provider_id=None, provider_name="system-files", metadata={"kind": "approved_write_file", "path": str(path), "interaction_id": interaction["id"]})
             return f"User approved. File written: {path}"
+        if kind == "karen_app_action":
+            room_id = interaction.get("room_id")
+            if not room_id:
+                return "Approved, but no room context is available."
+            try:
+                room = self.get_room(room_id)
+                project = self.get_project(room["project_id"])
+                result = self._execute_karen_action(
+                    {"action": str(action.get("action") or ""), "args": action.get("args") or {}},
+                    room=room,
+                    project=project,
+                    run_id=interaction.get("run_id"),
+                    task_id=None,
+                    advisory=None,
+                    original_message=str(action.get("title") or ""),
+                )
+                return str(result.get("text") or "Action completed.")
+            except Exception as exc:
+                return f"Approved action failed: {type(exc).__name__}: {exc}"
         return "User completed the requested step."
 
     def respond_interaction(self, interaction_id: str, *, response: str = "", decision: str = "") -> dict[str, Any]:
@@ -3988,6 +5081,24 @@ class StudioStore:
                     self._finish_run(interaction["run_id"], status="completed", summary=f"User responded: {user_text[:120]}")
             except Exception:
                 pass
+        action_type = str((interaction.get("action") or {}).get("type") or "")
+        if kind == "approval" and status == "approved" and action_type == "karen_app_action" and interaction.get("room_id"):
+            try:
+                agent_row = self._get_agent(interaction.get("agent_id") or KAREN_ID)
+                self._insert_message(
+                    interaction["room_id"],
+                    sender_type="agent",
+                    sender_id=agent_row["id"],
+                    sender_name=str(agent_row.get("name") or "Karen"),
+                    recipient_id="all",
+                    kind="report",
+                    content=user_text,
+                    artifact={"interaction_response": interaction_id, "interaction_kind": kind, "decision": status, "action": "karen-action-approved", "ok": True},
+                    requires_response=False,
+                )
+            except Exception:
+                pass
+            return {"interaction": updated, "message": None, "continuation_queued": False}
         if interaction.get("room_id") and kind != "approval" or (kind == "approval" and status == "approved"):
             try:
                 queued = self._insert_message(
@@ -4296,6 +5407,10 @@ class StudioStore:
             "tasks": [
                 {"id": task["id"], "title": task["title"], "status": task["status"], "progress": task["progress"], "detail": task.get("detail") or "", "owner_agent_id": task.get("owner_agent_id")}
                 for task in run.get("tasks") or []
+            ],
+            "todos": [
+                {"id": todo["id"], "title": todo["title"], "status": todo["status"], "progress": todo["progress"], "detail": todo.get("detail") or ""}
+                for todo in run.get("todos") or []
             ],
             "created_at": run["created_at"],
             "updated_at": run.get("updated_at"),
@@ -4892,6 +6007,875 @@ class StudioStore:
         self.emit("infinity.updated", {"run": result})
         return result
 
+    # ====================================================== Cron Jobs
+    def _schedule_from_row(self, row: dict[str, Any]) -> dict[str, Any]:
+        item = dict(row)
+        item["weekdays"] = _loads(item.pop("weekdays_json", "[]"), [])
+        item["enabled"] = bool(item.get("enabled", 1))
+        item["next_run_at"] = item.get("next_run_at") or ""
+        item["schedule_label"] = scheduling.describe_schedule(item)
+        return item
+
+    def list_schedules(self, project_id: str | None = None) -> list[dict[str, Any]]:
+        if project_id:
+            rows = self.db.query("SELECT * FROM scheduled_jobs WHERE project_id = ? ORDER BY created_at DESC, rowid DESC", (project_id,))
+        else:
+            rows = self.db.query("SELECT * FROM scheduled_jobs ORDER BY created_at DESC, rowid DESC")
+        return [self._schedule_from_row(row) for row in rows]
+
+    def get_schedule(self, job_id: str) -> dict[str, Any]:
+        row = self.db.query_one("SELECT * FROM scheduled_jobs WHERE id = ?", (job_id,))
+        if not row:
+            raise KeyError(f"Scheduled job not found: {job_id}")
+        return self._schedule_from_row(row)
+
+    def create_schedule(self, data: dict[str, Any]) -> dict[str, Any]:
+        payload = dict(data or {})
+        if isinstance(payload.get("schedule"), dict):
+            payload = {**payload, **payload["schedule"]}
+        prompt = str(payload.get("prompt") or payload.get("task") or "").strip()
+        if not prompt:
+            raise ValueError("Schedule prompt is required.")
+        project_id = str(payload.get("project_id") or "").strip()
+        if not project_id:
+            raise ValueError("project_id is required for a scheduled job.")
+        self.get_project(project_id)
+        agent_id = str(payload.get("agent_id") or KAREN_ID).strip() or KAREN_ID
+        self._get_agent(agent_id)
+        room_id = str(payload.get("room_id") or "").strip()
+        if room_id:
+            room = self.get_room(room_id)
+            if room["project_id"] != project_id:
+                raise ValueError("Room does not belong to this project.")
+        name = re.sub(r"\s+", " ", str(payload.get("name") or prompt[:60])).strip()[:160] or "Scheduled job"
+        fields = scheduling.normalize_job(payload)
+        enabled = bool(payload.get("enabled", True))
+        next_run_at = scheduling.to_iso(scheduling.compute_next_run(fields)) if enabled else ""
+        job_id = _id("job")
+        ts = now()
+        self.db.execute(
+            "INSERT INTO scheduled_jobs (id,name,project_id,room_id,agent_id,prompt,schedule_kind,interval_seconds,time_of_day,weekdays_json,cron_expr,enabled,next_run_at,last_run_at,last_status,last_error,last_message_id,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                job_id, name, project_id, room_id or None, agent_id, prompt[:4000], fields["schedule_kind"],
+                fields["interval_seconds"], fields["time_of_day"], _dumps(fields["weekdays"]), fields["cron_expr"],
+                1 if enabled else 0, next_run_at, None, "", "", "", ts, ts,
+            ),
+        )
+        job = self.get_schedule(job_id)
+        self.emit("schedules.changed", {"job_id": job_id, "project_id": project_id})
+        self.add_timeline(project_id=project_id, room_id=room_id or None, agent_id=agent_id, type="schedule.created", title=f"Scheduled job created: {name}", detail=f"{job['schedule_label']} → {prompt[:160]}", payload={"job_id": job_id})
+        return job
+
+    def update_schedule(self, job_id: str, data: dict[str, Any]) -> dict[str, Any]:
+        raw = self.db.query_one("SELECT * FROM scheduled_jobs WHERE id = ?", (job_id,))
+        if not raw:
+            raise KeyError(f"Scheduled job not found: {job_id}")
+        payload = dict(data or {})
+        if isinstance(payload.get("schedule"), dict):
+            payload = {**payload, **payload["schedule"]}
+        current_fields = {
+            "schedule_kind": raw["schedule_kind"],
+            "interval_seconds": raw["interval_seconds"],
+            "time_of_day": raw["time_of_day"],
+            "weekdays": _loads(raw["weekdays_json"], []),
+            "cron_expr": raw["cron_expr"],
+        }
+        schedule_touched = any(key in payload for key in ("schedule_kind", "interval_seconds", "time_of_day", "weekdays", "cron_expr"))
+        fields = scheduling.normalize_job(payload, existing=current_fields) if schedule_touched else current_fields
+        updates: dict[str, Any] = {}
+        if "name" in payload and payload["name"] is not None:
+            updates["name"] = re.sub(r"\s+", " ", str(payload["name"])).strip()[:160] or raw["name"]
+        if "prompt" in payload and payload["prompt"] is not None:
+            prompt = str(payload["prompt"]).strip()
+            if not prompt:
+                raise ValueError("Schedule prompt cannot be empty.")
+            updates["prompt"] = prompt[:4000]
+        if "agent_id" in payload and payload["agent_id"] is not None:
+            agent_id = str(payload["agent_id"] or KAREN_ID).strip() or KAREN_ID
+            self._get_agent(agent_id)
+            updates["agent_id"] = agent_id
+        if "room_id" in payload:
+            room_id = str(payload.get("room_id") or "").strip()
+            if room_id:
+                room = self.get_room(room_id)
+                if room["project_id"] != raw["project_id"]:
+                    raise ValueError("Room does not belong to this project.")
+            updates["room_id"] = room_id or None
+        enabled_before = bool(raw["enabled"])
+        enabled = bool(payload.get("enabled", enabled_before))
+        updates["enabled"] = 1 if enabled else 0
+        updates.update({
+            "schedule_kind": fields["schedule_kind"],
+            "interval_seconds": int(fields["interval_seconds"]),
+            "time_of_day": fields["time_of_day"],
+            "weekdays_json": _dumps(fields["weekdays"]),
+            "cron_expr": fields["cron_expr"],
+        })
+        if enabled and (schedule_touched or not enabled_before or not raw.get("next_run_at")):
+            updates["next_run_at"] = scheduling.to_iso(scheduling.compute_next_run(fields))
+        elif not enabled:
+            updates["next_run_at"] = ""
+        else:
+            updates["next_run_at"] = raw.get("next_run_at") or ""
+        updates["updated_at"] = now()
+        assignments = ", ".join(f"{key} = ?" for key in updates)
+        self.db.execute(f"UPDATE scheduled_jobs SET {assignments} WHERE id = ?", [*updates.values(), job_id])
+        job = self.get_schedule(job_id)
+        self.emit("schedules.changed", {"job_id": job_id, "project_id": raw["project_id"]})
+        self.add_timeline(project_id=raw["project_id"], room_id=raw.get("room_id"), agent_id=raw.get("agent_id"), type="schedule.updated", title=f"Scheduled job updated: {job['name']}", detail=f"{job['schedule_label']} · {'enabled' if job['enabled'] else 'paused'}", payload={"job_id": job_id})
+        return job
+
+    def delete_schedule(self, job_id: str) -> dict[str, Any]:
+        raw = self.db.query_one("SELECT * FROM scheduled_jobs WHERE id = ?", (job_id,))
+        if not raw:
+            raise KeyError(f"Scheduled job not found: {job_id}")
+        self.db.execute("DELETE FROM scheduled_jobs WHERE id = ?", (job_id,))
+        self.emit("schedules.changed", {"job_id": job_id, "project_id": raw.get("project_id")})
+        self.add_timeline(project_id=raw.get("project_id"), room_id=raw.get("room_id"), agent_id=raw.get("agent_id"), type="schedule.deleted", title=f"Scheduled job deleted: {raw.get('name')}", payload={"job_id": job_id})
+        return {"deleted": job_id}
+
+    def _scheduled_room(self, job: dict[str, Any]) -> dict[str, Any]:
+        room_id = str(job.get("room_id") or "").strip()
+        if room_id:
+            try:
+                return self.get_room(room_id)
+            except KeyError:
+                pass
+        project_id = job["project_id"]
+        agent_id = str(job.get("agent_id") or KAREN_ID)
+        row = self.db.query_one("SELECT id FROM projects_rooms WHERE project_id = ? AND name = 'Scheduled Jobs' ORDER BY created_at LIMIT 1", (project_id,))
+        if row:
+            room = self.get_room(row["id"])
+            ids = [agent["id"] for agent in room.get("agents") or []]
+            if agent_id not in ids:
+                ids.append(agent_id)
+                self.assign_room_agents(room["id"], ids)
+                room = self.get_room(room["id"])
+            return room
+        return self.create_room(project_id, {"name": "Scheduled Jobs", "kind": "task", "category": "Automation", "description": "Chat room where cron jobs post their prompts and results.", "agent_ids": [agent_id], "auto_dispatch": False})
+
+    def _trigger_schedule_job(self, job_row: dict[str, Any], now_dt: datetime, *, dispatch: bool = True) -> dict[str, Any]:
+        job = self._schedule_from_row(job_row)
+        ts = scheduling.to_iso(now_dt)
+        job_id = job["id"]
+        if not dispatch:
+            self.db.execute("UPDATE scheduled_jobs SET last_run_at = ?, last_status = ?, updated_at = ? WHERE id = ?", (ts, "dry_run", ts, job_id))
+            return {"job_id": job_id, "status": "dry_run"}
+        last_mid = str(job.get("last_message_id") or "")
+        if last_mid:
+            runs = self.db.query("SELECT id, status FROM runs WHERE trigger_message_id = ?", (last_mid,))
+            if any(run.get("status") in {"queued", "running", "waiting_input"} for run in runs):
+                self.db.execute("UPDATE scheduled_jobs SET last_run_at = ?, last_status = 'skipped_busy', last_error = '', updated_at = ? WHERE id = ?", (ts, ts, job_id))
+                self.emit("schedules.changed", {"job_id": job_id, "project_id": job["project_id"]})
+                return {"job_id": job_id, "status": "skipped_busy"}
+        try:
+            room = self._scheduled_room(job)
+            agent_id = str(job.get("agent_id") or KAREN_ID)
+            message = self.post_message(room["id"], {
+                "content": job["prompt"],
+                "recipient_id": agent_id,
+                "sender_type": "user",
+                "sender_name": f"زمان‌بند: {job['name']}"[:120],
+                "kind": "command",
+                "artifact": {"origin": "schedule", "scheduled_job_id": job_id, "scheduled_job_name": job["name"]},
+                "dispatch": False,
+            })
+            self.db.execute("UPDATE scheduled_jobs SET last_run_at = ?, last_status = 'dispatched', last_error = '', last_message_id = ?, updated_at = ? WHERE id = ?", (ts, message["id"], ts, job_id))
+            try:
+                self._intake_dispatch(message["id"])
+            except Exception as exc:
+                self.db.execute("UPDATE scheduled_jobs SET last_status = 'error', last_error = ?, updated_at = ? WHERE id = ?", (f"{type(exc).__name__}: {exc}"[:500], ts, job_id))
+                raise
+            self.emit("schedules.changed", {"job_id": job_id, "project_id": job["project_id"]})
+            self.add_timeline(project_id=job["project_id"], room_id=room["id"], agent_id=agent_id, type="schedule.triggered", title=f"Scheduled job ran: {job['name']}", detail=f"{job['schedule_label']} → {job['prompt'][:160]}", payload={"job_id": job_id, "message_id": message["id"]})
+            return {"job_id": job_id, "status": "dispatched", "message_id": message["id"], "room_id": room["id"]}
+        except Exception as exc:
+            error = f"{type(exc).__name__}: {exc}"[:600]
+            self.db.execute("UPDATE scheduled_jobs SET last_run_at = ?, last_status = 'error', last_error = ?, updated_at = ? WHERE id = ?", (ts, error, ts, job_id))
+            self.emit("schedules.changed", {"job_id": job_id, "project_id": job.get("project_id")})
+            return {"job_id": job_id, "status": "error", "error": error}
+
+    def run_due_schedules(self, now_dt: datetime | None = None, *, dispatch: bool = True) -> list[dict[str, Any]]:
+        now_utc = now_dt or datetime.now(UTC)
+        if now_utc.tzinfo is None:
+            now_utc = now_utc.replace(tzinfo=UTC)
+        now_utc = now_utc.astimezone(UTC)
+        now_iso = scheduling.to_iso(now_utc)
+        rows = self.db.query("SELECT * FROM scheduled_jobs WHERE enabled = 1 AND next_run_at IS NOT NULL AND next_run_at != '' AND next_run_at <= ? ORDER BY next_run_at ASC", (now_iso,))
+        results: list[dict[str, Any]] = []
+        for row in rows:
+            fields = {
+                "schedule_kind": row["schedule_kind"],
+                "interval_seconds": row["interval_seconds"],
+                "time_of_day": row["time_of_day"],
+                "weekdays": _loads(row["weekdays_json"], []),
+                "cron_expr": row["cron_expr"],
+            }
+            try:
+                next_iso = scheduling.to_iso(scheduling.compute_next_run(fields, after=now_utc))
+            except Exception:
+                next_iso = ""
+            self.db.execute("UPDATE scheduled_jobs SET next_run_at = ?, updated_at = ? WHERE id = ?", (next_iso, now_iso, row["id"]))
+            result = self._trigger_schedule_job(row, now_utc, dispatch=dispatch)
+            result["next_run_at"] = next_iso
+            results.append(result)
+        return results
+
+    def run_schedule_now(self, job_id: str) -> dict[str, Any]:
+        row = self.db.query_one("SELECT * FROM scheduled_jobs WHERE id = ?", (job_id,))
+        if not row:
+            raise KeyError(f"Scheduled job not found: {job_id}")
+        return self._trigger_schedule_job(row, datetime.now(UTC), dispatch=True)
+
+    def _start_scheduler(self) -> None:
+        def ticker() -> None:
+            try:
+                tick = max(1.0, float(os.environ.get("STUDIO_SCHEDULER_TICK_SECONDS", "10")))
+            except ValueError:
+                tick = 10.0
+            while not self._scheduler_stop.is_set():
+                try:
+                    self.run_due_schedules()
+                except Exception:
+                    pass
+                self._scheduler_stop.wait(tick)
+        threading.Thread(target=ticker, daemon=True, name="studio-scheduler").start()
+
+    # ====================================================== Goal Mode
+    def _goal_from_row(self, row: dict[str, Any] | None) -> dict[str, Any] | None:
+        if not row:
+            return None
+        item = dict(row)
+        item["attempts"] = _loads(item.pop("attempts_json", "[]"), [])
+        item["use_model"] = bool(item.get("use_model", 1))
+        item["elapsed_seconds"] = float(item.get("elapsed_seconds") or 0)
+        item["max_runtime_seconds"] = int(item.get("max_runtime_seconds") or 21600)
+        item["cooldown_seconds"] = float(item.get("cooldown_seconds") or 0)
+        item["last_attempt"] = item["attempts"][-1] if item["attempts"] else None
+        return item
+
+    def _goal_row(self, *, project_id: str | None = None, goal_id: str | None = None) -> dict[str, Any] | None:
+        if goal_id:
+            return self.db.query_one("SELECT * FROM goal_runs WHERE id = ?", (goal_id,))
+        if project_id:
+            return self.db.query_one(
+                "SELECT * FROM goal_runs WHERE project_id = ? ORDER BY CASE WHEN status IN ('running','pausing','stopping','paused','blocked') THEN 0 ELSE 1 END, started_at DESC, rowid DESC LIMIT 1",
+                (project_id,),
+            )
+        return self.db.query_one("SELECT * FROM goal_runs ORDER BY started_at DESC, rowid DESC LIMIT 1")
+
+    def get_goal(self, project_id: str) -> dict[str, Any] | None:
+        return self._goal_from_row(self._goal_row(project_id=project_id))
+
+    def list_goals(self, project_id: str | None = None, limit: int = 20) -> list[dict[str, Any]]:
+        if project_id:
+            rows = self.db.query("SELECT * FROM goal_runs WHERE project_id = ? ORDER BY started_at DESC, rowid DESC LIMIT ?", (project_id, max(1, min(int(limit), 100))))
+        else:
+            rows = self.db.query("SELECT * FROM goal_runs ORDER BY started_at DESC, rowid DESC LIMIT ?", (max(1, min(int(limit), 100)),))
+        return [self._goal_from_row(row) or {} for row in rows]
+
+    def _recover_goal_runs(self) -> None:
+        try:
+            rows = self.db.query("SELECT id FROM goal_runs WHERE status IN ('running','pausing','stopping')")
+        except Exception:
+            return
+        for row in rows:
+            if row["id"] in self._goal_context:
+                continue
+            try:
+                self.db.execute("UPDATE goal_runs SET status = 'paused', last_error = 'Recovered after app restart; press Resume to continue.', updated_at = ? WHERE id = ?", (now(), row["id"]))
+            except Exception:
+                continue
+
+    def _goal_resolve_model(self, agent: dict[str, Any], options: dict[str, Any]) -> tuple[dict[str, Any] | None, str, str]:
+        provider_id = str(options.get("provider_id") or "").strip()
+        model = str(options.get("model") or "").strip()
+        brain_provider: dict[str, Any] | None = None
+        brain_model = ""
+        brain_reason = ""
+        if agent.get("id") == KAREN_ID or (agent.get("config") or {}).get("super"):
+            brain_provider, brain_model, brain_reason = self._karen_brain(agent)
+        if not provider_id and brain_provider:
+            provider_id = str(brain_provider.get("id") or "")
+            model = model or brain_model
+        if not provider_id:
+            pid = str(agent.get("provider_id") or "").strip()
+            if pid:
+                provider_id = pid
+                model = model or str(agent.get("model") or "")
+        if not provider_id:
+            return None, "", brain_reason or "No model provider is connected for Goal Mode."
+        row = self.db.query_one("SELECT * FROM providers WHERE id = ?", (provider_id,))
+        if not row:
+            return None, "", "Goal Mode provider no longer exists."
+        provider = self._provider_from_row(row)
+        if str(provider.get("kind") or "") not in ({"openai-compatible", "ollama-local"} | CLI_KINDS):
+            return None, "", "Goal Mode needs a model provider such as OpenCode, an OpenAI-compatible API or Ollama."
+        model = model or str((provider.get("config") or {}).get("default_model") or "")
+        if not model and provider.get("models"):
+            model = str(provider["models"][0])
+        if not model:
+            return None, "", "Choose a model for Goal Mode."
+        return provider, model, ""
+
+    def start_goal(self, project_id: str, options: dict[str, Any] | None = None) -> dict[str, Any]:
+        options = dict(options or {})
+        goal_text = str(options.get("goal") or "").strip()
+        if not goal_text:
+            raise ValueError("Goal Mode needs a clear goal (what counts as the result).")
+        project = self.get_project(project_id)
+        if not Path(project["path"]).is_dir():
+            raise ValueError(f"Project folder does not exist: {project['path']}")
+        agent_id = str(options.get("agent_id") or KAREN_ID).strip() or KAREN_ID
+        agent = self._get_agent(agent_id)
+        with self._goal_lock:
+            active = self.db.query_one("SELECT * FROM goal_runs WHERE project_id = ? AND status IN ('running','pausing','stopping') ORDER BY started_at DESC LIMIT 1", (project_id,))
+            if active:
+                return self._goal_from_row(active) or {}
+            provider, model, reason = self._goal_resolve_model(agent, options)
+            if not provider:
+                raise ValueError(reason or "Goal Mode is not connected to a model.")
+            try:
+                max_runtime = int(float(options.get("max_runtime_seconds") if options.get("max_runtime_seconds") is not None else 21600))
+            except (TypeError, ValueError):
+                max_runtime = 21600
+            max_runtime = max(1, min(max_runtime, 7 * 86400))
+            try:
+                cooldown = float(options.get("cooldown_seconds") if options.get("cooldown_seconds") is not None else 2.0)
+            except (TypeError, ValueError):
+                cooldown = 2.0
+            cooldown = max(0.0, min(cooldown, 300.0))
+            room_id = str(options.get("room_id") or "").strip()
+            if room_id:
+                room = self.get_room(room_id)
+                if room["project_id"] != project_id:
+                    raise ValueError("Room does not belong to this project.")
+            else:
+                row = self.db.query_one("SELECT id FROM projects_rooms WHERE project_id = ? AND name = 'Goal Mode' ORDER BY created_at LIMIT 1", (project_id,))
+                if row:
+                    room_id = row["id"]
+                else:
+                    room = self.create_room(project_id, {
+                        "name": "Goal Mode",
+                        "kind": "task",
+                        "category": "Research",
+                        "description": "Persistent Goal Mode runs. Reports appear here when the goal is achieved, blocked or stopped.",
+                        "agent_ids": [agent_id],
+                        "auto_dispatch": False,
+                    })
+                    room_id = room["id"]
+            acceptance = str(options.get("acceptance_criteria") or "").strip()[:2000]
+            verify_command = str(options.get("verify_command") or "").strip()[:800]
+            title = str(options.get("title") or goal_text[:80]).strip()[:160]
+            goal_id = _id("goal")
+            ts = now()
+            self.db.execute(
+                "INSERT INTO goal_runs (id,project_id,room_id,agent_id,title,goal,acceptance_criteria,verify_command,max_runtime_seconds,cooldown_seconds,use_model,provider_id,model,status,iteration,attempts_json,output_path,last_error,elapsed_seconds,session_id,started_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (goal_id, project_id, room_id, agent_id, title, goal_text[:4000], acceptance, verify_command, max_runtime, cooldown, 1, str(provider["id"]), model, "running", 0, "[]", "", "", 0, "", ts, ts),
+            )
+            ev = threading.Event()
+            self._goal_context[goal_id] = {"event": ev, "mode": "stop"}
+            threading.Thread(target=self._goal_loop, args=(goal_id, ev), daemon=True, name=f"goal-{goal_id}").start()
+            result = self._goal_from_row(self._goal_row(goal_id=goal_id)) or {}
+            self.add_timeline(project_id=project_id, room_id=room_id, agent_id=agent_id, type="goal.started", title=f"Goal Mode started: {project['name']}", detail=goal_text[:240], payload={"goal_id": goal_id, "max_runtime_seconds": max_runtime, "verify_command": bool(verify_command)})
+            self.emit("goal.updated", {"goal": result})
+            return result
+
+    def pause_goal(self, project_id: str | None = None, *, goal_id: str | None = None, wait_seconds: float = 8.0) -> dict[str, Any] | None:
+        with self._goal_lock:
+            row = self._goal_row(project_id=project_id, goal_id=goal_id)
+            if not row:
+                return None
+            if row["status"] not in {"running", "pausing", "stopping"}:
+                return self._goal_from_row(row)
+            ctx = self._goal_context.get(row["id"])
+            if not ctx:
+                ts = now()
+                self.db.execute("UPDATE goal_runs SET status = 'paused', updated_at = ? WHERE id = ?", (ts, row["id"]))
+                updated = self._goal_from_row(self._goal_row(goal_id=row["id"]))
+                self.emit("goal.updated", {"goal": updated})
+                return updated
+            ctx["mode"] = "pause"
+            if row["status"] == "running":
+                self.db.execute("UPDATE goal_runs SET status = 'pausing', updated_at = ? WHERE id = ? AND status = 'running'", (now(), row["id"]))
+            ctx["event"].set()
+        goal_id_value = row["id"]
+        deadline = time.time() + max(0.0, wait_seconds)
+        while time.time() < deadline:
+            latest = self.db.query_one("SELECT * FROM goal_runs WHERE id = ?", (goal_id_value,))
+            if latest and latest["status"] not in {"running", "pausing", "stopping"}:
+                return self._goal_from_row(latest)
+            time.sleep(0.08)
+        return self._goal_from_row(self.db.query_one("SELECT * FROM goal_runs WHERE id = ?", (goal_id_value,)))
+
+    def stop_goal(self, project_id: str | None = None, *, goal_id: str | None = None, wait_seconds: float = 8.0) -> dict[str, Any] | None:
+        row = self._goal_row(project_id=project_id, goal_id=goal_id)
+        if not row:
+            return None
+        if row["status"] in {"achieved", "stopped"}:
+            return self._goal_from_row(row)
+        ctx = self._goal_context.get(row["id"])
+        goal_id_value = row["id"]
+        if not ctx:
+            project = self.get_project(row["project_id"])
+            agent = self._get_agent(row["agent_id"])
+            return self._finalize_goal(goal_id_value, project, agent, None, "stopped", reason="user_stop")
+        ctx["mode"] = "stop"
+        if row["status"] in {"running", "pausing"}:
+            self.db.execute("UPDATE goal_runs SET status = 'stopping', updated_at = ? WHERE id = ? AND status IN ('running', 'pausing')", (now(), goal_id_value))
+        ctx["event"].set()
+        if row["status"] in {"running", "pausing"}:
+            self.emit("goal.updated", {"goal": self._goal_from_row(self.db.query_one("SELECT * FROM goal_runs WHERE id = ?", (goal_id_value,)))})
+        deadline = time.time() + max(0.0, wait_seconds)
+        while time.time() < deadline:
+            latest = self.db.query_one("SELECT * FROM goal_runs WHERE id = ?", (goal_id_value,))
+            if latest and latest["status"] not in {"running", "pausing", "stopping"}:
+                return self._goal_from_row(latest)
+            time.sleep(0.08)
+        return self._goal_from_row(self.db.query_one("SELECT * FROM goal_runs WHERE id = ?", (goal_id_value,)))
+
+    def resume_goal(self, project_id: str | None = None, *, goal_id: str | None = None, options: dict[str, Any] | None = None) -> dict[str, Any]:
+        options = dict(options or {})
+        with self._goal_lock:
+            row = self._goal_row(project_id=project_id, goal_id=goal_id)
+            if not row:
+                raise ValueError("No Goal Mode run found to resume.")
+            if row["status"] in {"running", "pausing", "stopping"}:
+                return self._goal_from_row(row) or {}
+            if row["status"] == "achieved":
+                raise ValueError("This goal was already achieved. Start a new goal instead.")
+            updates: list[str] = ["status = ?", "last_error = ?", "stopped_at = NULL", "finished_at = NULL", "updated_at = ?"]
+            params: list[Any] = ["running", "", now()]
+            if options.get("max_runtime_seconds") is not None:
+                try:
+                    max_runtime = max(1, min(int(float(options["max_runtime_seconds"])), 7 * 86400))
+                    updates.append("max_runtime_seconds = ?")
+                    params.append(max_runtime)
+                except (TypeError, ValueError):
+                    pass
+            if options.get("cooldown_seconds") is not None:
+                try:
+                    cooldown = max(0.0, min(float(options["cooldown_seconds"]), 300.0))
+                    updates.append("cooldown_seconds = ?")
+                    params.append(cooldown)
+                except (TypeError, ValueError):
+                    pass
+            params.append(row["id"])
+            self.db.execute(f"UPDATE goal_runs SET {', '.join(updates)} WHERE id = ?", params)
+            ev = threading.Event()
+            self._goal_context[row["id"]] = {"event": ev, "mode": "stop"}
+            threading.Thread(target=self._goal_loop, args=(row["id"], ev), daemon=True, name=f"goal-{row['id']}").start()
+            result = self._goal_from_row(self._goal_row(goal_id=row["id"])) or {}
+            self.emit("goal.updated", {"goal": result})
+            self.add_timeline(project_id=row["project_id"], room_id=row.get("room_id"), agent_id=row.get("agent_id"), type="goal.resumed", title=f"Goal Mode resumed: {row['title']}", detail=f"continuing from attempt {row.get('iteration')} with {len(_loads(row.get('attempts_json'), []))} prior attempt(s)", payload={"goal_id": row["id"]})
+            return result
+
+    def _goal_prompt(self, row: dict[str, Any], project: dict[str, Any], agent: dict[str, Any], attempts: list[dict[str, Any]], iteration: int, max_runtime: int) -> str:
+        last_next = str((attempts[-1] if attempts else {}).get("next_step") or "")
+        query = f"{row.get('goal') or ''} {row.get('acceptance_criteria') or ''} {last_next}"
+        try:
+            reference_block = str(self.reference_context(agent["id"], project["id"], query, budget_chars=2600).get("text") or "")
+        except Exception:
+            reference_block = ""
+        advisory_block = ""
+        try:
+            advisory = self._neuroforge_advisory_for(project, query or str(row.get("goal") or ""))
+            if advisory.get("ok"):
+                advisory_block = ctxopt.build_neuroforge_prompt_block("plan", str(advisory.get("compact") or ""))
+        except Exception:
+            advisory_block = ""
+        combined_context = "\n\n".join(part for part in (reference_block, advisory_block) if part)
+        prompt = goal_support.build_goal_prompt(
+            goal=str(row.get("goal") or ""),
+            acceptance_criteria=str(row.get("acceptance_criteria") or ""),
+            verify_command=str(row.get("verify_command") or ""),
+            project_name=str(project.get("name") or ""),
+            project_path=str(project.get("path") or ""),
+            iteration=iteration,
+            attempts=attempts,
+            reference_block=combined_context,
+            max_runtime_seconds=max_runtime,
+        )
+        return prompt
+
+    def _execute_goal_attempt(self, goal_row: dict[str, Any], project: dict[str, Any], agent: dict[str, Any], provider: dict[str, Any] | None, model: str, prompt: str, iteration: int, cancel_event: threading.Event) -> dict[str, Any]:
+        """Run one substantive Goal Mode attempt (CLI agent with tools, or chat model)."""
+        started = time.perf_counter()
+        if not provider:
+            return {"ok": False, "text": "", "error": "Goal provider is unavailable.", "session_id": goal_row.get("session_id") or "", "latency_ms": 0}
+        kind = str(provider.get("kind") or "")
+        if kind in CLI_KINDS:
+            pseudo = dict(agent)
+            pseudo["engine"] = kind
+            pseudo["provider_id"] = provider["id"]
+            pseudo["model"] = model
+            reply = cli_agents.respond(
+                agent=pseudo,
+                provider=provider,
+                prompt=prompt,
+                project_path=project["path"],
+                session_id=str(goal_row.get("session_id") or ""),
+                attachments=[],
+                progress=None,
+                cancel_event=cancel_event,
+            )
+            session_id = str((reply.evidence or {}).get("session_id") or goal_row.get("session_id") or "")
+            latency_ms = int((reply.evidence or {}).get("duration_ms") or (time.perf_counter() - started) * 1000)
+            ok = bool(reply.ok)
+            error = "" if ok else str((reply.evidence or {}).get("raw_error") or reply.text or "Goal attempt failed")[:600]
+            usage = {"prompt_tokens": ctxopt.estimate_tokens(prompt), "completion_tokens": ctxopt.estimate_tokens(reply.text)}
+            try:
+                self._record_usage(str(provider["id"]), model, usage, int((reply.evidence or {}).get("cache_hit_tokens") or 0), source="goal_mode")
+                self._audit(provider_id=str(provider["id"]), provider_name=str(provider.get("name") or provider["id"]), host="", model=model, metadata={"kind": "goal_mode_iteration", "goal_id": goal_row.get("id"), "iteration": iteration, "ok": ok, "latency_ms": latency_ms})
+            except Exception:
+                pass
+            return {"ok": ok, "text": str(reply.text or ""), "error": error, "session_id": session_id, "latency_ms": latency_ms, "cancelled": bool(cancel_event.is_set() or (reply.evidence or {}).get("cancelled"))}
+        try:
+            provider_config = provider.get("config") or {}
+            timeout = max(30, min(600, int(provider_config.get("timeout_seconds") or 300)))
+        except (TypeError, ValueError):
+            timeout = 300
+        result = openai_compatible.chat_completion(
+            provider,
+            model=model,
+            messages=[
+                {"role": "system", "content": "You are working in persistent Goal Mode inside NeuroForge Studio. Use the goal contract in the user message and finish with the required four-line GOAL_STATUS block."},
+                {"role": "user", "content": prompt},
+            ],
+            timeout=timeout,
+            max_tokens=2000,
+            session_id=f"goal-{goal_row.get('id') or 'run'}",
+        )
+        ok = bool(result.get("ok"))
+        text = str(result.get("text") or "")
+        error = "" if ok else str(result.get("error") or "Goal model call failed")[:600]
+        latency_ms = int(result.get("latency_ms") or (time.perf_counter() - started) * 1000)
+        usage = result.get("usage") if isinstance(result.get("usage"), dict) else {}
+        if usage or text:
+            try:
+                if not usage:
+                    usage = {"prompt_tokens": ctxopt.estimate_tokens(prompt), "completion_tokens": ctxopt.estimate_tokens(text)}
+                self._record_usage(str(provider["id"]), model, usage, int(result.get("cache_hit_tokens") or 0), source="goal_mode")
+                self._audit(provider_id=str(provider["id"]), provider_name=str(provider.get("name") or provider["id"]), host=urlparse(str(provider.get("base_url") or "")).netloc, model=model, metadata={"kind": "goal_mode_iteration", "goal_id": goal_row.get("id"), "iteration": iteration, "ok": ok, "latency_ms": latency_ms})
+            except Exception:
+                pass
+        return {"ok": ok, "text": text, "error": error, "session_id": goal_row.get("session_id") or "", "latency_ms": latency_ms, "cancelled": bool(cancel_event.is_set())}
+
+    def _goal_loop(self, run_id: str, ev: threading.Event) -> None:
+        ctx_ref = self._goal_context.get(run_id) or {"event": ev, "mode": "stop"}
+        row = self.db.query_one("SELECT * FROM goal_runs WHERE id = ?", (run_id,))
+        if not row:
+            self._goal_context.pop(run_id, None)
+            return
+        project = self.get_project(row["project_id"])
+        agent = self._get_agent(row["agent_id"])
+        provider_row = self.db.query_one("SELECT * FROM providers WHERE id = ?", (row.get("provider_id") or "",))
+        provider = self._provider_from_row(provider_row) if provider_row else None
+        model = str(row.get("model") or "")
+        attempts: list[dict[str, Any]] = _loads(row.get("attempts_json"), [])
+        iteration = int(row.get("iteration") or 0)
+        elapsed = float(row.get("elapsed_seconds") or 0)
+        session_id = str(row.get("session_id") or "")
+        max_runtime = int(row.get("max_runtime_seconds") or 21600)
+        cooldown = float(row.get("cooldown_seconds") or 0)
+        consecutive_errors = 0
+        last_tick = time.monotonic()
+        try:
+            while not ev.is_set():
+                now_mono = time.monotonic()
+                elapsed += max(0.0, now_mono - last_tick)
+                last_tick = now_mono
+                if elapsed >= max_runtime:
+                    self._finalize_goal(run_id, project, agent, provider, "paused", attempts=attempts, iteration=iteration, elapsed=elapsed, session_id=session_id, reason="time_limit")
+                    return
+                iteration += 1
+                started = time.perf_counter()
+                ts_start = now()
+                prompt = self._goal_prompt(row, project, agent, attempts, iteration, max_runtime)
+                result = self._execute_goal_attempt({**row, "session_id": session_id}, project, agent, provider, model, prompt, iteration, ev)
+                elapsed += max(0.0, time.monotonic() - last_tick)
+                last_tick = time.monotonic()
+                session_id = str(result.get("session_id") or session_id)
+                mode_after = str(ctx_ref.get("mode") or "stop")
+                if result.get("cancelled") or ev.is_set():
+                    if mode_after == "pause":
+                        self._finalize_goal(run_id, project, agent, provider, "paused", attempts=attempts, iteration=iteration, elapsed=elapsed, session_id=session_id, reason="user_pause")
+                    else:
+                        self._finalize_goal(run_id, project, agent, provider, "stopped", attempts=attempts, iteration=iteration, elapsed=elapsed, session_id=session_id, reason="user_stop")
+                    return
+                duration_ms = int((time.perf_counter() - started) * 1000)
+                if not result.get("ok"):
+                    consecutive_errors += 1
+                    error_text = str(result.get("error") or "Goal attempt failed")[:600]
+                    attempt = {"iteration": iteration, "at": ts_start, "duration_ms": duration_ms, "status": "error", "summary": error_text, "evidence": "", "next_step": "", "verify": {}, "error": error_text}
+                    attempts.append(attempt)
+                    attempts = attempts[-80:]
+                    self.db.execute(
+                        "UPDATE goal_runs SET iteration = ?, attempts_json = ?, elapsed_seconds = ?, session_id = ?, last_error = ?, updated_at = ? WHERE id = ?",
+                        (iteration, _dumps(attempts), elapsed, session_id, error_text, now(), run_id),
+                    )
+                    self.emit("goal.updated", {"goal": self._goal_from_row(self.db.query_one("SELECT * FROM goal_runs WHERE id = ?", (run_id,)))})
+                    if consecutive_errors >= 3:
+                        self._finalize_goal(run_id, project, agent, provider, "blocked", attempts=attempts, iteration=iteration, elapsed=elapsed, session_id=session_id, reason="provider_errors")
+                        return
+                    if ev.wait(min(cooldown, 2.0)):
+                        continue
+                    last_tick = time.monotonic()
+                    continue
+                consecutive_errors = 0
+                parsed = goal_support.parse_goal_attempt(str(result.get("text") or ""))
+                attempt_status = parsed["status"]
+                summary = parsed["summary"] or ""
+                evidence = parsed["evidence"] or ""
+                next_step = parsed["next_step"] or ""
+                verify_info: dict[str, Any] = {}
+                if attempt_status == "reached":
+                    if row.get("verify_command"):
+                        verify_result = self._run_system_command(str(row["verify_command"]), cwd=project["path"], timeout=180)
+                        verify_ok = bool(verify_result.get("ok")) and int(verify_result.get("exit_code") or 0) == 0
+                        verify_info = {"ok": verify_ok, "exit_code": verify_result.get("exit_code"), "output_preview": (str(verify_result.get("stdout") or "") + "\n" + str(verify_result.get("stderr") or "")).strip()[:1200]}
+                        if not verify_ok:
+                            attempt_status = "verification_failed"
+                            next_step = next_step or f"Independent verification failed (exit {verify_result.get('exit_code')}); fix the failures and re-run `{row.get('verify_command')}`."
+                            evidence = (evidence + " | verify: " + str(verify_result.get("stderr") or verify_result.get("stdout") or "failed")[:500]).strip(" |")
+                        else:
+                            evidence = (evidence + " | verify: passed").strip(" |")
+                attempt = {
+                    "iteration": iteration,
+                    "at": ts_start,
+                    "duration_ms": duration_ms,
+                    "status": attempt_status,
+                    "summary": summary[:1200],
+                    "evidence": evidence[:1600],
+                    "next_step": next_step[:800],
+                    "verify": verify_info,
+                    "had_marker": bool(parsed.get("had_marker")),
+                }
+                attempts.append(attempt)
+                attempts = attempts[-80:]
+                last_error = ""
+                if attempt_status == "not_reached" and not summary:
+                    summary = "The agent finished an attempt without demonstrating that the goal is reached."
+                    attempt["summary"] = summary
+                self.db.execute(
+                    "UPDATE goal_runs SET iteration = ?, attempts_json = ?, elapsed_seconds = ?, session_id = ?, last_error = ?, updated_at = ? WHERE id = ?",
+                    (iteration, _dumps(attempts), elapsed, session_id, last_error, now(), run_id),
+                )
+                updated_row = self._goal_from_row(self.db.query_one("SELECT * FROM goal_runs WHERE id = ?", (run_id,)))
+                self.emit("goal.updated", {"goal": updated_row})
+                if attempt_status == "reached":
+                    self._finalize_goal(run_id, project, agent, provider, "achieved", attempts=attempts, iteration=iteration, elapsed=elapsed, session_id=session_id, reason="goal_reached")
+                    return
+                if attempt_status == "blocked":
+                    self._finalize_goal(run_id, project, agent, provider, "blocked", attempts=attempts, iteration=iteration, elapsed=elapsed, session_id=session_id, reason="reported_blocked")
+                    return
+                if cooldown > 0:
+                    if ev.wait(cooldown):
+                        last_tick = time.monotonic()
+                        continue
+                    last_tick = time.monotonic()
+            mode_after_loop = str(ctx_ref.get("mode") or "stop")
+            status = "paused" if mode_after_loop == "pause" else "stopped"
+            self._finalize_goal(run_id, project, agent, provider, status, attempts=attempts, iteration=iteration, elapsed=elapsed, session_id=session_id, reason="user_pause" if status == "paused" else "user_stop")
+        except Exception as exc:
+            try:
+                error = f"{type(exc).__name__}: {exc}"[:600]
+                self.db.execute("UPDATE goal_runs SET last_error = ?, updated_at = ? WHERE id = ?", (error, now(), run_id))
+                self._finalize_goal(run_id, project, agent, provider, "failed", attempts=attempts, iteration=iteration, elapsed=elapsed, session_id=session_id, reason="error")
+            except Exception:
+                pass
+        finally:
+            if self._goal_context.get(run_id) is ctx_ref:
+                self._goal_context.pop(run_id, None)
+
+    def _goal_report_text(self, row: dict[str, Any], project: dict[str, Any], status: str, attempts: list[dict[str, Any]], iteration: int, elapsed: float, reason: str) -> str:
+        lines = [
+            f"# Goal Mode report — {project.get('name') or row.get('project_id')}",
+            "",
+            f"- Goal: {row.get('goal') or ''}",
+        ]
+        if row.get("acceptance_criteria"):
+            lines.append(f"- Acceptance criteria: {row.get('acceptance_criteria')}")
+        if row.get("verify_command"):
+            lines.append(f"- Verification command: `{row.get('verify_command')}`")
+        lines += [
+            f"- Final status: {status} ({reason})",
+            f"- Attempts: {iteration}",
+            f"- Active seconds: {round(elapsed, 1)}",
+            f"- Provider / model: {row.get('provider_id') or 'n/a'} / {row.get('model') or 'n/a'}",
+            f"- Written at: {now()}",
+            "",
+            "## Attempts",
+            "",
+        ]
+        if not attempts:
+            lines.append("_No completed attempts._")
+        for item in attempts:
+            lines.append(f"### Attempt {item.get('iteration')} — {item.get('status')}")
+            lines.append("")
+            if item.get("summary"):
+                lines.append(f"- Summary: {item.get('summary')}")
+            if item.get("evidence"):
+                lines.append(f"- Evidence: {item.get('evidence')}")
+            if item.get("next_step"):
+                lines.append(f"- Next step: {item.get('next_step')}")
+            if item.get("verify"):
+                lines.append(f"- Verify: ok={item['verify'].get('ok')} exit={item['verify'].get('exit_code')}")
+            lines.append("")
+        return "\n".join(lines)
+
+    def _finalize_goal(
+        self,
+        run_id: str,
+        project: dict[str, Any],
+        agent: dict[str, Any],
+        provider: dict[str, Any] | None,
+        status: str,
+        *,
+        attempts: list[dict[str, Any]] | None = None,
+        iteration: int | None = None,
+        elapsed: float | None = None,
+        session_id: str | None = None,
+        reason: str = "",
+    ) -> dict[str, Any]:
+        row = self.db.query_one("SELECT * FROM goal_runs WHERE id = ?", (run_id,))
+        if not row:
+            raise KeyError(f"Goal run not found: {run_id}")
+        attempts = attempts if attempts is not None else _loads(row.get("attempts_json"), [])
+        iteration = int(iteration if iteration is not None else (row.get("iteration") or 0))
+        elapsed = float(elapsed if elapsed is not None else (row.get("elapsed_seconds") or 0))
+        session_id = session_id if session_id is not None else str(row.get("session_id") or "")
+        ts = now()
+        output_path = ""
+        root = Path(project.get("path") or "")
+        if root.is_dir():
+            report_file = root / "GOAL_MODE_REPORT.md"
+            try:
+                report_file.write_text(self._goal_report_text(row, project, status, attempts, iteration, elapsed, reason), encoding="utf-8")
+                output_path = str(report_file)
+            except OSError:
+                output_path = ""
+        last_attempt = attempts[-1] if attempts else {}
+        last_error = ""
+        if status == "paused" and reason == "time_limit":
+            last_error = f"Time guard reached after {int(elapsed)}s; the goal is not confirmed achieved. Resume to continue."
+        elif status == "blocked":
+            if reason == "provider_errors":
+                last_error = f"Paused after 3 consecutive provider errors: {str(row.get('last_error') or '')[:240]}"
+            else:
+                last_error = str(last_attempt.get("summary") or "Agent reported an external blocker.")[:500]
+        elif status == "failed":
+            last_error = str(row.get("last_error") or "Goal Mode stopped with an unexpected error.")[:500]
+        stopped_at = ts if status in {"achieved", "stopped", "failed"} else (row.get("stopped_at") if status == "paused" else None)
+        finished_at = ts if status in {"achieved", "stopped", "failed"} else None
+        if status == "blocked":
+            stopped_at = ts
+            finished_at = None
+        self.db.execute(
+            "UPDATE goal_runs SET status = ?, iteration = ?, attempts_json = ?, output_path = ?, last_error = ?, elapsed_seconds = ?, session_id = ?, stopped_at = ?, finished_at = ?, updated_at = ? WHERE id = ?",
+            (status, iteration, _dumps(attempts), output_path, last_error, elapsed, session_id, stopped_at, finished_at, ts, run_id),
+        )
+        result = self._goal_from_row(self.db.query_one("SELECT * FROM goal_runs WHERE id = ?", (run_id,))) or {}
+        language = reply_style.detect_language(str(row.get("goal") or ""))
+        fa = language == "fa"
+        room_id = row.get("room_id")
+        message_id = ""
+        if room_id and self.db.query_one("SELECT id FROM projects_rooms WHERE id = ?", (room_id,)):
+            content = ""
+            ok_flag = False
+            if status == "achieved":
+                summary = str(last_attempt.get("summary") or "هدف محقق شد." if fa else last_attempt.get("summary") or "Goal achieved.")
+                evidence = str(last_attempt.get("evidence") or "")
+                verify = last_attempt.get("verify") if isinstance(last_attempt.get("verify"), dict) else {}
+                if fa:
+                    lines = [
+                        "✅ **هدف حالت هدف محقق شد.**",
+                        f"**هدف:** {str(row.get('goal') or '')[:500]}",
+                        f"**نتیجه:** {summary[:700]}",
+                    ]
+                    if evidence:
+                        lines.append(f"**شاهد:** {evidence[:700]}")
+                    if verify:
+                        lines.append(f"**تأیید مستقل:** {'موفق' if verify.get('ok') else 'ناموفق'} (exit {verify.get('exit_code')})")
+                    lines.append(f"**تلاش‌ها:** {iteration} — گزارش کامل: `{Path(output_path).name if output_path else 'GOAL_MODE_REPORT.md'}`")
+                else:
+                    lines = [
+                        "✅ **Goal Mode achieved the goal.**",
+                        f"**Goal:** {str(row.get('goal') or '')[:500]}",
+                        f"**Result:** {summary[:700]}",
+                    ]
+                    if evidence:
+                        lines.append(f"**Evidence:** {evidence[:700]}")
+                    if verify:
+                        lines.append(f"**Independent verification:** {'passed' if verify.get('ok') else 'failed'} (exit {verify.get('exit_code')})")
+                    lines.append(f"**Attempts:** {iteration} — full report: `{Path(output_path).name if output_path else 'GOAL_MODE_REPORT.md'}`")
+                content = "\n".join(lines)
+                ok_flag = True
+            elif status == "paused":
+                if reason == "time_limit":
+                    if fa:
+                        content = f"⏸ **سقف زمان این دورهٔ حالت هدف تمام شد و هنوز به هدف نرسیدم.**\n**هدف:** {str(row.get('goal') or '')[:400]}\n{iteration} تلاش ثبت شد؛ گزارش: `{Path(output_path).name if output_path else 'GOAL_MODE_REPORT.md'}`. هر وقت بگویی ادامه بده یا Resume بزنی، از همین تلاش‌ها ادامه می‌دهم."
+                    else:
+                        content = f"⏸ **The Goal Mode time guard was reached and the goal is not yet confirmed achieved.**\n**Goal:** {str(row.get('goal') or '')[:400]}\n{iteration} attempt(s) recorded; report: `{Path(output_path).name if output_path else 'GOAL_MODE_REPORT.md'}`. Resume whenever you want to continue."
+                    ok_flag = False
+            elif status == "blocked":
+                summary = str(last_attempt.get("summary") or last_error)[:500]
+                next_step = str(last_attempt.get("next_step") or "")[:400]
+                if fa:
+                    content = f"⛔ **حالت هدف به یک مانع بیرونی خورد و موقتاً متوقف شد؛ هدف هنوز محقق نشده است.**\n**مانع:** {summary}\n" + (f"**قدم بعدی:** {next_step}\n" if next_step else "") + f"گزارش: `{Path(output_path).name if output_path else 'GOAL_MODE_REPORT.md'}`"
+                else:
+                    content = f"⛔ **Goal Mode is blocked by an external blocker; the goal is not considered achieved.**\n**Blocker:** {summary}\n" + (f"**Next step:** {next_step}\n" if next_step else "") + f"Report: `{Path(output_path).name if output_path else 'GOAL_MODE_REPORT.md'}`"
+                ok_flag = False
+            elif status == "stopped":
+                summary = str(last_attempt.get("summary") or "")[:400]
+                if fa:
+                    content = f"⏹ **حالت هدف متوقف شد؛ هدف هنوز محقق نشده است.**\n**هدف:** {str(row.get('goal') or '')[:400]}\n**آخرین تلاش:** {iteration} — {summary}\nگزارش کامل: `{Path(output_path).name if output_path else 'GOAL_MODE_REPORT.md'}`. با Resume از همین تلاش‌ها ادامه می‌دهم."
+                else:
+                    content = f"⏹ **Goal Mode stopped; the goal is not confirmed achieved.**\n**Goal:** {str(row.get('goal') or '')[:400]}\n**Last attempt:** {iteration} — {summary}\nFull report: `{Path(output_path).name if output_path else 'GOAL_MODE_REPORT.md'}`. Resume to continue from these attempts."
+                ok_flag = False
+            elif status == "failed":
+                if fa:
+                    content = f"⚠️ **حالت هدف به خطای پیش‌بینی‌نشده خورد و متوقف شد؛ هدف محقق نشده است.**\n{last_error}\nگزارش: `{Path(output_path).name if output_path else 'GOAL_MODE_REPORT.md'}`"
+                else:
+                    content = f"⚠️ **Goal Mode hit an unexpected error and stopped; the goal is not achieved.**\n{last_error}\nReport: `{Path(output_path).name if output_path else 'GOAL_MODE_REPORT.md'}`"
+                ok_flag = False
+            if content and (status != "paused" or reason == "time_limit"):
+                artifact: dict[str, Any] = {
+                    "action": "goal-mode",
+                    "ok": ok_flag,
+                    "evidence": {
+                        "goal_id": run_id,
+                        "status": status,
+                        "reason": reason,
+                        "iterations": iteration,
+                        "elapsed_seconds": round(elapsed, 1),
+                        "summary": str(last_attempt.get("summary") or "")[:500],
+                        "evidence": str(last_attempt.get("evidence") or "")[:600],
+                        "verify": last_attempt.get("verify") or {},
+                        "output_path": output_path,
+                    },
+                }
+                if output_path:
+                    artifact["attachments"] = [{"path": output_path, "name": Path(output_path).name, "mime": "text/markdown"}]
+                try:
+                    posted = self._insert_message(room_id, sender_type="agent", sender_id=agent.get("id") or KAREN_ID, sender_name=str(agent.get("name") or "Karen"), recipient_id="all", kind="message", content=content, artifact=artifact, requires_response=False)
+                    message_id = posted["id"]
+                except Exception:
+                    message_id = ""
+        if status == "achieved":
+            try:
+                existing_titles = {str(item.get("title") or "") for item in self.list_memory(project["id"])}
+                mem_title = f"[Goal] {row.get('title') or 'Goal'}"[:200]
+                if mem_title not in existing_titles:
+                    self.add_memory(project["id"], {"kind": "goal", "title": mem_title, "content": f"{row.get('goal')}\n\nنتیجه: {last_attempt.get('summary') or ''}\nشاهد: {last_attempt.get('evidence') or ''}\nتلاش‌ها: {iteration} · گزارش: {output_path}", "tags": ["goal", "achieved"]})
+            except Exception:
+                pass
+        timeline_type = {"achieved": "goal.achieved", "paused": "goal.paused", "blocked": "goal.blocked", "stopped": "goal.stopped", "failed": "goal.failed"}.get(status, "goal.updated")
+        self.add_timeline(project_id=project["id"], room_id=room_id, agent_id=agent.get("id"), type=timeline_type, title=f"Goal Mode {status}: {row.get('title') or ''}", detail=f"{iteration} attempt(s), {round(elapsed, 1)}s, reason={reason}", payload={"goal_id": run_id, "status": status, "reason": reason, "iterations": iteration, "output_path": output_path, "report_message_id": message_id})
+        result["report_message_id"] = message_id
+        self.emit("goal.updated", {"goal": result})
+        return result
+
     # ================================================ media generation bridge
     def generate_media(self, kind: str, prompt: str, *, project: dict[str, Any] | None = None) -> dict[str, Any]:
         prompt = re.sub(r"\s+", " ", str(prompt or "")).strip() or "NeuroForge Studio abstract engineering art"
@@ -4948,6 +6932,9 @@ class StudioStore:
     def _reference_from_row(self, row: dict[str, Any]) -> dict[str, Any]:
         item = dict(row)
         item["keywords"] = _loads(item.pop("keywords_json", "[]"), [])
+        item["kind"] = item.get("kind") or "file"
+        item["root_path"] = item.get("root_path") or (item.get("path") if item["kind"] == "folder" else "")
+        item["meta"] = _loads(item.pop("meta_json", "{}"), {})
         return item
 
     def list_references(self, *, project_id: str | None = None, agent_id: str | None = None) -> list[dict[str, Any]]:
@@ -5010,13 +6997,120 @@ class StudioStore:
         target.write_bytes(data)
         ts = now()
         self.db.execute(
-            "INSERT INTO reference_sources (id,project_id,agent_id,title,filename,path,mime,size,status,chunks_count,summary,keywords_json,error,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (source_id, project_id or None, clean_agent or None, title, safe_name, str(target), (mime or mimetypes.guess_type(safe_name)[0] or "application/octet-stream").split(";")[0], len(data), "processing", 0, "", "[]", "", ts, ts),
+            "INSERT INTO reference_sources (id,project_id,agent_id,title,filename,path,mime,size,status,chunks_count,summary,keywords_json,error,kind,root_path,meta_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (source_id, project_id or None, clean_agent or None, title, safe_name, str(target), (mime or mimetypes.guess_type(safe_name)[0] or "application/octet-stream").split(";")[0], len(data), "processing", 0, "", "[]", "", "file", "", "{}", ts, ts),
         )
         threading.Thread(target=self._process_reference, args=(source_id,), daemon=True, name=f"reference-{source_id}").start()
         self.emit("references.changed", {"source_id": source_id, "status": "processing"})
         self.add_timeline(project_id=project_id, type="reference.created", title=f"Reference added: {title}", detail=f"{safe_name} · {len(data)} bytes · scope={clean_agent or 'all agents'}", payload={"source_id": source_id})
         return self.get_reference(source_id, include_chunks=False)
+
+    def create_reference_folder(self, *, path: str, project_id: str | None = None, agent_id: str | None = None, title: str = "") -> dict[str, Any]:
+        """Register a local folder/repo as an auto-indexed reference source."""
+        raw_path = str(path or "").strip().strip('"\'')
+        if not raw_path:
+            raise ValueError("Folder path is required.")
+        root = Path(raw_path).expanduser().resolve()
+        if not root.is_dir():
+            raise ValueError(f"Folder does not exist: {root}")
+        if root.parent == root:
+            raise ValueError("Choose a specific project/tool folder, not an entire drive.")
+        if os.name == "nt":
+            lower = str(root).lower()
+            if lower.startswith(("c:\\windows", "c:\\program files")):
+                raise ValueError("System folders are not valid reference sources.")
+        if project_id:
+            self.get_project(project_id)
+        clean_agent = str(agent_id or "").strip()
+        if clean_agent in {"all", "global", "shared"}:
+            clean_agent = ""
+        if clean_agent:
+            self._get_agent(clean_agent)
+        title = str(title or root.name).strip()[:180] or root.name
+        source_id = _id("ref")
+        ts = now()
+        self.db.execute(
+            "INSERT INTO reference_sources (id,project_id,agent_id,title,filename,path,mime,size,status,chunks_count,summary,keywords_json,error,kind,root_path,meta_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (source_id, project_id or None, clean_agent or None, title, root.name[:180], str(root), "inode/directory", 0, "processing", 0, "", "[]", "", "folder", str(root), "{}", ts, ts),
+        )
+        threading.Thread(target=self._process_reference, args=(source_id,), daemon=True, name=f"reference-{source_id}").start()
+        self.emit("references.changed", {"source_id": source_id, "status": "processing"})
+        self.add_timeline(project_id=project_id, type="reference.created", title=f"Reference folder added: {title}", detail=f"{root} · scope={clean_agent or 'all agents'}", payload={"source_id": source_id, "kind": "folder"})
+        return self.get_reference(source_id, include_chunks=False)
+
+    def _collect_folder_chunks(self, root: Path) -> tuple[list[tuple[str, list[str]]], str, list[str], int, bool]:
+        allowed = set(references_mod.TEXT_EXTENSIONS) | {".html", ".htm", ".css"}
+        skip_dirs = {
+            ".git", ".venv", "venv", "env", "node_modules", "dist", "build", "__pycache__", ".pytest_cache", ".ruff_cache",
+            ".next", ".cache", ".npm-cache", ".idea", ".vscode", "coverage", "vendor", "tmp", "temp", "logs", "log",
+            "cache", "caches", "renders", "render", "downloads", "download", "samples", "sample", "npm-global", "whisper-env",
+            "pipewire", "blob_storage", "GPUCache", "Code Cache", "DawnGraphiteCache", "DawnWebGPUCache",
+        }
+        try:
+            max_files = max(1, min(int(os.environ.get("STUDIO_MAX_REFERENCE_FOLDER_FILES", "500")), 5000))
+        except ValueError:
+            max_files = 500
+        max_file_bytes = 256 * 1024
+        max_total_bytes = 24 * 1024 * 1024
+        max_chunks = 1800
+        candidates: list[tuple[int, int, str, Path]] = []
+        for current, dirs, files in os.walk(root, followlinks=False):
+            dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in skip_dirs)
+            current_path = Path(current)
+            for name in files:
+                if name.startswith(".") and name.lower() not in {"readme.md"}:
+                    continue
+                path = current_path / name
+                if path.is_symlink():
+                    continue
+                try:
+                    rel = path.relative_to(root).as_posix()
+                    size = path.stat().st_size
+                except OSError:
+                    continue
+                suffix = path.suffix.lower()
+                if suffix not in allowed or size <= 0 or size > max_file_bytes:
+                    continue
+                lowered = name.lower()
+                priority = 0 if lowered.startswith(("readme", "agents", "index", "overview", "setup", "install")) else 2 if suffix in {".md", ".markdown", ".txt", ".rst"} else 4
+                depth = rel.count("/")
+                candidates.append((priority, depth, rel, path))
+        candidates.sort(key=lambda item: (item[0], item[1], item[2].lower()))
+        chunks: list[tuple[str, list[str]]] = []
+        files_indexed: list[str] = []
+        total_bytes = 0
+        truncated = len(candidates) > max_files
+        for _priority, _depth, rel, path in candidates[:max_files]:
+            if len(chunks) >= max_chunks or total_bytes >= max_total_bytes:
+                truncated = True
+                break
+            try:
+                data = path.read_bytes()
+            except OSError:
+                continue
+            if b"\x00" in data[:2048]:
+                continue
+            text = data.decode("utf-8", "replace").strip()
+            if not text:
+                continue
+            total_bytes += len(data)
+            files_indexed.append(rel)
+            pieces = references_mod.chunk_text(text, chunk_chars=1300, overlap=140)
+            for piece in pieces[:14]:
+                if len(chunks) >= max_chunks:
+                    truncated = True
+                    break
+                content = f"### File: {rel}\n{piece}"
+                chunks.append((content, references_mod.keywords(rel + "\n" + piece, limit=14)))
+            if len(chunks) >= max_chunks:
+                truncated = True
+        if not chunks:
+            raise RuntimeError("No readable text/code files were found in this folder.")
+        sample = files_indexed[:70]
+        lead_chunks = [content for content, _keywords in chunks[:3]]
+        intro = references_mod.summarize("\n\n".join(lead_chunks), limit=520)
+        summary = f"Folder reference at {root} — {len(files_indexed)} file(s), {len(chunks)} chunk(s). Files: {', '.join(sample[:18])}{'…' if len(sample) > 18 else ''}. {intro}"
+        return chunks, summary[:1200], files_indexed, total_bytes, truncated
 
     def _process_reference(self, source_id: str) -> None:
         row = self.db.query_one("SELECT * FROM reference_sources WHERE id = ?", (source_id,))
@@ -5024,20 +7118,36 @@ class StudioStore:
             return
         try:
             path = Path(row["path"])
-            if not path.is_file():
-                raise FileNotFoundError("Reference file is missing on disk.")
-            text = references_mod.extract_text_from_bytes(path.read_bytes(), row["filename"])
-            chunks = references_mod.chunk_text(text)
-            if not chunks:
-                raise RuntimeError("No readable text could be extracted from this file.")
+            is_folder = str(row.get("kind") or "file") == "folder" or path.is_dir()
+            meta: dict[str, Any] = _loads(row.get("meta_json"), {}) if row.get("meta_json") else {}
+            if is_folder:
+                if not path.is_dir():
+                    raise FileNotFoundError("Reference folder is missing on disk.")
+                folder_chunks, summary, files_indexed, total_bytes, truncated = self._collect_folder_chunks(path)
+                chunks = folder_chunks
+                kw = references_mod.keywords(path.name + " " + " ".join(files_indexed[:60]) + "\n" + summary, limit=24)
+                meta.update({"root_path": str(path), "files_indexed": len(files_indexed), "files_sample": files_indexed[:80], "truncated": bool(truncated), "total_bytes": total_bytes})
+                size = total_bytes
+            else:
+                if not path.is_file():
+                    raise FileNotFoundError("Reference file is missing on disk.")
+                text = references_mod.extract_text_from_bytes(path.read_bytes(), row["filename"])
+                raw_chunks = references_mod.chunk_text(text)
+                if not raw_chunks:
+                    raise RuntimeError("No readable text could be extracted from this file.")
+                chunks = [(chunk, references_mod.keywords(chunk, limit=14)) for chunk in raw_chunks]
+                summary = references_mod.summarize(text)
+                kw = references_mod.keywords(text, limit=20)
+                size = int(row.get("size") or 0)
             with self.db.connect() as conn:
                 conn.execute("DELETE FROM reference_chunks WHERE source_id = ?", (source_id,))
                 conn.executemany(
                     "INSERT INTO reference_chunks (source_id,chunk_index,content,keywords_json) VALUES (?,?,?,?)",
-                    [(source_id, index, chunk, _dumps(references_mod.keywords(chunk, limit=14))) for index, chunk in enumerate(chunks)],
+                    [(source_id, index, chunk, _dumps(keywords)) for index, (chunk, keywords) in enumerate(chunks)],
                 )
-                conn.execute("UPDATE reference_sources SET status = 'ready', chunks_count = ?, summary = ?, keywords_json = ?, error = '', updated_at = ? WHERE id = ?", (len(chunks), references_mod.summarize(text), _dumps(references_mod.keywords(text, limit=20)), now(), source_id))
-            self.add_timeline(project_id=row.get("project_id"), type="reference.ready", title=f"Reference learned: {row['title']}", detail=f"{len(chunks)} chunks indexed; available to {row.get('agent_id') or 'all agents'}", payload={"source_id": source_id, "chunks": len(chunks)})
+                conn.execute("UPDATE reference_sources SET status = 'ready', chunks_count = ?, summary = ?, keywords_json = ?, size = ?, meta_json = ?, error = '', updated_at = ? WHERE id = ?", (len(chunks), summary, _dumps(kw), size, _dumps(meta), now(), source_id))
+            kind_label = "folder indexed" if is_folder else "ready"
+            self.add_timeline(project_id=row.get("project_id"), type="reference.ready", title=f"Reference learned: {row['title']}", detail=f"{len(chunks)} chunks {kind_label}; available to {row.get('agent_id') or 'all agents'}", payload={"source_id": source_id, "chunks": len(chunks), "kind": "folder" if is_folder else "file"})
             self.emit("references.changed", {"source_id": source_id, "status": "ready", "chunks": len(chunks)})
         except Exception as exc:
             self.db.execute("UPDATE reference_sources SET status = 'failed', error = ?, updated_at = ? WHERE id = ?", (f"{type(exc).__name__}: {exc}"[:800], now(), source_id))
@@ -5076,62 +7186,118 @@ class StudioStore:
         direct = sum(1 for word in query_keywords if len(word) >= 4 and word in content_lower)
         return overlap * 2.0 + direct * 1.5 + (3.0 if title_matched else 0.0)
 
-    def reference_context(self, agent_id: str, project_id: str | None, query: str, *, budget_chars: int = 1900) -> dict[str, Any]:
+    def reference_context(self, agent_id: str, project_id: str | None, query: str, *, budget_chars: int = 2400) -> dict[str, Any]:
+        """Build the automatic Reference Learning block for a prompt.
+
+        The block always carries a compact library overview (titles, summaries
+        and folder roots) so references are used as part of learning even when
+        the user never explicitly mentions them; matching passages are added on
+        top, ranked by overlap with the request.
+        """
         if project_id:
             sources = self.db.query("SELECT * FROM reference_sources WHERE (project_id IS NULL OR project_id = ?) AND (agent_id IS NULL OR agent_id = ?) AND status IN ('ready','processing') ORDER BY CASE WHEN status = 'ready' THEN 0 ELSE 1 END, created_at DESC", (project_id, agent_id))
         else:
             sources = self.db.query("SELECT * FROM reference_sources WHERE project_id IS NULL AND (agent_id IS NULL OR agent_id = ?) AND status IN ('ready','processing') ORDER BY CASE WHEN status = 'ready' THEN 0 ELSE 1 END, created_at DESC", (agent_id,))
         if not sources:
-            return {"text": "", "source_ids": [], "chunks_used": 0}
+            return {"text": "", "source_ids": [], "chunks_used": 0, "sources_overview": 0}
         lower_query = (query or "").lower()
         explicit = any(word in lower_query for word in ("مرجع", "کتاب", "منبع", "reference", "book", "source", "طبق", "بر اساس"))
         query_keywords = set(references_mod.keywords(query or "", limit=30))
         processing = [row["title"] for row in sources if row["status"] == "processing"]
         ready = [row for row in sources if row["status"] == "ready"]
-        scored: list[tuple[float, dict[str, Any], dict[str, Any]]] = []
+        budget = max(900, int(budget_chars))
+        blocks: list[str] = []
+        used_sources: list[str] = []
+        overview_ids: list[str] = []
+        used_chunks = 0
+
+        if processing:
+            note = "[Reference learning] Currently being indexed in the background: " + ", ".join(f"«{title}»" for title in processing[:4]) + ". They will be available in future replies."
+            blocks.append(note)
+            budget -= len(note)
+
+        scored_rows: list[tuple[float, dict[str, Any], dict[str, Any]]] = []
+        source_scores: dict[str, float] = {}
         for source in ready:
             title_lower = str(source["title"]).lower()
-            title_words = set(references_mod.keywords(title_lower, limit=12))
-            title_matched = bool(title_lower and len(title_lower) > 2 and title_lower in lower_query) or bool(title_words & query_keywords)
+            root_lower = str(source.get("root_path") or "").lower()
+            title_words = set(references_mod.keywords(title_lower + " " + root_lower.replace("\\", " ").replace("/", " "), limit=16))
+            title_matched = bool(title_lower and len(title_lower) > 2 and title_lower in lower_query) or bool(title_words & query_keywords) or any(word in root_lower for word in query_keywords if len(word) >= 3)
             if not query_keywords and not title_matched and not explicit:
                 continue
             chunks = self.db.query("SELECT id,source_id,chunk_index,content,keywords_json FROM reference_chunks WHERE source_id = ? ORDER BY chunk_index ASC", (source["id"],))
+            best_source_score = 0.0
             for chunk in chunks:
                 score = self._score_reference_chunk(chunk, query_keywords, title_matched)
                 if explicit and title_matched:
                     score += 1.5
                 if score > 0:
-                    scored.append((score, source, chunk))
-        scored.sort(key=lambda item: item[0], reverse=True)
-        blocks: list[str] = []
-        used_sources: list[str] = []
-        used_chunks = 0
-        budget = budget_chars
-        if processing:
-            note = "[Reference learning] Currently being indexed in the background: " + ", ".join(f"«{title}»" for title in processing[:4]) + ". They will be available in future replies."
-            blocks.append(note)
-            budget -= len(note)
-        seen_chunks: set[int] = set()
-        for _score, source, chunk in scored:
-            if budget <= 220 or len(seen_chunks) >= 5:
+                    scored_rows.append((score, source, chunk))
+                    best_source_score = max(best_source_score, score)
+            source_scores[source["id"]] = best_source_score
+        scored_rows.sort(key=lambda item: item[0], reverse=True)
+
+        # Always include a compact overview of the most relevant references.
+        if ready:
+            ranked_sources = sorted(
+                ready,
+                key=lambda source: (source_scores.get(source["id"], 0.0), str(source.get("created_at") or ""), source["id"]),
+                reverse=True,
+            )
+            overview_lines: list[str] = []
+            overview_budget = max(320, min(1500, budget - 420))
+            for source in ranked_sources[:5]:
+                if len(overview_lines) >= 4 or sum(len(line) for line in overview_lines) > overview_budget:
+                    break
+                item = self._reference_from_row(source)
+                summary = re.sub(r"\s+", " ", str(item.get("summary") or "")).strip()[:260]
+                kind = "folder" if item.get("kind") == "folder" else "file"
+                line = f"- «{item['title']}» [{kind}, {item.get('chunks_count', 0)} chunks]"
+                if summary:
+                    line += f": {summary}"
+                if kind == "folder" and item.get("root_path"):
+                    line += f" | folder path: `{item['root_path']}`"
+                overview_lines.append(line)
+                overview_ids.append(source["id"])
+            if overview_lines:
+                overview = "[Reference library — automatic part of learning; consult it for every task]\n" + "\n".join(overview_lines)
+                blocks.append(overview)
+                budget -= len(overview)
+
+        seen_chunks: set[Any] = set()
+        chosen: list[str] = []
+        for _score, source, chunk in scored_rows:
+            if budget <= 220 or len(chosen) >= 6:
                 break
-            if chunk["id"] in seen_chunks:
+            if chunk.get("id") in seen_chunks:
                 continue
-            seen_chunks.add(chunk["id"])
+            seen_chunks.add(chunk.get("id"))
             if source["id"] not in used_sources:
                 used_sources.append(source["id"])
             excerpt = re.sub(r"\s+", " ", str(chunk["content"])).strip()
-            allowance = max(160, min(520, budget - 120))
+            allowance = max(180, min(540, budget - 140))
             if len(excerpt) > allowance:
                 excerpt = excerpt[: allowance - 1] + "…"
-            block = f"From reference «{source['title']}» (chunk {chunk['chunk_index'] + 1}): {excerpt}"
-            blocks.append(block)
+            block = f"From reference «{source['title']}» (chunk {int(chunk['chunk_index']) + 1}): {excerpt}"
+            if len(block) > budget and chosen:
+                break
+            chosen.append(f"- {block}")
             budget -= len(block)
             used_chunks += 1
-        if not blocks and not processing:
-            return {"text": "", "source_ids": [], "chunks_used": 0}
-        header = "[Reference learning — stored knowledge for this agent]\nUse these passages when relevant to the user's request and cite the reference title. Do not invent content beyond them."
-        return {"text": header + "\n" + "\n".join(f"- {block}" for block in blocks), "source_ids": used_sources, "chunks_used": used_chunks}
+
+        if not blocks:
+            return {"text": "", "source_ids": [], "chunks_used": 0, "sources_overview": 0}
+        header = (
+            "[Reference learning — stored knowledge for this agent]\n"
+            "Use this reference knowledge automatically as part of your learning and planning before answering; "
+            "do not wait for the user to mention references. Cite reference titles for facts you take from them. "
+            "Folder references can also be inspected with read/search tools at their folder path when deeper detail is needed."
+        )
+        all_parts = [header, *blocks]
+        if chosen:
+            all_parts.extend(chosen)
+        all_ids = used_sources + [sid for sid in overview_ids if sid not in used_sources]
+        return {"text": "\n".join(all_parts), "source_ids": all_ids, "chunks_used": used_chunks, "sources_overview": len(overview_ids)}
 
     def search_reference_chunks(self, source_id: str, query: str, limit: int = 5) -> list[dict[str, Any]]:
         source = self.get_reference(source_id, include_chunks=False)
@@ -5189,7 +7355,15 @@ class StudioStore:
         item = dict(row)
         item["meta"] = _loads(item.pop("meta_json", "{}"), {})
         tasks = self.db.query("SELECT * FROM run_tasks WHERE run_id = ? ORDER BY order_index ASC, created_at ASC", (item["id"],))
+        todos = self.db.query("SELECT * FROM run_todos WHERE run_id = ? ORDER BY order_index ASC, created_at ASC", (item["id"],))
         item["tasks"] = tasks
+        item["todos"] = todos
+        item["todo_counts"] = {
+            "total": len(todos),
+            "done": len([todo for todo in todos if todo["status"] == "done"]),
+            "in_progress": len([todo for todo in todos if todo["status"] == "in_progress"]),
+            "failed": len([todo for todo in todos if todo["status"] == "failed"]),
+        }
         if tasks:
             item["progress"] = int(round(sum(int(task.get("progress") or 0) for task in tasks) / len(tasks)))
             item["task_counts"] = {
@@ -5198,10 +7372,104 @@ class StudioStore:
                 "in_progress": len([task for task in tasks if task["status"] == "in_progress"]),
                 "failed": len([task for task in tasks if task["status"] == "failed"]),
             }
+        elif todos:
+            item["progress"] = int(round(sum(int(todo.get("progress") or 0) for todo in todos) / len(todos)))
+            item["task_counts"] = {"total": 0, "done": 0, "in_progress": 0, "failed": 0}
         else:
             item["progress"] = int(item.get("progress") or 0)
             item["task_counts"] = {"total": 0, "done": 0, "in_progress": 0, "failed": 0}
         return item
+
+    # ----------------------------------------------------------- run todos
+    def list_run_todos(self, run_id: str) -> list[dict[str, Any]]:
+        return self.db.query("SELECT * FROM run_todos WHERE run_id = ? ORDER BY order_index ASC, created_at ASC", (run_id,))
+
+    def _add_run_todo(
+        self,
+        run_id: str,
+        title: str,
+        *,
+        detail: str = "",
+        status: str = "todo",
+        progress: int | None = None,
+        source: str = "plan",
+        result: str = "",
+        emit: bool = True,
+    ) -> dict[str, Any]:
+        if not self.db.query_one("SELECT id FROM runs WHERE id = ?", (run_id,)):
+            raise KeyError(f"Run not found: {run_id}")
+        row = self.db.query_one("SELECT COALESCE(MAX(order_index), -1) AS pos FROM run_todos WHERE run_id = ?", (run_id,))
+        order_index = int((row or {}).get("pos", -1)) + 1
+        todo_id = _id("todo")
+        ts = now()
+        if progress is None:
+            progress = 100 if status == "done" else 50 if status == "in_progress" else 0
+        self.db.execute(
+            "INSERT INTO run_todos (id,run_id,order_index,title,detail,status,progress,source,result,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            (todo_id, run_id, order_index, title[:240], detail[:2000], status, max(0, min(int(progress), 100)), source, result[:1000], ts, ts),
+        )
+        self.db.execute("UPDATE runs SET updated_at = ? WHERE id = ?", (ts, run_id))
+        if emit:
+            self._emit_run(run_id)
+        return self.db.query_one("SELECT * FROM run_todos WHERE id = ?", (todo_id,)) or {}
+
+    def _update_run_todo(self, todo_id: str, **fields: Any) -> dict[str, Any]:
+        row = self.db.query_one("SELECT * FROM run_todos WHERE id = ?", (todo_id,))
+        if not row:
+            raise KeyError(f"Run todo not found: {todo_id}")
+        allowed = {"title", "detail", "status", "progress", "result", "source"}
+        updates: dict[str, Any] = {}
+        for key, value in fields.items():
+            if key not in allowed or value is None:
+                continue
+            if key == "progress":
+                updates[key] = max(0, min(int(value), 100))
+            else:
+                updates[key] = str(value)[:2000]
+        if updates:
+            updates["updated_at"] = now()
+            assignments = ", ".join(f"{key} = ?" for key in updates)
+            self.db.execute(f"UPDATE run_todos SET {assignments} WHERE id = ?", [*updates.values(), todo_id])
+            self.db.execute("UPDATE runs SET updated_at = ? WHERE id = ?", (now(), row["run_id"]))
+            self._emit_run(row["run_id"])
+        return self.db.query_one("SELECT * FROM run_todos WHERE id = ?", (todo_id,)) or {}
+
+    def _replace_run_todos(self, run_id: str, items: list[dict[str, Any]], *, source: str = "plan") -> list[dict[str, Any]]:
+        if not self.db.query_one("SELECT id FROM runs WHERE id = ?", (run_id,)):
+            return []
+        ts = now()
+        with self.db.connect() as conn:
+            conn.execute("DELETE FROM run_todos WHERE run_id = ?", (run_id,))
+            for index, item in enumerate(items[:18]):
+                raw_status = str(item.get("status") or "todo")
+                status = raw_status if raw_status in {"todo", "in_progress", "done", "failed", "cancelled"} else "todo"
+                progress = item.get("progress")
+                if progress is None:
+                    progress = 100 if status == "done" else 50 if status == "in_progress" else 0
+                title = str(item.get("title") or "").strip()
+                if not title:
+                    continue
+                conn.execute(
+                    "INSERT INTO run_todos (id,run_id,order_index,title,detail,status,progress,source,result,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    (_id("todo"), run_id, index, title[:240], str(item.get("detail") or "")[:2000], status, max(0, min(int(progress), 100)), source, str(item.get("result") or "")[:1000], ts, ts),
+                )
+            conn.execute("UPDATE runs SET updated_at = ? WHERE id = ?", (ts, run_id))
+        self._emit_run(run_id)
+        return self.list_run_todos(run_id)
+
+    def _complete_remaining_run_todos(self, run_id: str, language: str = "fa") -> None:
+        rows = self.db.query("SELECT id, status FROM run_todos WHERE run_id = ?", (run_id,))
+        changed = False
+        ts = now()
+        for row in rows:
+            if row.get("status") in {"todo", "in_progress"}:
+                self.db.execute(
+                    "UPDATE run_todos SET status = 'done', progress = 100, detail = ?, updated_at = ? WHERE id = ?",
+                    ("پوشش داده شد" if language == "fa" else "Covered", ts, row["id"]),
+                )
+                changed = True
+        if changed:
+            self._emit_run(run_id)
 
     def get_run(self, run_id: str) -> dict[str, Any]:
         row = self.db.query_one("SELECT * FROM runs WHERE id = ?", (run_id,))
@@ -5403,9 +7671,9 @@ class StudioStore:
         memory_text = self._memory_context((project or {}).get("id"), message.get("content") or "")
         attachment_text = self._attachment_context(message)
         try:
-            reference_data = self.reference_context(agent["id"], (project or {}).get("id"), (message.get("content") or "") + " " + " ".join(str(item.get("name") or "") for item in (message.get("attachments") or [])))
+            reference_data = self.reference_context(agent["id"], (project or {}).get("id"), (message.get("content") or "") + " " + " ".join(str(item.get("name") or "") for item in (message.get("attachments") or [])), budget_chars=int(os.environ.get("STUDIO_REFERENCE_CONTEXT_CHARS", "2600")))
         except Exception:
-            reference_data = {"text": "", "source_ids": [], "chunks_used": 0}
+            reference_data = {"text": "", "source_ids": [], "chunks_used": 0, "sources_overview": 0}
         reference_block = str(reference_data.get("text") or "")
         try:
             visual_data = vision_mod.prepare_visuals(message.get("attachments") or [], self.settings.data_dir) if message else {"image_paths": [], "notes": "", "video_frames": 0}
@@ -5424,8 +7692,15 @@ class StudioStore:
         system_prompt = (
             f"You are {agent['name']}, a {agent['role']} in NeuroForge Studio. "
             f"{values_line}"
-            "NeuroForge advisory analysis is mandatory on every task and is supplied in the user context; use it as evidence, not authority. "
-            "Be concise, honest about uncertainty, and never claim actions or files you did not actually inspect. "
+            "NeuroForge advisory analysis is mandatory on every task: every user prompt runs the real bundled NeuroForge engine "
+            "(fresh plan + analyze, plus a security scan when relevant) and injects the full report below under [NeuroForge plan advisory]. "
+            "Treat that report as primary engineering evidence: follow its steps and acceptance criteria, act on its risks, and never invent NeuroForge output. "
+            + (
+                "Your OpenCode run has the bundled NeuroForge MCP server attached: use its tools (neuroforge_plan, neuroforge_analyze, neuroforge_inspect, neuroforge_impact, neuroforge_verify, neuroforge_improve, neuroforge_repair, ...) directly for deeper or up-to-date checks and rely on their real results. "
+                if str(agent.get("engine") or "") == "opencode"
+                else "If your environment exposes NeuroForge CLI/MCP tools, call them directly for deeper or up-to-date checks and rely on their real results. "
+            )
+            + "Be concise, honest about uncertainty, and never claim actions or files you did not actually inspect. "
             f"Teammates in this room: {roster_text}. "
             "You are a collaborating teammate: when another agent's work is relevant, you may talk to them by adding a separate line "
             "'[[to:Exact Teammate Name]] message'. If you genuinely need the user's answer or a login, add a separate line "
@@ -5488,6 +7763,7 @@ class StudioStore:
             "memory_included": bool(memory_text),
             "references_used": int(reference_data.get("chunks_used") or 0),
             "reference_sources": reference_data.get("source_ids") or [],
+            "reference_overview_sources": int(reference_data.get("sources_overview") or 0),
             "attachments_included": len(message.get("attachments") or []),
             "visual_files": len(visual_data.get("image_paths") or []),
             "video_frames": int(visual_data.get("video_frames") or 0),
@@ -5504,36 +7780,85 @@ class StudioStore:
             "visuals": visual_data,
         }
 
+    @staticmethod
+    def _advisory_wants_security(text: str) -> bool:
+        lowered = str(text or "").lower()
+        return any(
+            word in lowered
+            for word in (
+                "security", "secret", "vulnerab", "scan", "api key", "api_key", "password", "token", "auth", "login",
+                "امنیت", "آسیب", "آسیب‌پذیری", "کلید", "توکن", "رمز", "ورود", "اسکن", "محرمانه",
+            )
+        )
+
+    def _neuroforge_advisory_for(self, project: dict[str, Any], request_text: str, *, include_security: bool | None = None) -> dict[str, Any]:
+        """Run the real bundled NeuroForge engine fresh for this prompt.
+
+        Always runs plan + analyze; adds a security scan when the request or
+        plan intent touches security/audit/credentials. No cross-prompt stale
+        cache: every model-backed prompt gets its own real engine report.
+        """
+        started = time.perf_counter()
+        path = str(project.get("path") or "")
+        plan_result = self.bridge.plan(path, request_text)
+        plan_data = plan_result.get("data") if isinstance(plan_result.get("data"), dict) else None
+        analyze_result = self.bridge.analyze(path)
+        analyze_data = analyze_result.get("data") if isinstance(analyze_result.get("data"), dict) else None
+        plan_intent = ""
+        if isinstance(plan_data, dict):
+            plan_intent = " ".join(
+                str(value or "")
+                for value in (plan_data.get("request"), (plan_data.get("intent") or {}).get("mode") if isinstance(plan_data.get("intent"), dict) else "")
+            )
+        want_security = include_security if include_security is not None else self._advisory_wants_security(request_text + " " + plan_intent)
+        security_result: dict[str, Any] = {}
+        security_data = None
+        if want_security:
+            security_result = self.bridge.security(path)
+            security_data = security_result.get("data") if isinstance(security_result.get("data"), dict) else None
+        errors: list[str] = []
+        if plan_data is None:
+            errors.append("plan: " + str(plan_result.get("stderr") or plan_result.get("parse_error") or "no JSON output")[:300])
+        if analyze_data is None:
+            errors.append("analyze: " + str(analyze_result.get("stderr") or analyze_result.get("parse_error") or "no JSON output")[:300])
+        if want_security and security_data is None:
+            errors.append("security: " + str(security_result.get("stderr") or security_result.get("parse_error") or "no JSON output")[:300])
+        checks = {"plan": plan_data is not None, "analyze": analyze_data is not None, "security": (security_data is not None) if want_security else None}
+        elapsed_ms = int((time.perf_counter() - started) * 1000)
+        if plan_data is None and analyze_data is None:
+            return {"ok": False, "compact": "", "mode": "", "gate": "INCOMPLETE", "cached": False, "error": "; ".join(errors)[:700], "errors": errors, "checks": checks, "duration_ms": elapsed_ms, "data": None}
+        compact = ctxopt.compact_advisory(plan_data, analyze_data, security_data, max_chars=3600)
+        mode = str((plan_data or {}).get("mode") or ("analysis" if analyze_data else "unknown"))
+        gate = str(((plan_data or {}).get("gate") or {}).get("status") or "INCOMPLETE")
+        return {
+            "ok": bool(compact),
+            "compact": compact,
+            "mode": mode,
+            "gate": gate,
+            "cached": False,
+            "duration_ms": elapsed_ms,
+            "checks": checks,
+            "errors": errors,
+            "data": plan_data,
+            "analyze": analyze_data,
+            "security": security_data,
+        }
+
     def _run_advisory_for_turn(self, run_id: str, task_id: str, project: dict[str, Any], message: dict[str, Any]) -> dict[str, Any]:
         request_text = str(message.get("content") or "Inspect this project.")
-        key = ctxopt.cache_key_for_advisory(project["path"], request_text)
-        self._update_run_task(task_id, status="in_progress", progress=20, detail="Running real NeuroForge plan (read-only)")
-        cached_entry = None
-        with self._advisory_lock:
-            cached_entry = self._advisory_cache.get(key)
-            if cached_entry and time.time() - cached_entry.get("at", 0) > 600:
-                cached_entry = None
-        if cached_entry:
-            result = cached_entry["result"]
-            cached = True
-        else:
-            result = self.bridge.plan(project["path"], request_text)
-            cached = False
-            if isinstance(result.get("data"), dict):
-                with self._advisory_lock:
-                    self._advisory_cache[key] = {"at": time.time(), "result": result}
-                    while len(self._advisory_cache) > 64:
-                        self._advisory_cache.popitem(last=False)
-        data = result.get("data") if isinstance(result.get("data"), dict) else None
-        if not data:
-            error = (result.get("stderr") or result.get("parse_error") or "NeuroForge plan returned no JSON")[:600]
+        self._update_run_task(task_id, status="in_progress", progress=20, detail="Running real NeuroForge plan + analyze (read-only; security scan when relevant)")
+        result = self._neuroforge_advisory_for(project, request_text)
+        if not result.get("ok"):
+            error = str(result.get("error") or "NeuroForge advisory failed")[:700]
             self._update_run_task(task_id, status="failed", progress=100, detail="NeuroForge advisory failed", result=error)
-            return {"ok": False, "compact": "", "mode": "", "gate": "INCOMPLETE", "cached": cached, "error": error, "duration_ms": result.get("duration_ms")}
-        compact = ctxopt.compact_plan(data)
-        mode = str(data.get("mode") or "unknown")
-        gate = str((data.get("gate") or {}).get("status") or "INCOMPLETE")
-        self._update_run_task(task_id, status="done", progress=100, detail=f"NeuroForge advisory ready (mode={mode}, gate={gate}{', cached' if cached else ''})", result=compact[:500])
-        return {"ok": True, "compact": compact, "mode": mode, "gate": gate, "cached": cached, "duration_ms": result.get("duration_ms"), "exit_code": result.get("exit_code"), "data": data}
+            return {**result, "error": error, "compact": ""}
+        checks = result.get("checks") or {}
+        labels = [name for name in ("plan", "analyze", "security") if checks.get(name)]
+        detail = f"NeuroForge advisory ready (real {'+'.join(labels)}; mode={result.get('mode')}, gate={result.get('gate')})"
+        if result.get("errors"):
+            detail += " · partial: " + "; ".join(str(item) for item in result["errors"])[:180]
+        self._update_run_task(task_id, status="done", progress=100, detail=detail[:500], result=str(result.get("compact") or "")[:1500])
+        return result
 
     def _record_usage(self, provider_id: str, model: str, usage: dict[str, Any], cache_hit_tokens: int = 0, *, source: str = "provider") -> None:
         if not usage:

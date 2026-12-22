@@ -1,0 +1,25 @@
+{
+  "ok": true,
+  "exit_code": 0,
+  "duration_ms": 17049,
+  "text": "FROZEN_MCP_OK file_count=1513 symbol_count=7781",
+  "tools": [
+    {
+      "tool": "neuroforge_analyze",
+      "status": "completed",
+      "title": "neuroforge_analyze"
+    }
+  ],
+  "command": [
+    "opencode",
+    "--standalone",
+    "run",
+    "--format",
+    "json",
+    "--auto",
+    "--model",
+    "opencode-go/deepseek-v4.1-flash",
+    "<prompt>"
+  ],
+  "note": "Frozen runtime exe attached as NeuroForge MCP server via OPENCODE_CONFIG_CONTENT (mcp --project); OpenCode invoked neuroforge_analyze for real."
+}

@@ -1,173 +1,18 @@
 {
-  "file": "release/NeuroForge-Studio-Setup-0.2.4.exe",
-  "size_bytes": 159966249,
-  "sha256": "994ec4a9e7c7d58e447b778c8a633a876756b62a6694c48ea94abf8ee447e735",
-  "runtime": {
-    "file": "runtime-dist/neuroforge-studio-runtime.exe",
-    "size_bytes": 58276299,
-    "sha256": "95ef8bec0a2d5124c86918927261910383c39bcd14f45206219c044fa700e5cd"
+  "file": "release/NeuroForge-Studio-Setup-0.3.0.exe",
+  "name": "NeuroForge-Studio-Setup-0.3.0.exe",
+  "size_bytes": 160099059,
+  "sha256": "9d047e7120d0411a3385dbf094c1600366b9033e47335cebe5770e65aed22d5b",
+  "signed": false,
+  "signature_note": "No code-signing certificate is configured; Windows SmartScreen may show Unknown publisher.",
+  "installer_kind": "NSIS per-user x64",
+  "smoke_test": {
+    "ok": true,
+    "studio_version": "0.3.0",
+    "installed_exe": "build/installed-test/NeuroForge Studio.exe",
+    "seconds": 97.9,
+    "mode": "bundled-runtime"
   },
-  "silent_install": {
-    "target": "D:\\NeuroForge-Studio\\build\\installed-test",
-    "exit_code": 0,
-    "smoke_ok": true,
-    "smoke": {
-      "ok": true,
-      "title": "NeuroForge Studio",
-      "heading": "NeuroForge Studio",
-      "runtime": {
-        "mode": "bundled-runtime",
-        "port": 59689,
-        "url": "http://127.0.0.1:59689",
-        "data_dir": "D:\\NeuroForge-Studio\\build\\runtime-tmp\\neuroforge-studio-smoke-33984\\data",
-        "log_file": "D:\\NeuroForge-Studio\\build\\runtime-tmp\\neuroforge-studio-smoke-33984\\logs\\backend.log",
-        "static_dir": "D:\\NeuroForge-Studio\\build\\installed-test\\resources\\renderer",
-        "neuroforge_version": "0.4.1",
-        "studio_version": "0.2.4"
-      },
-      "electron": "38.8.6",
-      "platform": "win32"
-    }
-  },
-  "live_install": {
-    "target": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio",
-    "registry_display_version": "0.2.4",
-    "registry_display_icon": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio\\NeuroForge Studio.exe,0",
-    "installed_runtime_sha256_matches": true,
-    "live_health": {
-      "status": "ok",
-      "version": "0.2.4",
-      "neuroforge_version": "0.4.1"
-    },
-    "doctor": {
-      "ok": true,
-      "checks": {
-        "neuroforge_engine": {
-          "ok": true,
-          "required": true,
-          "detail": "NeuroForge 0.4.1 bundled"
-        },
-        "data_dir": {
-          "ok": true,
-          "required": true,
-          "detail": "Data folder writable: C:\\Users\\10\\AppData\\Roaming\\neuroforge-studio\\data"
-        },
-        "runtime_temp": {
-          "ok": true,
-          "required": true,
-          "detail": "Runtime temp writable: F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio\\runtime-tmp"
-        },
-        "opencode_cli": {
-          "ok": true,
-          "required": false,
-          "detail": "OpenCode opencode v2.6.6 · C:\\Users\\10\\.opencode\\bin\\opencode.exe"
-        },
-        "voice": {
-          "ok": true,
-          "required": false,
-          "detail": "STT vosk-local · TTS edge-tts"
-        },
-        "providers": {
-          "ok": true,
-          "required": false,
-          "detail": "Available: NeuroForge Engine, OpenCode CLI"
-        },
-        "active_runs": {
-          "ok": true,
-          "required": true,
-          "detail": "0 active run(s)"
-        }
-      },
-      "checked_at": "2026-12-21T23:40:20+00:00"
-    },
-    "visible_agents": [
-      {
-        "id": "agt_karen",
-        "name": "Karen"
-      }
-    ],
-    "all_agent_ids": [
-      "agt_karen",
-      "agt_core",
-      "agt_reviewer",
-      "agt_scout"
-    ],
-    "projects": [
-      {
-        "name": "trading-bot",
-        "path": "E:\\neuroForge-[projects]\\trading-bot"
-      }
-    ],
-    "rooms": [
-      {
-        "name": "Direct: Karen",
-        "project": "trading-bot",
-        "agents": [
-          "agt_karen"
-        ],
-        "visible_messages": 38,
-        "hidden_internal_visible": false,
-        "agent_senders": [
-          "Karen"
-        ]
-      },
-      {
-        "name": "startup",
-        "project": "trading-bot",
-        "agents": [
-          "agt_karen"
-        ],
-        "visible_messages": 4,
-        "hidden_internal_visible": false,
-        "agent_senders": [
-          "OpenCode Engineer"
-        ]
-      }
-    ],
-    "karen_consultant": {
-      "enabled": true,
-      "provider_id": "prov-opencode",
-      "model": "opencode-go/muse-ember-1.1",
-      "max_tokens": 220,
-      "timeout_seconds": 60,
-      "context_chars": 3500
-    },
-    "karen_super_agent": true,
-    "karen_brain_provider_id": "prov-opencode",
-    "karen_brain_model": "opencode-go/deepseek-v4.1-flash",
-    "legacy_raw_message_sanitized": {
-      "id": "msg_43ec592a6833",
-      "starts_with_raw_json": false,
-      "contains_retry_notice": true,
-      "preview": "پاسخ کامل از OpenCode دریافت نشد و خروجی خام ابزار نمایش داده نمی‌شود.\nعلت: shell: This non-interactive run cannot ask the user for permission, so the request was rejected. Continue without this action.; shell: This non-"
-    },
-    "mobile": {
-      "pairing_id_present": true,
-      "relay": {
-        "enabled": true,
-        "connected": true,
-        "broker": "wss://broker.emqx.io:8084/mqtt",
-        "pairing_id": "pair_2ec8af00b2a16ce31d2a",
-        "topic": "nfstudio/2782f116c47ea90e87218f185a84",
-        "last_connected_at": "2026-12-21T23:39:57+00:00",
-        "error": "",
-        "events_forwarded": 0
-      },
-      "pwa_url": "https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site"
-    },
-    "runtime_tmp_dir": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio\\runtime-tmp",
-    "runtime_tmp_entries": [
-      ".bun-2299616277-86f95538aa5b531d.dll",
-      "opencode",
-      "_MEI000042542"
-    ],
-    "c_temp_mei_count": 0
-  },
-  "code_signed": false,
-  "installer_contains": [
-    "app.asar (Electron main/preload with isolated smoke profile and runtime-temp redirection)",
-    "runtime/neuroforge-studio-runtime.exe (0.2.4)",
-    "renderer/ (production React build + /mobile PWA 0.2.4)",
-    "licenses/"
-  ]
+  "verify_summary_ok": true,
+  "built_at": "2026-12-22T07:23:18+03:30"
 }

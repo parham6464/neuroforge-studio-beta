@@ -42,30 +42,101 @@ def _one_line(text: str, limit: int = 360) -> str:
     return cleaned if len(cleaned) <= limit else cleaned[: limit - 1] + "…"
 
 
-def compact_plan(data: dict[str, Any] | None, *, max_chars: int = 700) -> str:
-    """Turn a NeuroForge plan JSON into a compact advisory block."""
+def _item_text(value: Any) -> str:
+    if isinstance(value, dict):
+        return str(value.get("title") or value.get("text") or value.get("description") or value.get("name") or "")
+    return str(value or "")
+
+
+def compact_plan(data: dict[str, Any] | None, *, max_chars: int = 1500) -> str:
+    """Turn a real NeuroForge plan JSON into a compact advisory block."""
     if not isinstance(data, dict):
         return ""
     blueprint = data.get("blueprint") or data.get("sections") or {}
     intent = data.get("intent") or {}
     gate = data.get("gate") or {}
     steps = []
-    for index, step in enumerate((blueprint.get("steps") or [])[:5], start=1):
-        if isinstance(step, dict):
-            steps.append(f"{index}. {_one_line(step.get('title') or step.get('name') or '', 90)}")
-    criteria = [_one_line(item, 110) for item in (blueprint.get("acceptance_criteria") or [])[:4]]
+    for index, step in enumerate((blueprint.get("steps") or [])[:7], start=1):
+        if not isinstance(step, dict):
+            continue
+        title = _one_line(step.get("title") or step.get("name") or "", 100)
+        detail = _one_line(step.get("description") or step.get("done_when") or step.get("detail") or "", 170)
+        steps.append(f"{index}. {title}" + (f" — {detail}" if detail else ""))
+    criteria = [_one_line(_item_text(item), 130) for item in (blueprint.get("acceptance_criteria") or [])[:6] if _item_text(item)]
+    risks = [_one_line(_item_text(item), 140) for item in (blueprint.get("risks") or data.get("risks") or [])[:5] if _item_text(item)]
     lines = [
         f"mode={data.get('mode', 'unknown')}; intent={intent.get('mode', 'unknown')}; gate={gate.get('status', 'INCOMPLETE')}",
-        "goal=" + _one_line(blueprint.get("goal") or data.get("request") or "", 180),
+        "goal=" + _one_line(blueprint.get("goal") or data.get("request") or "", 220),
     ]
     if steps:
         lines.append("steps: " + " | ".join(steps))
     if criteria:
         lines.append("acceptance: " + " | ".join(criteria))
+    if risks:
+        lines.append("risks: " + " | ".join(risks))
+    requirements = []
+    for item in (data.get("discovered_requirements") or [])[:8]:
+        if isinstance(item, dict):
+            label = _one_line(item.get("title") or item.get("requirement") or "", 100)
+            coverage = str(item.get("coverage") or item.get("status") or "").strip()
+            if label:
+                requirements.append(label + (f" [{coverage}]" if coverage else ""))
+    if requirements:
+        lines.append("requirements: " + " | ".join(requirements))
     summary = (data.get("overview") or {}).get("summary") if isinstance(data.get("overview"), dict) else None
     if summary:
-        lines.append("overview=" + _one_line(summary, 160))
+        lines.append("overview=" + _one_line(summary, 200))
     text = "\n".join(lines)
+    return text[:max_chars]
+
+
+def compact_advisory(plan_data: dict[str, Any] | None, analyze_data: dict[str, Any] | None = None, security_data: dict[str, Any] | None = None, *, max_chars: int = 3600) -> str:
+    """Build the richer advisory report injected into every model prompt (real runs)."""
+    parts: list[str] = []
+    sources = []
+    if isinstance(plan_data, dict):
+        sources.append("plan")
+        plan_text = compact_plan(plan_data, max_chars=1800)
+        if plan_text:
+            parts.append(plan_text)
+    if isinstance(analyze_data, dict):
+        sources.append("analyze")
+        overview = analyze_data.get("overview") or {}
+        architecture = analyze_data.get("architecture") or {}
+        stack = ", ".join(str(item) for item in (architecture.get("stack") or [])[:10]) or "unknown"
+        routes = analyze_data.get("routes") or []
+        tests = analyze_data.get("test_files") or []
+        parse_errors = overview.get("parse_errors") or []
+        lines = [
+            f"analyze: files={overview.get('file_count', 0)}; symbols={overview.get('symbol_count', 0)}; edges={overview.get('edge_count', 0)}; routes={len(routes)}; test_files={len(tests)}; stack={stack}",
+        ]
+        if parse_errors:
+            lines.append(f"parse_errors={len(parse_errors)}")
+        largest = overview.get("largest_files") or []
+        if isinstance(largest, list) and largest:
+            names = []
+            for item in largest[:5]:
+                if isinstance(item, dict):
+                    names.append(f"{item.get('file') or item.get('path') or '?'}({item.get('size', 0)}B)")
+            if names:
+                lines.append("largest_files=" + ", ".join(names))
+        if tests:
+            sample = [_one_line(_item_text(item), 90) for item in tests[:6]]
+            lines.append("tests: " + ", ".join(item for item in sample if item))
+        parts.append("\n".join(lines))
+    if isinstance(security_data, dict):
+        sources.append("security")
+        findings = security_data.get("findings") or []
+        lines = [f"security: findings={len(findings)}; high_or_critical={security_data.get('high_or_critical', 0)}"]
+        for finding in findings[:4]:
+            if isinstance(finding, dict):
+                location = f"{finding.get('file') or 'n/a'}:{finding.get('line') or '-'}"
+                lines.append(f"- [{finding.get('severity', 'unknown')}] {_one_line(finding.get('title') or 'finding', 120)} ({location})")
+        parts.append("\n".join(lines))
+    if not parts:
+        return ""
+    header = f"NeuroForge real runs for this prompt: sources={'+'.join(sources)}; full evidence report below."
+    text = header + "\n" + "\n\n".join(parts)
     return text[:max_chars]
 
 
@@ -205,5 +276,7 @@ def build_neuroforge_prompt_block(label: str, advisory: str) -> str:
     return (
         f"[NeuroForge {label} advisory | mandatory NeuroForge-assisted context]\n"
         f"{advisory}\n"
-        "[End NeuroForge advisory. NeuroForge is advisory evidence; be honest about uncertainty.]"
+        "[End NeuroForge advisory. This is real bundled NeuroForge engine output from fresh runs for this prompt: "
+        "use it as primary engineering evidence (acceptance criteria, risks, steps, architecture and security findings). "
+        "When your provider has NeuroForge MCP/CLI tools, call them for deeper or updated checks; never invent NeuroForge results.]"
     )

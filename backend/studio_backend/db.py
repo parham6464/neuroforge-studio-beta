@@ -332,9 +332,75 @@ CREATE TABLE IF NOT EXISTS reference_sources (
     summary TEXT NOT NULL DEFAULT '',
     keywords_json TEXT NOT NULL DEFAULT '[]',
     error TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL DEFAULT 'file',
+    root_path TEXT NOT NULL DEFAULT '',
+    meta_json TEXT NOT NULL DEFAULT '{}',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS run_todos (
+    id TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL,
+    order_index INTEGER NOT NULL DEFAULT 0,
+    title TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'todo',
+    progress INTEGER NOT NULL DEFAULT 0,
+    source TEXT NOT NULL DEFAULT 'plan',
+    result TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_run_todos_run ON run_todos(run_id, order_index);
+CREATE TABLE IF NOT EXISTS goal_runs (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    room_id TEXT,
+    agent_id TEXT NOT NULL DEFAULT 'agt_karen',
+    title TEXT NOT NULL DEFAULT '',
+    goal TEXT NOT NULL,
+    acceptance_criteria TEXT NOT NULL DEFAULT '',
+    verify_command TEXT NOT NULL DEFAULT '',
+    max_runtime_seconds INTEGER NOT NULL DEFAULT 21600,
+    cooldown_seconds REAL NOT NULL DEFAULT 2,
+    use_model INTEGER NOT NULL DEFAULT 1,
+    provider_id TEXT NOT NULL DEFAULT '',
+    model TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'running',
+    iteration INTEGER NOT NULL DEFAULT 0,
+    attempts_json TEXT NOT NULL DEFAULT '[]',
+    output_path TEXT NOT NULL DEFAULT '',
+    last_error TEXT NOT NULL DEFAULT '',
+    elapsed_seconds REAL NOT NULL DEFAULT 0,
+    session_id TEXT NOT NULL DEFAULT '',
+    started_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    stopped_at TEXT,
+    finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_goal_runs_project ON goal_runs(project_id, started_at);
+CREATE TABLE IF NOT EXISTS scheduled_jobs (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    room_id TEXT,
+    agent_id TEXT NOT NULL DEFAULT 'agt_karen',
+    prompt TEXT NOT NULL,
+    schedule_kind TEXT NOT NULL DEFAULT 'interval',
+    interval_seconds INTEGER NOT NULL DEFAULT 3600,
+    time_of_day TEXT NOT NULL DEFAULT '',
+    weekdays_json TEXT NOT NULL DEFAULT '[]',
+    cron_expr TEXT NOT NULL DEFAULT '',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    next_run_at TEXT,
+    last_run_at TEXT,
+    last_status TEXT NOT NULL DEFAULT '',
+    last_error TEXT NOT NULL DEFAULT '',
+    last_message_id TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_scheduled_jobs_next ON scheduled_jobs(enabled, next_run_at);
 CREATE TABLE IF NOT EXISTS reference_chunks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     source_id TEXT NOT NULL,

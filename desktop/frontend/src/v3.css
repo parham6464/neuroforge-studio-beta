@@ -1,0 +1,134 @@
+/* NeuroForge Studio 0.3 — prompt todos, Goal Mode, schedules, Prompt Enhancer */
+
+/* ---------------------------------------------------- prompt todo & steps */
+.nf-taskpanel-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+.nf-run-state-pill { display: inline-flex; align-items: center; border-radius: 999px; padding: 1px 7px; font-size: 9.5px; font-weight: 700; background: var(--accent-soft); color: var(--accent-2); }
+.nf-run-state-pill.status-completed, .nf-run-state-pill.status-achieved { background: var(--ok-soft); color: var(--ok); }
+.nf-run-state-pill.status-failed, .nf-run-state-pill.status-cancelled, .nf-run-state-pill.status-stopped { background: var(--danger-soft); color: var(--danger); }
+.nf-run-state-pill.status-queued, .nf-run-state-pill.status-waiting_input, .nf-run-state-pill.status-paused, .nf-run-state-pill.status-blocked { background: var(--amber-soft); color: var(--amber); }
+.nf-todo-count, .nf-step-count { font-size: 9.5px; color: var(--muted); background: var(--surface-2); border-radius: 999px; padding: 1px 6px; }
+.nf-todo-section { margin-top: 8px; }
+.nf-step-section { margin-top: 11px; border-top: 1px dashed var(--line); padding-top: 9px; }
+.nf-task-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; border: 0; background: transparent; padding: 0 1px 5px; color: var(--ink); font-size: 11px; text-align: left; }
+.nf-task-section-head > span { display: inline-flex; align-items: center; gap: 5px; }
+.nf-task-section-head small { display: inline-flex; align-items: center; gap: 3px; font-size: 9.5px; font-weight: 600; color: var(--muted); }
+.nf-step-toggle { cursor: pointer; border-radius: 6px; }
+.nf-step-toggle:hover { background: var(--surface-2); }
+.nf-todo-empty { border: 1px dashed var(--line-strong); border-radius: 8px; padding: 8px 9px; font-size: 10.5px; color: var(--muted); background: #fbfdff; }
+.nf-todolist .nf-todo-row { background: #fbfdff; border-color: #e7eef8; }
+.nf-steplist .nf-step-row { background: #ffffff; }
+.nf-taskpanel.dark .nf-todo-empty { background: rgba(15, 30, 55, 0.4); border-color: #263b59; color: #8aa2c4; }
+.nf-taskpanel.dark .nf-todolist .nf-todo-row { background: rgba(16, 33, 60, 0.45); border-color: #223752; }
+.nf-taskpanel.dark .nf-step-section { border-top-color: #223752; }
+.nf-taskpanel.dark .nf-task-section-head { color: #d6e3f5; }
+.nf-taskpanel.dark .nf-task-section-head small { color: #8aa2c4; }
+.nf-taskpanel.dark .nf-todo-count, .nf-taskpanel.dark .nf-step-count { background: rgba(92, 130, 190, 0.18); color: #a9c2e2; }
+
+.nf-run-plan-body { padding: 0 10px 9px; }
+.nf-run-plan-section-label { font-size: 10px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); padding: 7px 0 4px; }
+.nf-run-plan-body .nf-run-plan-list { padding: 0; }
+.nf-run-plan-empty { font-size: 11px; color: var(--muted); padding: 4px 2px 6px; }
+.nf-run-plan-steps { border-top: 1px dashed var(--line); margin-top: 1px; padding-top: 3px !important; }
+.nf-run-plan-pct { font-size: 10px; font-weight: 700; color: var(--muted); flex-shrink: 0; }
+.nf-run-plan-row.nf-run-plan-step .nf-run-plan-title { font-weight: 600; color: #40516d; }
+.nf-run-plan.dark .nf-run-plan-section-label { color: #86a0c1; }
+.nf-run-plan.dark .nf-run-plan-empty { color: #86a0c1; }
+
+/* per-prompt task cards in Workspace Tasks tab and Task Board */
+.ws-run-prompt-list { display: flex; flex-direction: column; gap: 9px; }
+.ws-run-prompt { border: 1px solid var(--line); border-radius: 13px; background: #fff; overflow: hidden; box-shadow: var(--nf-shadow); }
+.ws-run-prompt.active { border-color: #b9cdf8; }
+.ws-run-prompt-head { list-style: none; display: flex; align-items: center; gap: 8px; padding: 9px 10px; cursor: pointer; user-select: none; }
+.ws-run-prompt-head::-webkit-details-marker { display: none; }
+.ws-run-prompt-head:hover { background: #f8fbff; }
+.ws-run-prompt-dot { width: 8px; height: 8px; border-radius: 50%; background: #b7c5da; flex-shrink: 0; }
+.ws-run-prompt.status-running .ws-run-prompt-dot { background: var(--accent); box-shadow: 0 0 0 3px rgba(59, 99, 232, 0.15); }
+.ws-run-prompt.status-queued .ws-run-prompt-dot { background: #e39a2f; }
+.ws-run-prompt.status-completed .ws-run-prompt-dot { background: var(--ok); }
+.ws-run-prompt.status-failed .ws-run-prompt-dot, .ws-run-prompt.status-cancelled .ws-run-prompt-dot { background: var(--danger); }
+.ws-run-prompt-head strong { display: block; font-size: 12px; color: #1e2c46; }
+.ws-run-prompt-head small { display: block; color: var(--muted); font-size: 10px; margin-top: 1px; }
+.nf-run-prompt-pct { font-size: 11px; font-weight: 800; color: var(--accent-2); background: var(--accent-soft); border-radius: 999px; padding: 2px 7px; flex-shrink: 0; }
+.ws-run-prompt > .nf-taskpanel { border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; padding: 10px 11px 12px; }
+
+.nf-prompt-todos-section { border: 1px solid var(--line); border-radius: 16px; background: #fff; padding: 14px; margin-bottom: 16px; box-shadow: var(--nf-shadow); }
+.nf-prompt-todos-head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
+.nf-prompt-todos-head strong { display: block; font-size: 13.5px; color: #1c2a44; }
+.nf-prompt-todos-head small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; line-height: 1.6; }
+.nf-prompt-todos-section .nf-taskpanel { border: 1px solid var(--line); border-radius: 12px; }
+.nf-tasks-board-head { margin: 18px 0 8px; }
+.nf-tasks-board-head strong { display: block; font-size: 13px; color: #1e2c46; }
+.nf-tasks-board-head small { color: var(--muted); font-size: 11px; }
+
+/* ------------------------------------------------------------- goal mode */
+.ws-goal-btn.running { color: var(--accent-2); background: var(--accent-soft); }
+.nf-goal-hero { display: flex; align-items: flex-start; gap: 11px; padding: 12px; border: 1px solid #dbe5fb; background: linear-gradient(135deg, #f7faff, #eef4ff); border-radius: 14px; margin-bottom: 12px; }
+.nf-goal-hero.active { border-color: #a9c2fb; background: linear-gradient(135deg, #eef5ff, #e3edff); }
+.nf-goal-icon { width: 40px; height: 40px; border-radius: 12px; background: #fff; border: 1px solid #cfdcf8; display: grid; place-items: center; color: var(--accent-2); flex-shrink: 0; }
+.nf-goal-hero strong { display: block; font-size: 13px; color: #1b2b48; }
+.nf-goal-hero p { margin: 4px 0 0; font-size: 11.5px; line-height: 1.75; color: #4c5d7a; }
+.nf-goal-form { display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--line); border-radius: 13px; padding: 12px; background: #fbfdff; margin-bottom: 12px; }
+.nf-field-block { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: #30425e; }
+.nf-field-block > strong { font-size: 11.5px; }
+.nf-goal-form-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.nf-goal-form-foot small { color: var(--muted); font-size: 10.5px; line-height: 1.6; max-width: 520px; }
+.nf-goal-hours { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: #334663; white-space: nowrap; }
+.nf-goal-hours .input { width: 92px; padding: 6px 8px; }
+.nf-goal-stats { margin-top: 4px; }
+.nf-goal-stats strong { display: inline-flex; align-items: center; gap: 4px; }
+.nf-goal-objective { border: 1px solid var(--line); border-radius: 11px; background: #fbfdff; padding: 9px 11px; font-size: 11.5px; line-height: 1.8; color: #354663; display: flex; flex-direction: column; gap: 2px; margin: 8px 0; }
+.nf-goal-report { font-size: 11px; color: #4c5d7a; margin-bottom: 8px; word-break: break-all; }
+.nf-goal-attempts { display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow: auto; padding-right: 2px; }
+.nf-goal-attempt { border: 1px solid var(--line); border-left-width: 4px; border-radius: 11px; padding: 9px 11px; background: #fff; }
+.nf-goal-attempt.tone-ok { border-left-color: var(--ok); background: #f6fdf9; }
+.nf-goal-attempt.tone-danger { border-left-color: var(--danger); background: #fff8f7; }
+.nf-goal-attempt.tone-warn { border-left-color: #e39a2f; background: #fffdf8; }
+.nf-goal-attempt-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11.5px; }
+.nf-goal-attempt-head .nf-idea-index { font-size: 10px; }
+.nf-goal-attempt-ms { margin-left: auto; color: var(--muted); font-size: 10px; }
+.nf-goal-attempt p { margin: 5px 0 0; font-size: 11.5px; line-height: 1.7; color: #3c4e6a; overflow-wrap: anywhere; }
+.nf-goal-verify { margin-top: 6px; border-radius: 8px; padding: 6px 8px; font-size: 10.5px; }
+.nf-goal-verify.ok { background: var(--ok-soft); color: #0c6c4b; }
+.nf-goal-verify.failed { background: var(--danger-soft); color: #9b2c20; }
+.nf-goal-verify pre { margin-top: 4px; font-size: 10px; white-space: pre-wrap; max-height: 120px; overflow: auto; }
+
+/* ------------------------------------------------------------ schedule page */
+.nf-schedules-hero { display: flex; align-items: flex-start; gap: 11px; border: 1px solid #dbe5fb; background: linear-gradient(135deg, #f7faff, #eef4ff); border-radius: 15px; padding: 12px; margin-bottom: 14px; }
+.nf-schedules-hero-icon { width: 40px; height: 40px; border-radius: 12px; background: #fff; border: 1px solid #cfdcf8; display: grid; place-items: center; color: var(--accent-2); flex-shrink: 0; }
+.nf-schedules-hero strong { display: block; font-size: 13px; color: #1b2b48; }
+.nf-schedules-hero p { margin: 4px 0 0; font-size: 11.5px; line-height: 1.75; color: #4c5d7a; }
+.nf-schedule-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.nf-schedule-card { border: 1px solid var(--line); border-radius: 15px; background: #fff; padding: 13px; box-shadow: var(--nf-shadow); display: flex; flex-direction: column; gap: 8px; }
+.nf-schedule-card.paused { opacity: 0.82; background: #fbfcfe; }
+.nf-schedule-head { display: flex; align-items: flex-start; gap: 9px; }
+.nf-schedule-icon { width: 34px; height: 34px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-2); display: grid; place-items: center; flex-shrink: 0; }
+.nf-schedule-head h3 { margin: 0; font-size: 13px; color: #1c2b47; }
+.nf-schedule-head small { color: var(--muted); font-size: 10.5px; }
+.nf-schedule-rule { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: #2949c2; background: #f1f6ff; border: 1px solid #d9e5ff; border-radius: 8px; padding: 4px 8px; align-self: flex-start; }
+.nf-schedule-prompt { margin: 0; font-size: 11.5px; line-height: 1.7; color: #364863; background: #fafcff; border: 1px dashed var(--line); border-radius: 9px; padding: 7px 9px; overflow-wrap: anywhere; }
+.nf-schedule-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; color: #4c5d7a; font-size: 10.5px; }
+.nf-schedule-meta strong { color: #2c3d59; }
+.nf-schedule-actions { margin-top: 2px; }
+.nf-inline-fields { display: flex; gap: 6px; }
+.nf-inline-fields .input { width: 96px; }
+.nf-inline-fields .select { flex: 1; }
+.nf-weekday-picker { display: flex; flex-wrap: wrap; gap: 6px; }
+.nf-weekday-choice { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border: 1px solid var(--line-strong); border-radius: 999px; font-size: 11.5px; background: #fff; cursor: pointer; }
+.nf-weekday-choice.checked { border-color: #9cb8f5; background: var(--accent-soft); color: var(--accent-2); }
+
+/* ------------------------------------------------------- prompt enhancer UI */
+.nf-enhancer-box { margin-top: 12px; border: 1px dashed #c5d3ee; border-radius: 12px; padding: 10px 12px; background: #f9fbff; }
+.nf-enhancer-box.on { border-style: solid; border-color: #aec3f4; background: #f3f8ff; }
+.nf-enhancer-toggle strong { display: inline-flex; align-items: center; gap: 5px; color: #1f3152; }
+.nf-enhancer-box .nf-model-picker-actions { margin-top: 8px; flex-wrap: wrap; }
+
+/* ----------------------------------------------------- reference folder UI */
+.nf-reference-file.kind-folder { display: inline-flex; align-items: center; justify-content: center; background: #eef4ff; color: var(--accent-2); border: 1px solid #d3e0fb; }
+.nf-reference-root { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 10.5px; color: #40526f; background: #f7faff; border: 1px solid #e1eafa; border-radius: 8px; padding: 5px 8px; overflow-wrap: anywhere; }
+.nf-reference-root small { color: var(--muted); }
+
+@media (max-width: 760px) {
+  .nf-goal-form-foot { align-items: flex-start; flex-direction: column; }
+  .nf-schedule-grid { grid-template-columns: 1fr; }
+  .nf-goal-attempts { max-height: none; }
+}

@@ -1,6 +1,6 @@
 {
   "name": "neuroforge-studio",
-  "version": "0.2.4",
+  "version": "0.3.0",
   "private": true,
   "description": "NeuroForge Studio - AI-First multi-agent engineering desktop workspace with the real NeuroForge engine bundled as a sidecar runtime",
   "main": "desktop/electron/main.js",

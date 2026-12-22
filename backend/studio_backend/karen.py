@@ -11,6 +11,56 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from . import goal_support, scheduling
+
+QUICK_STATUS_RE = re.compile(
+    r"پروژه(?:‌|\s)?(?:الان|فعلا|فعلاً|فعلی|ها)?\s*(?:کجاست|کجائه|کجاست\؟|کجا\s*قرار|چی\s*شد|چطوره|در\s*چه\s*وضعیت|توی\s*چه\s*وضعیت)|"
+    r"(?:الان|فعلا|فعلاً)\s+پروژه\s+کجاست|"
+    r"وضعیت\s*(?:پروژه|پروژه‌ها|کار|کارها|تیم|همه|ایجنت|ایجنت‌ها|حالت)|"
+    r"(?:کار(?:ها|ها)?|پروژه)\s*(?:الان\s*)?(?:تا\s*کجا|به\s*کجا|چطوره|چطور\s*پیش)|"
+    r"تا\s*کجا\s*(?:رفتیم|رسید|پیش\s*رفت)|کجای\s*کاری|چیکار\s*(?:کردی|کردین)|"
+    r"(?:الان\s+)?چی\s*شد|تموم\s*شد|انجام\s*شد|where\s+is\s+(?:the\s+)?project|what'?s\s+the\s+status|is\s+it\s+done",
+    re.IGNORECASE,
+)
+QUICK_BLOCK_RE = re.compile(
+    r"تغییر|عوض|بساز|اضافه\s*کن|اضافه\s*ش|درست\s*کن|رفع|پاک|حذف|متوقف|ادامه\s*بده|شروع|اجرا\s*کن|تست\s*بگیر|بررسی\s*کن|تحلیل|analy[sz]|fix|change|create|add|delete|remove|start|stop|run|build|refactor|implement",
+    re.IGNORECASE,
+)
+SIDE_ADD_RE = re.compile(
+    r"کنار(?:ش|شون|شون| همین| کار)|همین\s*رو\s*هم|همینو\s*هم|این\s*قابلیت(?:م|و|رو| را| هم)?|این\s*ویژگی(?:م|و)?|این\s*رو\s*هم|اینم\s*(?:اضافه|انجام|درست|باشه)|هم\s*اضافه|هم\s*بساز|هم\s*لطفا|در\s*ادامه\s*هم|همچنین\s+.*(?:اضافه|بساز)|also\s+add|in\s+addition|alongside|(?:به|تو|در)\s*(?:todo|تودو|لیست\s*کار|لیست\s*todo)[^.!؟?\n]{0,40}اضافه",
+    re.IGNORECASE,
+)
+SIDE_VERB_RE = re.compile(r"اضافه|بساز|درست|انجام|بزن|بیار|کن|add|make|build|fix", re.IGNORECASE)
+ACTION_HINT_RE = re.compile(
+    r"(?:^|\s)(?:اضافه|حذف|پاک|تغییر|عوض|فعال|غیرفعال|روشن|خاموش|تنظیم|بساز|بذار|بزار|بزن|شروع|متوقف|توقف|لغو|کنسل|ادامه|نام|بردار|وصل|قطع|راه\s*انداز|ذخیره|یاد\s*بگیر|add|remove|delete|create|make|update|change|set|enable|disable|start|stop|cancel|pause|resume|schedule|configure|rename|connect|disconnect)",
+    re.IGNORECASE,
+)
+INFINITY_RE = re.compile(r"in[fi]{2,}n[iy]?t+y|infin(?:ite)?\s*learning|اینفینیت(?:ی)?|بی[\s\u200c]*نهایت(?:ی)?", re.IGNORECASE)
+
+
+def is_quick_status_query(message: str) -> bool:
+    text = _normalize(message)
+    if not text or len(text) > 280:
+        return False
+    if QUICK_BLOCK_RE.search(text):
+        return False
+    return bool(QUICK_STATUS_RE.search(text))
+
+
+def is_side_addition(message: str) -> bool:
+    text = _normalize(message)
+    if not text or len(text) > 500:
+        return False
+    if re.search(r"پروژه\s+جدید|پروژهٔ\s+جدید|از\s+اول|کامل(?:ا|اً)?\s+دوباره|new\s+project", text, re.IGNORECASE):
+        return False
+    return bool(SIDE_ADD_RE.search(text) and SIDE_VERB_RE.search(text))
+
+
+def looks_like_app_command(message: str) -> bool:
+    text = _normalize(message)
+    return bool(text) and len(text) <= 1400 and bool(ACTION_HINT_RE.search(text))
+
+
 FILE_LIKE_RE = re.compile(r'["“«\']?([\w\-./\\]+\.(?:py|ts|tsx|js|jsx|json|md|txt|html|css|yml|yaml|toml|env|php|go|rs|java|kt|dart|sql|csv|xml|sh|ps1|bat|ini|cfg))["”»\']?', re.IGNORECASE)
 URL_RE = re.compile(r"https?://[^\s<>\"']+")
 QUOTED_RE = re.compile(r'["“«\']([^"”»\']{2,120})["”»\']')
@@ -40,7 +90,7 @@ def _extract_path(message: str) -> str:
         if found:
             return found.group(1).strip(".,;:،؛")
         return tail.split()[0].strip(".,;:،؛")
-    match = re.search(r"([A-Za-z]:\\[^\s\"'<>|]+|(?:\.{0,2}/)[\w\-./]+)", message)
+    match = re.search(r"([A-Za-z]:[\\/][^\s\"'<>|،؛;]+|(?:\.{0,2}/)[\w\-./]+|[\w\u0600-\u06FF-]+(?:/[\w\u0600-\u06FF.-]+)+)", message)
     if match:
         return match.group(1).strip(".,;:،؛")
     files = FILE_LIKE_RE.findall(message)
@@ -146,6 +196,8 @@ def parse_intent(
     rooms: list[dict[str, Any]],
     providers: list[dict[str, Any]],
     integrations: list[dict[str, Any]] | None = None,
+    schedules: list[dict[str, Any]] | None = None,
+    goals: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     message = _normalize(raw_message)
     lowered = message.lower()
@@ -153,6 +205,7 @@ def parse_intent(
     project = _find_named(message, projects)
     agent = _find_named(message, [a for a in agents if not (a.get("config") or {}).get("super")])
     room = _find_named(message, rooms)
+    current_project_id = (project or {}).get("id") or ""
 
     def add(action: str, args: dict[str, Any], title: str) -> None:
         actions.append({"action": action, "args": args, "title": title})
@@ -195,33 +248,174 @@ def parse_intent(
         return {"intent": "memory.list", "actions": actions}
 
     # ------------------------------------------------------- reference learning
-    if any(word in lowered for word in ("مرجع‌ها", "مرجع ها", "کتاب‌ها", "کتاب ها", "کتابهایی", "references", "reference ها", "رفرنس‌ها", "رفرنس ها")) and _contains(lowered, "نشان", "لیست", "بگو", "list", "show", "چند"):
-        add("references.list", {"project_id": (project or {}).get("id") or ""}, "List learned references")
+    ref_words = any(word in lowered for word in ("مرجع", "مرجع‌ها", "مرجع ها", "رفرنس", "رفرنس‌ها", "رفرنس ها", "references", "reference"))
+    if ref_words and _contains(lowered, "نشان", "لیست", "بگو", "چند", "list", "show"):
+        add("references.list", {"project_id": current_project_id}, "List learned references")
         return {"intent": "references.list", "actions": actions}
+    folder_words = any(word in lowered for word in ("پوشه", "فولدر", "folder", "ریپو", "رپو", "repo", "مخزن", "سورس", "source"))
+    ref_action_words = any(word in lowered for word in ("اضافه", "یاد بگیر", "یادگیری", "ثبت", "وصل", "add", "learn", "index", "بزن"))
+    if ref_words and folder_words and ref_action_words:
+        folder_path = _extract_path(message)
+        if folder_path in {".", "./", ".\\"}:
+            folder_path = ""
+        scope_agent = ""
+        if re.search(r"(?:برای|واسه)\s*(?:کارن|karen)", lowered):
+            karen = next((item for item in agents if item.get("id") == "agt_karen" or item.get("name") == "Karen"), None)
+            scope_agent = (karen or {}).get("id") or ""
+        elif agent and agent.get("id"):
+            scope_agent = str(agent["id"])
+        if not folder_path:
+            add("clarify", {"question": "مسیر کامل پوشه یا ریپو را بنویس؛ مثلاً `F:\\SEO_TOOLS` یا `D:\\ai-video`."}, "Ask for folder path")
+        else:
+            add("references.add_folder", {"path": folder_path, "title": "", "project_id": current_project_id, "agent_id": scope_agent}, f"Add reference folder: {folder_path}")
+        return {"intent": "references.add_folder", "actions": actions}
+    if ref_words and _contains(lowered, "اضافه", "یاد بگیر", "ثبت", "add", "learn") and _contains(lowered, "فایل", "file"):
+        file_path = _extract_path(message)
+        if file_path:
+            add("references.add_file", {"path": file_path, "title": "", "project_id": current_project_id, "agent_id": ""}, f"Add reference file: {file_path}")
+            return {"intent": "references.add_file", "actions": actions}
+
+    # ---------------------------------------------------------- cron jobs
+    schedule_management = any(word in lowered for word in ("زمان‌بندی", "زمانبندی", "زمان بندی", "scheduled jobs", "schedule", "کرون", "cron job", "cron"))
+    parsed_schedule = scheduling.parse_schedule_text(raw_message)
+    if parsed_schedule:
+        if not parsed_schedule.get("prompt"):
+            add("clarify", {"question": "این زمان‌بندی چه کاری را انجام بدهد؟ متن کار را بعد از زمان بنویس؛ مثلاً «هر روز ساعت ۹ گزارش وضعیت پروژه را بفرست»."}, "Ask scheduled task")
+        else:
+            args: dict[str, Any] = {"project_id": current_project_id, "agent_id": "agt_karen", **{key: value for key, value in parsed_schedule.items() if key != "matched"}}
+            if not args.get("name"):
+                args["name"] = str(parsed_schedule["prompt"])[:60]
+            add("schedule.create", args, f"Schedule: {str(parsed_schedule['prompt'])[:50]}")
+        return {"intent": "schedule.create", "actions": actions}
+    if schedule_management and _contains(lowered, "نشان", "لیست", "بگو", "چند", "list", "show"):
+        add("schedule.list", {"project_id": current_project_id}, "List scheduled jobs")
+        return {"intent": "schedule.list", "actions": actions}
+    if schedule_management:
+        job = _find_named(message, schedules or [], key="name")
+        if job:
+            if any(word in lowered for word in ("موقت", "پاز", "pause", "غیرفعال", "خاموش", "disable")):
+                add("schedule.pause", {"job_id": job["id"]}, f"Pause scheduled job: {job.get('name')}")
+                return {"intent": "schedule.pause", "actions": actions}
+            if any(word in lowered for word in ("فعال", "روشن", "resume", "ادامه", "enable")):
+                add("schedule.resume", {"job_id": job["id"]}, f"Resume scheduled job: {job.get('name')}")
+                return {"intent": "schedule.resume", "actions": actions}
+            if any(word in lowered for word in ("حذف", "پاک", "delete", "remove")):
+                add("schedule.delete", {"job_id": job["id"]}, f"Delete scheduled job: {job.get('name')}")
+                return {"intent": "schedule.delete", "actions": actions}
+            if any(word in lowered for word in ("اجرا", "run", "بزن")):
+                add("schedule.run", {"job_id": job["id"]}, f"Run scheduled job now: {job.get('name')}")
+                return {"intent": "schedule.run", "actions": actions}
+
+    # -------------------------------------------------------- goal mode
+    goal_req = goal_support.detect_goal_request(raw_message)
+    if goal_req:
+        goal_action = str(goal_req.get("action") or "start")
+        if goal_action == "status":
+            add("goal.status", {"project_id": current_project_id}, "Goal Mode status")
+            return {"intent": "goal.status", "actions": actions}
+        if goal_action == "pause":
+            add("goal.pause", {"project_id": current_project_id}, "Pause Goal Mode")
+            return {"intent": "goal.pause", "actions": actions}
+        if goal_action == "resume":
+            add("goal.resume", {"project_id": current_project_id}, "Resume Goal Mode")
+            return {"intent": "goal.resume", "actions": actions}
+        if goal_action == "stop":
+            add("goal.stop", {"project_id": current_project_id}, "Stop Goal Mode")
+            return {"intent": "goal.stop", "actions": actions}
+        goal_text = str(goal_req.get("goal") or "").strip()
+        if not goal_text:
+            add("clarify", {"question": "چه نتیجه یا هدف مشخصی را باید تا رسیدنش پیگیری کنم؟ مثلاً: «حالت هدف: تست‌ها سبز شوند و باگ پرداخت رفع شود»."}, "Ask for Goal Mode target")
+            return {"intent": "goal.start", "actions": actions}
+        goal_args: dict[str, Any] = {"project_id": current_project_id, "goal": goal_text, "agent_id": "agt_karen", **goal_support.parse_goal_kwargs(raw_message)}
+        add("goal.start", goal_args, f"Start Goal Mode: {goal_text[:50]}")
+        return {"intent": "goal.start", "actions": actions}
 
     # --------------------------------------------------- infinity learning loop
-    infinity_words = ("اینفینیتی", "infinity", "یادگیری بی‌نهایت", "یادگیری بی نهایت", "یادگیری بینهایت", "آموزش بی‌نهایت", "آموزش بی نهایت")
     resume_words = ("ادامه بده", "ادامه بدهی", "از ادامه", "ادامه‌اش", "ادامه اش", "ادامش", "continue", "resume", "از سر بگیر")
-    if any(word in lowered for word in infinity_words):
-        project_id = (project or {}).get("id") or ""
-        if any(word in lowered for word in ("توقف موقت", "پاز", "pause", "مکث")):
+    if INFINITY_RE.search(message):
+        project_id = current_project_id
+        if any(word in lowered for word in ("توقف موقت", "موقتا متوقف", "موقتاً", "پاز", "pause", "مکث")):
             add("infinity.pause", {"project_id": project_id}, "Pause Infinity Learning")
             return {"intent": "infinity.pause", "actions": actions}
         if any(word in lowered for word in resume_words):
             add("infinity.resume", {"project_id": project_id, "explicit": True}, "Resume Infinity Learning")
             return {"intent": "infinity.resume", "actions": actions}
-        if any(word in lowered for word in ("توقف", "متوقف", "بس کن", "قطع", "stop", "بسش")):
+        if any(word in lowered for word in ("توقف", "متوقف", "بس کن", "قطع", "stop", "بسش")) and not any(word in lowered for word in ("متوقف نشو", "نکن")):
             add("infinity.stop", {"project_id": project_id}, "Stop Infinity Learning")
             return {"intent": "infinity.stop", "actions": actions}
-        if any(word in lowered for word in ("شروع", "روشن", "بزن", "فعال", "start", "run", "begin", "راه بنداز")):
+        start_words = (
+            "شروع", "روشن", "بزن", "فعال", "start", "run", "begin", "راه بنداز", "بذار", "بزار", "بگذار",
+            "میزارم", "میذارم", "میزارمت", "میذارمت", "می‌گذارم", "میگذارم", "می‌ذارم", "برو روی", "رو حالت",
+        )
+        if any(word in lowered for word in start_words):
             use_model = not any(word in lowered for word in ("بدون مدل", "without model", "no model"))
             add("infinity.start", {"project_id": project_id, "use_model": use_model}, "Start Infinity Learning")
             return {"intent": "infinity.start", "actions": actions}
         add("infinity.status", {"project_id": project_id}, "Infinity Learning status and ideas")
         return {"intent": "infinity.status", "actions": actions}
     if any(word in lowered for word in resume_words) and not actions:
-        add("work.resume", {"project_id": (project or {}).get("id") or ""}, "Continue previous work")
+        add("work.resume", {"project_id": current_project_id}, "Continue previous work")
         return {"intent": "work.resume", "actions": actions}
+
+    # ------------------------------------------------- settings / tasks / run control / feature configure
+    if re.search(r"(?:حافظه|memory|حالت\s*حافظه).*(?:خاموش|غیرفعال|disable|\boff\b)", lowered) and not _contains(lowered, "مرجع", "reference", "کتاب"):
+        add("settings.update", {"memory_mode": False}, "Disable long-term memory")
+        return {"intent": "settings.update", "actions": actions}
+    if re.search(r"(?:حافظه|memory|حالت\s*حافظه).*(?:روشن|فعال|enable|\bon\b)", lowered) and _contains(lowered, "کن", "بده", "set", "turn") and not _contains(lowered, "مرجع", "reference", "کتاب", "نشان"):
+        add("settings.update", {"memory_mode": True}, "Enable long-term memory")
+        return {"intent": "settings.update", "actions": actions}
+    if _contains(lowered, "تنظیمات", "settings") and _contains(lowered, "نشان", "بگو", "لیست", "show", "list"):
+        add("settings.get", {}, "Show Studio settings")
+        return {"intent": "settings.get", "actions": actions}
+    task_match = re.search(r"(?:به|در|تو)\s*(?:تسک(?:‌ها|\s*ها|ها)?|تودو(?:ی)?|todo(?:\s*list)?|لیست\s*کار(?:ها)?|برنامه)\s*(?:اضافه|ثبت)\s*کن\s*[:،,]?\s*(.+)$", message, re.IGNORECASE)
+    if not task_match:
+        task_match = re.search(r"(?:یک\s+)?(?:تسک|کار|todo)\s*(?:جدید\s*)?(?:بساز|اضافه کن)\s*[:،,]?\s*(.+)$", message, re.IGNORECASE)
+    if task_match and task_match.group(1).strip():
+        task_text = task_match.group(1).strip(" .،,;؛")
+        add("task.create", {"project_id": current_project_id, "title": task_text[:160], "description": task_text, "status": "backlog", "priority": "normal"}, f"Add task: {task_text[:50]}")
+        return {"intent": "task.create", "actions": actions}
+    if _contains(lowered, "تسک‌ها", "تسک ها", "تسکها", "تودوها", "تودو ها", "todo list", "task board") and _contains(lowered, "نشان", "لیست", "بگو", "list", "show"):
+        add("task.list", {"project_id": current_project_id}, "List project tasks")
+        return {"intent": "task.list", "actions": actions}
+    if any(word in lowered for word in ("متوقف", "توقف", "کنسل", "لغو", "بس کن", "stop", "cancel")) and any(word in lowered for word in ("اجرا", "کار فعلی", "این کار", "run", "عملیات")) and not any(word in lowered for word in ("حالت", "اینفینیت", "inifinity", "infinity", "هدف", "goal", "زمان")):
+        add("run.cancel_active", {"project_id": current_project_id}, "Stop the active run")
+        return {"intent": "run.cancel_active", "actions": actions}
+    feature_enhancer = any(key in lowered for key in ("prompt enhancer", "prompt-enhancer", "prompt_enhancer", "پرامپت انهنسر", "پرامپت انهنسر", "پرامپت انهنسر", "بهبوددهنده پرامپت", "بهبود دهنده پرامپت", "prompt booster", "enhancer"))
+    feature_consultant = _contains(lowered, "مشاور", "consultant") and not feature_enhancer
+    if (feature_enhancer or feature_consultant) and any(word in lowered for word in ("روشن", "فعال", "خاموش", "غیرفعال", "enable", "disable", " on", " off", "تنظیم", "عوض", "تغییر", "بذار", "بزار")):
+        target_agent = agent
+        if not target_agent and ("کارن" in message or "karen" in lowered):
+            target_agent = next((item for item in agents if item.get("id") == "agt_karen" or str(item.get("name", "")).lower() == "karen"), None)
+        if not target_agent:
+            target_agent = next((item for item in agents if item.get("id") == "agt_karen"), None)
+        enabled = not any(word in lowered for word in ("خاموش", "غیرفعال", "disable", " off", "حذف"))
+        feature = "prompt_enhancer" if feature_enhancer else "consultant"
+        provider = _find_named(message, providers)
+        model_match = re.search(r"(?:مدل|model)\s+([A-Za-z0-9_./:-]+)", message, re.IGNORECASE)
+        model_name = model_match.group(1) if model_match else ""
+        if not provider and target_agent:
+            pid = (target_agent.get("config") or {}).get("brain_provider_id") or target_agent.get("provider_id") or ""
+            provider = next((item for item in providers if item.get("id") == pid), None)
+        if not provider and providers:
+            provider = next((item for item in providers if item.get("kind") in {"openai-compatible", "ollama-local", "opencode", "claude-code", "codex"}), None)
+        if enabled and (not provider or provider.get("kind") == "neuroforge"):
+            add("clarify", {"question": "برای فعال‌کردن Prompt Enhancer یا مشاور، اول یک پرووایدر مدل (مثل OpenCode یا API) وصل کن و اسمش را بگو."}, "Ask for model provider")
+            return {"intent": "agent.configure", "actions": actions}
+        if enabled and not model_name and provider:
+            models = provider.get("models") or []
+            default_model = (provider.get("config") or {}).get("default_model") or (models[0] if models else "")
+            model_name = str(default_model)
+        if enabled and not model_name:
+            add("clarify", {"question": "کدام مدل پرووایدر را برای این قابلیت انتخاب کنم؟"}, "Ask for model")
+            return {"intent": "agent.configure", "actions": actions}
+        configure_args: dict[str, Any] = {"agent_id": (target_agent or {}).get("id") or "agt_karen", "feature": feature, "enabled": enabled}
+        if provider:
+            configure_args["provider_id"] = str(provider.get("id") or "")
+        if model_name:
+            configure_args["model"] = model_name
+        label = "Prompt Enhancer" if feature_enhancer else "Consultant"
+        add("agent.configure", configure_args, f"{'Enable' if enabled else 'Disable'} {label}")
+        return {"intent": "agent.configure", "actions": actions}
 
     # ----------------------------------------------------- terminal with approval
     if not actions and (_contains(lowered, "اجرا کن", "run command", "run this command", "ترمینال", "powershell", "cmd") and _contains(lowered, "اجرا", "run", "بزن", "terminal", "ترمینال", "powershell")):
