@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Clock, Pause, Play, RotateCcw, Square, Target, XCircle } from 'lucide-react';
+import { Activity, AlertTriangle, CheckCircle2, Clock, Pause, Play, RotateCcw, Square, Target, XCircle } from 'lucide-react';
 import { formatError, get, post } from '../lib/api';
-import type { GoalRun } from '../lib/types';
+import type { GoalRun, Run } from '../lib/types';
 import { useStudio, useStudioEvent } from '../state/StudioContext';
+import { TaskPanel } from './TaskPanel';
 import { Badge, Button, Modal, Spinner } from './ui';
 
 function formatElapsed(seconds: number): string {
@@ -42,6 +43,8 @@ function attemptTone(status: string): 'ok' | 'danger' | 'warn' | 'neutral' {
 export function GoalModal({ projectId, projectName, onClose }: { projectId: string | null; projectName?: string; onClose: () => void }) {
   const { notify } = useStudio();
   const [goal, setGoal] = useState<GoalRun | null>(null);
+  const [liveRun, setLiveRun] = useState<Run | null>(null);
+  const [clock, setClock] = useState(() => Date.now());
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -64,6 +67,7 @@ export function GoalModal({ projectId, projectName, onClose }: { projectId: stri
     setLoading(true);
     setError('');
     setGoal(null);
+    setLiveRun(null);
     setForm({ goal: '', criteria: '', verify: '', hours: 6 });
     void load().finally(() => setLoading(false));
   }, [projectId, load]);
@@ -77,10 +81,45 @@ export function GoalModal({ projectId, projectName, onClose }: { projectId: stri
     return () => window.clearInterval(timer);
   }, [active, projectId, load]);
 
+  const liveRoomId = goal?.room_id || '';
+
+  const loadLiveRun = useCallback(async () => {
+    if (!liveRoomId) {
+      setLiveRun(null);
+      return;
+    }
+    try {
+      const list = await get<Run[]>(`/api/runs?room_id=${encodeURIComponent(liveRoomId)}&limit=3`);
+      setLiveRun(list[0] || null);
+    } catch {
+      /* transient */
+    }
+  }, [liveRoomId]);
+
+  useEffect(() => {
+    void loadLiveRun();
+    if (!active || !liveRoomId) return;
+    const timer = window.setInterval(() => { void loadLiveRun(); }, 1200);
+    return () => window.clearInterval(timer);
+  }, [active, liveRoomId, loadLiveRun]);
+
+  useEffect(() => {
+    if (!active) return;
+    setClock(Date.now());
+    const timer = window.setInterval(() => setClock(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [active, goal?.updated_at]);
+
   useStudioEvent((event) => {
-    if (event.type !== 'goal.updated') return;
-    const updated = event.payload?.goal as GoalRun | undefined;
-    if (updated && updated.project_id === projectId) setGoal(updated);
+    if (event.type === 'goal.updated') {
+      const updated = event.payload?.goal as GoalRun | undefined;
+      if (updated && updated.project_id === projectId) setGoal(updated);
+      return;
+    }
+    if (event.type === 'run.updated') {
+      const updated = event.payload?.run as Run | undefined;
+      if (updated && liveRoomId && updated.room_id === liveRoomId) setLiveRun(updated);
+    }
   });
 
   const start = async () => {
@@ -132,6 +171,13 @@ export function GoalModal({ projectId, projectName, onClose }: { projectId: stri
   const attempts = useMemo(() => [...(goal?.attempts || [])].reverse(), [goal?.attempts]);
   const canStartNew = !goal || goal.status === 'achieved';
   const canResume = Boolean(goal && ['paused', 'blocked', 'stopped', 'failed'].includes(goal.status));
+  const elapsedShown = useMemo(() => {
+    if (!goal) return 0;
+    const base = Number.isFinite(goal.elapsed_seconds) ? goal.elapsed_seconds : 0;
+    const updatedAt = goal.updated_at ? new Date(goal.updated_at).getTime() : NaN;
+    const extra = active && Number.isFinite(updatedAt) ? Math.max(0, (clock - updatedAt) / 1000) : 0;
+    return base + extra;
+  }, [active, clock, goal]);
 
   return (
     <Modal
@@ -206,7 +252,7 @@ export function GoalModal({ projectId, projectName, onClose }: { projectId: stri
           <div className="nf-infinity-stats nf-goal-stats">
             <div><small>وضعیت</small><strong><span className={`nf-live-dot ${active ? '' : 'off'}`} /> {STATUS_LABEL[goal.status] || goal.status}</strong></div>
             <div><small>تلاش‌ها</small><strong>{goal.iteration}</strong></div>
-            <div><small>زمان فعال</small><strong><Clock size={12} /> {formatElapsed(goal.elapsed_seconds)}</strong></div>
+            <div><small>زمان فعال</small><strong><Clock size={12} /> {formatElapsed(elapsedShown)}</strong></div>
             <div><small>سقف دوره</small><strong>{Math.round(goal.max_runtime_seconds / 3600 * 10) / 10} ساعت</strong></div>
             <div><small>مدل</small><strong dir="ltr">{goal.model || '—'}</strong></div>
             <div><small>تأیید مستقل</small><strong>{goal.verify_command ? 'دارد' : 'ندارد'}</strong></div>
@@ -222,6 +268,17 @@ export function GoalModal({ projectId, projectName, onClose }: { projectId: stri
           {goal.output_path && (
             <div className="nf-goal-report"><strong>گزارش کامل:</strong> <code className="mono" dir="ltr">{goal.output_path}</code></div>
           )}
+          <div className="nf-goal-live" aria-label="عملیات زندهٔ Goal Mode">
+            <div className="nf-goal-live-head">
+              <strong><Activity size={15} /> عملیات زندهٔ Goal Mode</strong>
+              <span>{active ? (liveRun?.status === 'running' ? 'لحظه‌به‌لحظه در حال به‌روزرسانی' : 'در حال آماده‌سازی…') : 'آخرین اجرای ثبت‌شده'}</span>
+            </div>
+            {liveRun ? (
+              <TaskPanel run={liveRun} dense title="در حال انجام" />
+            ) : (
+              <div className="nf-tasks-empty">{active ? 'هنوز اجرای زنده‌ای ساخته نشده؛ تا چند لحظه دیگر مراحل کار همین‌جا نمایش داده می‌شود.' : 'برای این هدف هنوز اجرای زنده‌ای ثبت نشده است.'}</div>
+            )}
+          </div>
           <div className="nf-infinity-ideas-head">
             <strong><Target size={15} /> تلاش‌ها ({goal.attempts.length})</strong>
             <span>{goal.status === 'achieved' ? 'جدیدترین اول' : active ? 'در حال به‌روزرسانی زنده' : 'جدیدترین اول'}</span>

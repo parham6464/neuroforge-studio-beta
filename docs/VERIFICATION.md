@@ -1,4 +1,64 @@
-# Verification evidence — NeuroForge Studio 0.3.0
+# Verification evidence — NeuroForge Studio 0.3.1
+
+Date: 2026-12-22
+Environment: Windows 10.0.19045 x64 (Iran Standard Time), Node 22.11.0, Python 3.13.3,
+Electron 38.8.6, bundled NeuroForge 0.4.1 from `D:\neuroforge`, OpenCode CLI v2.6.6.
+All commands ran from `D:\NeuroForge-Studio`; evidence is in `docs/evidence/`, screenshots in
+`docs/screenshots/`, full logs in `build/` (gitignored). Runtime/test temp stayed under
+`D:\NeuroForge-Studio\build\` and the installed runtime temp under F:; C: temp `_MEI*` count stayed 0.
+
+## What was wrong and what 0.3.1 fixes
+
+1. **Goal Mode attempts were killed after 300 seconds and showed meaningless summaries.** `_execute_goal_attempt` called OpenCode without a progress callback, so it used a fixed 300s timeout. Attempt 1 was cut off after emitting only the preamble `Using brainstorming...`; attempts 2 and 3 were cut off with no final answer and opened the circuit after three provider errors. Every attempt now creates a normal live run and todo in the Goal Mode room, passes a real streaming progress callback to OpenCode (inactivity timeout + 20-minute overall cap), and records every tool step as it happens.
+2. **Goal Mode looked idle in Operations and gave no live view inside the modal.** Previously attempts created no `runs` row or chat activity until the end. Now each attempt is a normal `runs` row (`kind=goal`, `meta.origin=goal_mode`) with todos and `run_tasks`; `GoalModal` shows the shared live task panel, Goal chat shows the normal thinking panel, and Operations shows `goal · attempt N`, a live progress bar and visible task rows instead of idle and an empty terminal.
+3. **A conversational phrase could become a verification command.** `دستور تست مستقل: اتمام کن` stored `اتمام کن` as `verify_command`. Only executable-like values (known commands, scripts, paths or backticked real commands) are accepted now; displayed, prompted and executed values are normalized without rewriting stored user rows. The live goal from the screenshot now reports no independent verify command.
+
+## Current evidence
+
+| Check | Result | Evidence |
+|---|---|---|
+| Full pipeline (`scripts/verify.ps1`) | **PASS**, failed `[]`, finished 2026-12-22T09:24:10Z. Steps: backend_tests 650.2 s, python_lint 0.2 s, frontend_build 30.2 s, runtime_verify 32.2 s, voice_live_verify 23.1 s, ui_browser_verify 75 s, ui_v3_browser_verify 56.4 s, mobile_live_verify 47.6 s, electron_browser_verify 12.6 s, installer_silent_install_and_smoke 23.5 s. | `docs/evidence/verify-summary.json` |
+| Backend pytest (`pytest backend/tests -q`) | **PASS — 77/77 tests**, exit 0, 650.2 s, one Starlette deprecation warning. Includes 13 tests in `test_025_modes.py` (new live Goal streaming, verification parsing and previous Goal/Cron/references/enhancer tests), 29 regression tests, and the remaining existing suite. | `docs/evidence/backend-tests.txt`, `build/verify-backend-tests.log` |
+| New Goal live/verification tests (`test_025_modes.py`) | **PASS — 13/13 tests**: existing 12 Goal/feature tests plus new `test_goal_mode_attempt_streams_live_run_progress_and_visible_tasks` covering real streaming callback, running run+todo+tasks during execution, visible tool steps, completed settled run, Persian prose not treated as shell command and real commands accepted. | `backend/tests/test_025_modes.py` |
+| Real OpenCode Goal Mode probe (`build/goal_live_probe_031.py`) | **PASS** — source backend using updated code + copied live database + real `opencode-go/deepseek-v4.1-flash`; goal achieved in **45.2s** (attempt 1 `reached`, 44192 ms); live run captured while running = True, live tasks captured = True; finished run had **8 activity steps**; `hello_goal.txt` = `GOAL_LIVE_OK`; conversational verify phrase sanitized = True. | `docs/evidence/goal-live-opencode-probe.json` |
+| Frozen-runtime OpenCode Goal Mode probe (`build/goal_live_probe_frozen_031.py`) | **PASS** — final frozen `neuroforge-studio-runtime.exe` 0.3.1 with copied live database + real OpenCode; goal achieved in **58.8s** (attempt 1 `reached`); live run visible while working = True, live tasks visible = True; finished run had **11 steps**; `hello_goal.txt` = `GOAL_LIVE_OK`; verify phrase sanitized = True. | `docs/evidence/goal-live-opencode-frozen-probe.json` |
+| NeuroForge Quality Gate (`neuroforge verify`) | **PASS** — tests executed/passed = True, real browser audit passed = True, static/security scan passed = True; evidence file `studio-0.3.1-final-78386a9e281c.json`. | `docs/evidence/neuroforge-quality-gate-0.3.1.json` |
+| Frozen runtime verification (`verify_runtime.py`) | **PASS — 11/11 checks** — frozen version `0.3.1`, Persian `cli plan` JSON, 14-tool MCP stdio + real `analyze`, serve health, bundled engine 0.4.1, MCP command args, static UI/PWA, Vosk + Edge loaded. Runtime exe: **58,404,020 bytes**, SHA-256 `b3e52f018a4cb78579c0d193313fe5ff565fcfcad73c83ea1bb96988452b93b5`. | `docs/evidence/runtime-verification.json` |
+| Voice live verification (`verify_voice.py`) | **PASS — 9/9 checks** — Edge TTS → 16 kHz WAV → Vosk HTTP + live WebSocket streaming, Persian/English, concise gist and emotion prosody. | `docs/evidence/voice-verification.json` |
+| Main browser E2E (`ui_verify.py`) | **PASS — 68/68 checks** — frozen-runtime browser E2E; 19 screenshots; backend `frozen-runtime`, errors `[]`. | `docs/evidence/ui-verification.json` |
+| New browser E2E (`ui_verify_v3.py`) | **PASS — 19/19 checks** — frozen-runtime browser E2E; 7 screenshots including `v3-07-ops-goal-live.png`; checks include live Goal modal task panel bound to a real run, Operations Goal Mode pane showing `goal achieved` instead of idle, and live task rows in the pane; backend `frozen-runtime`, errors `[]`. | `docs/evidence/ui-verification-v3.json`, `docs/screenshots/v3-01…v3-07` |
+| Live encrypted mobile relay E2E (`verify_mobile.py`) | **PASS — 13/13 checks** — relay connected, QR pairing, PWA live, only Karen visible, remote command + reply, stale answered question handled, persistent login, pairing gate, revocation. | `docs/evidence/mobile-verification.json` |
+| Electron real-browser verification (`verify_electron_browser.py`) | **PASS — 10/10 checks** — clean toolbar, navigation, Back/Forward, fullscreen fill/paint, PNG capture, isolated profile; backend `win-unpacked`. | `docs/evidence/electron-browser-verification.json` |
+| Installer artifact | `release/NeuroForge-Studio-Setup-0.3.1.exe` — **160,105,290 bytes**, SHA-256 `f93d2668b9d56900bee6369f5f4f50bf3f256729788d6ba5b5f9f1dc1f5f3645`. Unsigned (SmartScreen may warn). | `release/SHA256SUMS.txt`, `docs/evidence/installer.json` |
+| Silent install + installed `--smoke` | **PASS** — `verify.ps1` installed silently (exit 0), smoke exit 0, `ok: true`, bundled runtime, `studio_version: 0.3.1`, 23.5 s, installed exe `build/installed-test/NeuroForge Studio.exe`. The same final installer was then run for a clean live install on F:. | `docs/evidence/installed-smoke.json` |
+| Live installed app (`build/live_verify_031.py`) | **PASS** — installed at `F:\Users\10\AppData\Local\Programs\NeuroForge Studio`, registry `DisplayVersion 0.3.1`, health `ok` (`version: 0.3.1`, `neuroforge_version: 0.4.1`), installed runtime matches final build `True`, visible user agents: `Karen`; `trading-bot` preserved; latest Goal Mode record `blocked` with attempt count 3 and sanitized `verify_command` = `''`; doctor `ok: True`, mobile relay connected `True`; references ready: SEO Tools (F:\SEO_TOOLS): 500 files / 1272 chunks; Video Creation Tools (D:\ai-video): 324 files / 1800 chunks; C: temp `_MEI*` count **0**. | `docs/evidence/live-install-verification-0.3.1.json` |
+
+## Live install details
+
+- The final 0.3.1 installer is installed at **F:** `F:\Users\10\AppData\Local\Programs\NeuroForge Studio`; registry `DisplayVersion = 0.3.1`, DisplayIcon on F:. The live app was launched from F: and left running.
+- Existing data in `C:\Users\10\AppData\Roaming\neuroforge-studio\data` was preserved and migrated in place: `trading-bot` project, chats, hidden internals, providers, agents, consultant, mobile pairing and references remained. Legacy raw message is still sanitized; `run_todos` and schema tables remain present.
+- The previously stuck Goal Mode record from the screenshot (`goal_b36bdeb8e177`) is preserved with status `blocked`, 3 recorded attempts and **no executable verify command** (`verify_command == ""` after sanitization); it was not auto-resumed. Press «ادامه از تلاش ۳» in the Goal modal to continue with the fixed live-run behavior.
+- Shared tool folders remain ready for automatic reference use: **SEO Tools (F:\SEO_TOOLS): 500 files / 1272 chunks; Video Creation Tools (D:\ai-video): 324 files / 1800 chunks**. Runtime temp lives under F:; build/QA temp stayed under `D:\NeuroForge-Studio\build\`; C: temp `_MEI*` count is **0**.
+- Fresh 0.3.1 Goal Mode behavior was verified separately on the final frozen runtime with a copied database and a temporary project: live run, todo and tool steps were visible during the attempt, the goal achieved in **58.8s**, and the independent verify phrase stayed empty.
+- The installer is unsigned (no certificate configured), so SmartScreen may warn.
+
+## Root cause and implementation notes
+
+- **Timeout root cause**: `_execute_goal_attempt` passed `progress=None`; `cli_agents.respond` only used OpenCode live-event streaming with idle timeout when progress was present, so Goal Mode took the non-streaming branch with the provider's 300s hard timeout. The first attempt's partial text was then persisted as both error and summary because `raw_error` was absent and `reply.text` was used as fallback.
+- **Live run lifecycle**: `_begin_goal_attempt_run` creates the run with `kind="goal"` and `meta={origin:"goal_mode", goal_id, iteration,...}`, a per-attempt todo, and a main task. `_execute_goal_attempt` wires `on_progress` to `_handle_cli_progress`; `_settle_goal_attempt_run` closes the todo, main task, any remaining activity steps and the run as completed, failed or cancelled. The same run is returned by `/api/runs` and shown by TaskPanel, chat, GoalModal and Operations.
+- **Frontend**: `GoalModal` loads runs for `goal.room_id`, listens to `run.updated`, polls while active and renders `عملیات زندهٔ Goal Mode` using the shared TaskPanel with a ticking elapsed clock. `Operations` loads project goals, maps goals to rooms, shows Goal Mode attempt/status pills (never idle while active), hides the empty-room placeholder when work exists, and renders a live progress bar plus recent task rows. CSS added in `v3.css`.
+- **Verification command guard**: `goal_support.is_command_like` / `command_or_empty` gate stored and reported commands; `parse_goal_kwargs`, `start_goal`, `_goal_from_row`, `_goal_prompt`, `_goal_loop` and `_goal_report_text` use the normalized value.
+
+## Still not verified here
+
+- Physical microphone/room noise, phone camera/OS share sheet, closed-app Firebase push, public OAuth, real paid provider keys and non-Windows platforms remain outside this headless Windows verification.
+- The installer is unsigned (no certificate configured), so Windows SmartScreen may show “Unknown publisher”.
+- The real OpenCode probes each verified a short one-attempt goal (44.2s and 57.7s attempt duration, about a minute including launch/checks); multi-hour/multi-attempt Goal Mode behavior is covered by deterministic backend tests (pause/resume, verification failure, time guard, provider error block) rather than a multi-hour real run.
+- Goal Mode live streaming requires a streaming-capable CLI (OpenCode). OpenAI-compatible/Ollama/Claude Code/Codex paths still show the live run and todo/steps, but token-level streaming and 20-minute CLI streaming behavior are specific to the OpenCode path.
+
+---
+
+# Previous verification history — 0.3.0
 
 Date: 2026-12-22
 Environment: Windows 10.0.19045 x64 (local timezone Iran Standard Time), Node 22.11.0, Python 3.13.3,

@@ -1,0 +1,187 @@
+{
+  "ok": true,
+  "started_at": "2026-12-22T05:23:54Z",
+  "source": "final frozen 0.3.1 runtime; copied live data; real OpenCode CLI provider",
+  "project_dir": "D:\\NeuroForge-Studio\\build\\goal-live-probe-frozen\\project",
+  "live_snapshots": [
+    {
+      "at_seconds": 1.1,
+      "run_status": "running",
+      "progress": 6,
+      "title": "Goal Mode · attempt 1",
+      "todos": [
+        [
+          "in_progress",
+          "Attempt 1 toward the goal"
+        ]
+      ],
+      "tasks": [
+        "in_progress: Preparing references and a fresh NeuroForge report | Inspecting the project and building this attempt's work plan…"
+      ]
+    },
+    {
+      "at_seconds": 2.2,
+      "run_status": "running",
+      "progress": 6,
+      "title": "Goal Mode · attempt 1",
+      "todos": [
+        [
+          "in_progress",
+          "Attempt 1 toward the goal"
+        ]
+      ],
+      "tasks": [
+        "in_progress: Preparing references and a fresh NeuroForge report | Inspecting the project and building this attempt's work plan…"
+      ]
+    },
+    {
+      "at_seconds": 3.3,
+      "run_status": "running",
+      "progress": 6,
+      "title": "Goal Mode · attempt 1",
+      "todos": [
+        [
+          "in_progress",
+          "Attempt 1 toward the goal"
+        ]
+      ],
+      "tasks": [
+        "in_progress: Preparing references and a fresh NeuroForge report | Inspecting the project and building this attempt's work plan…"
+      ]
+    },
+    {
+      "at_seconds": 4.4,
+      "run_status": "running",
+      "progress": 6,
+      "title": "Goal Mode · attempt 1",
+      "todos": [
+        [
+          "in_progress",
+          "Attempt 1 toward the goal"
+        ]
+      ],
+      "tasks": [
+        "in_progress: Preparing references and a fresh NeuroForge report | Inspecting the project and building this attempt's work plan…"
+      ]
+    }
+  ],
+  "attempts_seen": [
+    {
+      "iteration": 1,
+      "status": "reached",
+      "duration_ms": 57653,
+      "summary": "Created hello_goal.txt in the project folder with exactly one line containing GOAL_LIVE_OK and verified its exact bytes and line count.",
+      "evidence": "File read shows line 1 \"GOAL_LIVE_OK\"; PowerShell check passed with bytes=13, lines=1, hex=47-4F-41-4C-5F-4C-49-56-45-5F-4F-4B-0A; neuroforge_verify pytest-style command check PASSED (exit=0, output: \"PASS: exact bytes and one line: ['GOAL_LIVE_OK']\"), Quality Gate PASS."
+    }
+  ],
+  "started_goal": {
+    "id": "goal_9397750b9357",
+    "room_id": "room_24e2b1b272ad",
+    "status": "running",
+    "verify_command": "",
+    "model": "opencode-go/deepseek-v4.1-flash",
+    "iteration": 0
+  },
+  "verify_phrase_sanitized": true,
+  "elapsed_seconds": 58.8,
+  "saw_live_run_while_working": true,
+  "saw_live_tasks_while_working": true,
+  "first_completed_tasks": [
+    "done: Preparing references and a fresh NeuroForge report | Goal recorded as reached with evidence and any independent verification.",
+    "done: Use neuroforge_plan | ",
+    "done: Use skill | ",
+    "done: Use skill | ",
+    "done: Use neuroforge_impact | ",
+    "done: Read a file: D:\\NeuroForge-Studio\\build\\goal-live-probe-frozen\\project | D:\\NeuroForge-Studio\\build\\goal-live-probe-frozen\\project"
+  ],
+  "final_goal_status": "achieved",
+  "final_goal_last_error": "",
+  "final_goal_verify_command": "",
+  "final_attempts": [
+    {
+      "iteration": 1,
+      "status": "reached",
+      "duration_ms": 57653,
+      "summary": "Created hello_goal.txt in the project folder with exactly one line containing GOAL_LIVE_OK and verified its exact bytes and line count.",
+      "evidence": "File read shows line 1 \"GOAL_LIVE_OK\"; PowerShell check passed with bytes=13, lines=1, hex=47-4F-41-4C-5F-4C-49-56-45-5F-4F-4B-0A; neuroforge_verify pytest-style command check PASSED (exit=0, output: \"PASS: exact bytes and one line: ['GOAL_LIVE_OK']\"), Quality Gate PASS."
+    }
+  ],
+  "final_runs": [
+    {
+      "id": "run_0c17a1e3172a",
+      "status": "completed",
+      "progress": 100,
+      "summary": "Created hello_goal.txt in the project folder with exactly one line containing GOAL_LIVE_OK and verified its exact bytes and line count.",
+      "meta": {
+        "origin": "goal_mode",
+        "goal_id": "goal_9397750b9357",
+        "iteration": 1,
+        "provider_id": "prov-opencode",
+        "model": "opencode-go/deepseek-v4.1-flash",
+        "goal_attempt_status": "reached",
+        "duration_ms": 57653
+      },
+      "task_count": 11,
+      "tasks": [
+        [
+          "done",
+          "Preparing references and a fresh NeuroForge report",
+          "Goal recorded as reached with evidence and any independent verification."
+        ],
+        [
+          "done",
+          "Use neuroforge_plan",
+          ""
+        ],
+        [
+          "done",
+          "Use skill",
+          ""
+        ],
+        [
+          "done",
+          "Use skill",
+          ""
+        ],
+        [
+          "done",
+          "Use neuroforge_impact",
+          ""
+        ],
+        [
+          "done",
+          "Read a file: D:\\NeuroForge-Studio\\build\\goal-live-probe-frozen\\project",
+          "D:\\NeuroForge-Studio\\build\\goal-live-probe-frozen\\project"
+        ],
+        [
+          "done",
+          "Edit a file: D:\\NeuroForge-Studio\\build\\goal-live-probe-frozen\\project\\hello_goal.txt",
+          "D:\\NeuroForge-Studio\\build\\goal-live-probe-frozen\\project\\hello_goal.txt"
+        ],
+        [
+          "done",
+          "Read a file: D:\\NeuroForge-Studio\\build\\goal-live-probe-frozen\\project\\hello_goal.txt",
+          "D:\\NeuroForge-Studio\\build\\goal-live-probe-frozen\\project\\hello_goal.txt"
+        ],
+        [
+          "done",
+          "Run a command: $p = Join-Path (Get-Location) 'hello_goal.txt'; $b = [System.IO.File]::ReadAllBytes($p); …",
+          "$p = Join-Path (Get-Location) 'hello_goal.txt'; $b = [System.IO.File]::ReadAllBytes($p); …"
+        ],
+        [
+          "done",
+          "Use neuroforge_verify",
+          ""
+        ]
+      ],
+      "todos": [
+        [
+          "done",
+          "Attempt 1 toward the goal"
+        ]
+      ]
+    }
+  ],
+  "hello_file_exists": true,
+  "hello_file_content": "GOAL_LIVE_OK"
+}

@@ -6248,6 +6248,7 @@ class StudioStore:
         item = dict(row)
         item["attempts"] = _loads(item.pop("attempts_json", "[]"), [])
         item["use_model"] = bool(item.get("use_model", 1))
+        item["verify_command"] = goal_support.command_or_empty(item.get("verify_command"))
         item["elapsed_seconds"] = float(item.get("elapsed_seconds") or 0)
         item["max_runtime_seconds"] = int(item.get("max_runtime_seconds") or 21600)
         item["cooldown_seconds"] = float(item.get("cooldown_seconds") or 0)
@@ -6365,7 +6366,7 @@ class StudioStore:
                     })
                     room_id = room["id"]
             acceptance = str(options.get("acceptance_criteria") or "").strip()[:2000]
-            verify_command = str(options.get("verify_command") or "").strip()[:800]
+            verify_command = goal_support.command_or_empty(options.get("verify_command"))
             title = str(options.get("title") or goal_text[:80]).strip()[:160]
             goal_id = _id("goal")
             ts = now()
@@ -6488,7 +6489,7 @@ class StudioStore:
         prompt = goal_support.build_goal_prompt(
             goal=str(row.get("goal") or ""),
             acceptance_criteria=str(row.get("acceptance_criteria") or ""),
-            verify_command=str(row.get("verify_command") or ""),
+            verify_command=goal_support.command_or_empty(row.get("verify_command")),
             project_name=str(project.get("name") or ""),
             project_path=str(project.get("path") or ""),
             iteration=iteration,
@@ -6498,17 +6499,144 @@ class StudioStore:
         )
         return prompt
 
+    def _goal_language(self, row: dict[str, Any]) -> str:
+        return reply_style.detect_language(str(row.get("goal") or ""))
+
+    def _begin_goal_attempt_run(self, row: dict[str, Any], project: dict[str, Any], agent: dict[str, Any], iteration: int) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Create a normal live run for this Goal attempt so chat and Ops show progress."""
+        language = self._goal_language(row)
+        fa = language == "fa"
+        run = self._create_run(
+            kind="goal",
+            title=(f"حالت هدف · تلاش {iteration}" if fa else f"Goal Mode · attempt {iteration}"),
+            project_id=project["id"],
+            room_id=row.get("room_id"),
+            meta={
+                "origin": "goal_mode",
+                "goal_id": row.get("id") or "",
+                "iteration": iteration,
+                "provider_id": row.get("provider_id") or "",
+                "model": row.get("model") or "",
+            },
+        )
+        task = self._add_run_task(
+            run["id"],
+            ("آماده‌سازی مرجع‌ها و گزارش تازهٔ NeuroForge" if fa else "Preparing references and a fresh NeuroForge report"),
+            detail=("پروژه را بررسی می‌کنم و برنامهٔ کاری این تلاش را می‌سازم…" if fa else "Inspecting the project and building this attempt's work plan…"),
+            owner_agent_id=agent.get("id"),
+            status="in_progress",
+            progress=6,
+        )
+        self._add_run_todo(
+            run["id"],
+            (f"تلاش {iteration} برای رسیدن به هدف" if fa else f"Attempt {iteration} toward the goal"),
+            detail=str(row.get("goal") or "")[:1000],
+            status="in_progress",
+            progress=10,
+            source="goal",
+            emit=False,
+        )
+        return run, task
+
+    def _settle_goal_attempt_run(
+        self,
+        live: dict[str, Any] | None,
+        *,
+        ok: bool,
+        cancelled: bool,
+        status: str,
+        summary: str = "",
+        error: str = "",
+        duration_ms: int = 0,
+        language: str = "fa",
+    ) -> dict[str, Any] | None:
+        """Finish the visible run/tasks for one Goal attempt with a clear result."""
+        if not live:
+            return None
+        run_id = str(live.get("run_id") or "")
+        task_id = str(live.get("task_id") or "")
+        fa = language == "fa"
+        if not run_id or not self.db.query_one("SELECT id FROM runs WHERE id = ?", (run_id,)):
+            return None
+        detail = summary or error or status
+        if cancelled:
+            detail = "تلاش با درخواست توقف متوقف شد." if fa else "Attempt stopped by request."
+        elif not ok:
+            detail = f"خطای تلاش: {error or 'خطای نامشخص'}" if fa else f"Attempt failed: {error or 'unknown error'}"
+        elif status == "reached":
+            detail = "هدف با شاهد و تأیید مستقل ثبت شد." if fa else "Goal recorded as reached with evidence and any independent verification."
+        elif status == "verification_failed":
+            detail = "پاسخ مدل آماده شد اما تأیید مستقل رد شد." if fa else "The model claimed completion but independent verification failed."
+        elif status == "blocked":
+            detail = "عامل مانع بیرونی را گزارش کرد." if fa else "The agent reported an external blocker."
+        elif status == "not_reached":
+            detail = ("تلاش کامل شد اما هدف هنوز محقق نشده: " + summary) if fa else ("Attempt finished; goal not reached yet: " + summary)
+        main_status = "cancelled" if cancelled else ("done" if ok else "failed")
+        if task_id and self._run_task_exists(task_id):
+            self._update_run_task(
+                task_id,
+                status=main_status,
+                progress=100 if ok else 95,
+                detail=detail[:500],
+                result=(summary or error or detail)[:1200],
+            )
+        step_status = "cancelled" if cancelled else ("done" if ok else "failed")
+        for task in self.db.query("SELECT id, status FROM run_tasks WHERE run_id = ?", (run_id,)):
+            if task["id"] == task_id or task["status"] not in {"todo", "in_progress"}:
+                continue
+            self._update_run_task(
+                task["id"],
+                status=step_status,
+                progress=100 if step_status == "done" else 95,
+                detail=("پایان تلاش" if fa else "Attempt ended"),
+            )
+        for todo in self.db.query("SELECT id, status FROM run_todos WHERE run_id = ?", (run_id,)):
+            if todo["status"] in {"done", "failed", "cancelled"}:
+                continue
+            self._update_run_todo(
+                todo["id"],
+                status=step_status,
+                progress=100 if step_status == "done" else 95,
+                detail=detail[:500],
+                result=(summary or error or detail)[:1000],
+            )
+        run_status = "cancelled" if cancelled else ("completed" if ok else "failed")
+        run_summary = summary if ok else (error or ("Cancelled by user" if cancelled else "Goal attempt failed"))
+        return self._finish_run(
+            run_id,
+            status=run_status,
+            summary=str(run_summary or detail)[:1200],
+            meta={"goal_attempt_status": status, "duration_ms": int(duration_ms or 0)},
+        )
+
     def _execute_goal_attempt(self, goal_row: dict[str, Any], project: dict[str, Any], agent: dict[str, Any], provider: dict[str, Any] | None, model: str, prompt: str, iteration: int, cancel_event: threading.Event) -> dict[str, Any]:
         """Run one substantive Goal Mode attempt (CLI agent with tools, or chat model)."""
         started = time.perf_counter()
         if not provider:
             return {"ok": False, "text": "", "error": "Goal provider is unavailable.", "session_id": goal_row.get("session_id") or "", "latency_ms": 0}
         kind = str(provider.get("kind") or "")
+        live_run_id = str(goal_row.get("_live_run_id") or "")
+        live_task_id = str(goal_row.get("_live_task_id") or "")
+        language = str(goal_row.get("_language") or self._goal_language(goal_row))
+        fa = language == "fa"
+        progress_state: dict[str, Any] = {"language": language}
+
+        def on_progress(event: dict[str, Any]) -> None:
+            if live_run_id and live_task_id:
+                self._handle_cli_progress(live_run_id, live_task_id, event, progress_state)
+
         if kind in CLI_KINDS:
             pseudo = dict(agent)
             pseudo["engine"] = kind
             pseudo["provider_id"] = provider["id"]
             pseudo["model"] = model
+            if live_task_id and self._run_task_exists(live_task_id):
+                self._update_run_task(
+                    live_task_id,
+                    status="in_progress",
+                    progress=14,
+                    detail=("گزارش آماده شد؛ اجرای عامل شروع شد…" if fa else "Report ready; the agent is starting…"),
+                )
             reply = cli_agents.respond(
                 agent=pseudo,
                 provider=provider,
@@ -6516,7 +6644,7 @@ class StudioStore:
                 project_path=project["path"],
                 session_id=str(goal_row.get("session_id") or ""),
                 attachments=[],
-                progress=None,
+                progress=on_progress if live_run_id and live_task_id else None,
                 cancel_event=cancel_event,
             )
             session_id = str((reply.evidence or {}).get("session_id") or goal_row.get("session_id") or "")
@@ -6530,6 +6658,13 @@ class StudioStore:
             except Exception:
                 pass
             return {"ok": ok, "text": str(reply.text or ""), "error": error, "session_id": session_id, "latency_ms": latency_ms, "cancelled": bool(cancel_event.is_set() or (reply.evidence or {}).get("cancelled"))}
+        if live_task_id and self._run_task_exists(live_task_id):
+            self._update_run_task(
+                live_task_id,
+                status="in_progress",
+                progress=18,
+                detail=("در حال انتظار برای پاسخ مدل…" if fa else "Waiting for the model response…"),
+            )
         try:
             provider_config = provider.get("config") or {}
             timeout = max(30, min(600, int(provider_config.get("timeout_seconds") or 300)))
@@ -6578,8 +6713,12 @@ class StudioStore:
         session_id = str(row.get("session_id") or "")
         max_runtime = int(row.get("max_runtime_seconds") or 21600)
         cooldown = float(row.get("cooldown_seconds") or 0)
+        verify_command = goal_support.command_or_empty(row.get("verify_command"))
+        language = self._goal_language(row)
+        fa = language == "fa"
         consecutive_errors = 0
         last_tick = time.monotonic()
+        live: dict[str, Any] | None = None
         try:
             while not ev.is_set():
                 now_mono = time.monotonic()
@@ -6591,13 +6730,37 @@ class StudioStore:
                 iteration += 1
                 started = time.perf_counter()
                 ts_start = now()
+                live_run, live_task = self._begin_goal_attempt_run(row, project, agent, iteration)
+                live = {"run_id": live_run["id"], "task_id": live_task["id"]}
                 prompt = self._goal_prompt(row, project, agent, attempts, iteration, max_runtime)
-                result = self._execute_goal_attempt({**row, "session_id": session_id}, project, agent, provider, model, prompt, iteration, ev)
+                if ev.is_set():
+                    self._settle_goal_attempt_run(live, ok=False, cancelled=True, status="cancelled", duration_ms=int((time.perf_counter() - started) * 1000), language=language)
+                    live = None
+                    mode_after_prompt = str(ctx_ref.get("mode") or "stop")
+                    if mode_after_prompt == "pause":
+                        self._finalize_goal(run_id, project, agent, provider, "paused", attempts=attempts, iteration=iteration, elapsed=elapsed, session_id=session_id, reason="user_pause")
+                    else:
+                        self._finalize_goal(run_id, project, agent, provider, "stopped", attempts=attempts, iteration=iteration, elapsed=elapsed, session_id=session_id, reason="user_stop")
+                    return
+                if live_task.get("id") and self._run_task_exists(live_task["id"]):
+                    self._update_run_task(
+                        live_task["id"],
+                        status="in_progress",
+                        progress=max(12, int(self.db.query_one("SELECT progress FROM run_tasks WHERE id = ?", (live_task["id"],))["progress"] or 12)),
+                        detail=("گزارش آماده شد؛ اجرای عامل شروع شد…" if fa else "Report ready; the agent is starting…"),
+                    )
+                result = self._execute_goal_attempt(
+                    {**row, "verify_command": verify_command, "session_id": session_id, "_live_run_id": live_run["id"], "_live_task_id": live_task["id"], "_language": language},
+                    project, agent, provider, model, prompt, iteration, ev,
+                )
                 elapsed += max(0.0, time.monotonic() - last_tick)
                 last_tick = time.monotonic()
                 session_id = str(result.get("session_id") or session_id)
                 mode_after = str(ctx_ref.get("mode") or "stop")
                 if result.get("cancelled") or ev.is_set():
+                    duration_ms = int((time.perf_counter() - started) * 1000)
+                    self._settle_goal_attempt_run(live, ok=False, cancelled=True, status="cancelled", duration_ms=duration_ms, language=language)
+                    live = None
                     if mode_after == "pause":
                         self._finalize_goal(run_id, project, agent, provider, "paused", attempts=attempts, iteration=iteration, elapsed=elapsed, session_id=session_id, reason="user_pause")
                     else:
@@ -6607,6 +6770,8 @@ class StudioStore:
                 if not result.get("ok"):
                     consecutive_errors += 1
                     error_text = str(result.get("error") or "Goal attempt failed")[:600]
+                    self._settle_goal_attempt_run(live, ok=False, cancelled=False, status="error", error=error_text, duration_ms=duration_ms, language=language)
+                    live = None
                     attempt = {"iteration": iteration, "at": ts_start, "duration_ms": duration_ms, "status": "error", "summary": error_text, "evidence": "", "next_step": "", "verify": {}, "error": error_text}
                     attempts.append(attempt)
                     attempts = attempts[-80:]
@@ -6630,13 +6795,13 @@ class StudioStore:
                 next_step = parsed["next_step"] or ""
                 verify_info: dict[str, Any] = {}
                 if attempt_status == "reached":
-                    if row.get("verify_command"):
-                        verify_result = self._run_system_command(str(row["verify_command"]), cwd=project["path"], timeout=180)
+                    if verify_command:
+                        verify_result = self._run_system_command(verify_command, cwd=project["path"], timeout=180)
                         verify_ok = bool(verify_result.get("ok")) and int(verify_result.get("exit_code") or 0) == 0
                         verify_info = {"ok": verify_ok, "exit_code": verify_result.get("exit_code"), "output_preview": (str(verify_result.get("stdout") or "") + "\n" + str(verify_result.get("stderr") or "")).strip()[:1200]}
                         if not verify_ok:
                             attempt_status = "verification_failed"
-                            next_step = next_step or f"Independent verification failed (exit {verify_result.get('exit_code')}); fix the failures and re-run `{row.get('verify_command')}`."
+                            next_step = next_step or f"Independent verification failed (exit {verify_result.get('exit_code')}); fix the failures and re-run `{verify_command}`."
                             evidence = (evidence + " | verify: " + str(verify_result.get("stderr") or verify_result.get("stdout") or "failed")[:500]).strip(" |")
                         else:
                             evidence = (evidence + " | verify: passed").strip(" |")
@@ -6663,6 +6828,8 @@ class StudioStore:
                 )
                 updated_row = self._goal_from_row(self.db.query_one("SELECT * FROM goal_runs WHERE id = ?", (run_id,)))
                 self.emit("goal.updated", {"goal": updated_row})
+                self._settle_goal_attempt_run(live, ok=True, cancelled=False, status=attempt_status, summary=summary, error="", duration_ms=duration_ms, language=language)
+                live = None
                 if attempt_status == "reached":
                     self._finalize_goal(run_id, project, agent, provider, "achieved", attempts=attempts, iteration=iteration, elapsed=elapsed, session_id=session_id, reason="goal_reached")
                     return
@@ -6680,6 +6847,9 @@ class StudioStore:
         except Exception as exc:
             try:
                 error = f"{type(exc).__name__}: {exc}"[:600]
+                if live:
+                    self._settle_goal_attempt_run(live, ok=False, cancelled=False, status="error", error=error, language=language)
+                    live = None
                 self.db.execute("UPDATE goal_runs SET last_error = ?, updated_at = ? WHERE id = ?", (error, now(), run_id))
                 self._finalize_goal(run_id, project, agent, provider, "failed", attempts=attempts, iteration=iteration, elapsed=elapsed, session_id=session_id, reason="error")
             except Exception:
@@ -6696,8 +6866,9 @@ class StudioStore:
         ]
         if row.get("acceptance_criteria"):
             lines.append(f"- Acceptance criteria: {row.get('acceptance_criteria')}")
-        if row.get("verify_command"):
-            lines.append(f"- Verification command: `{row.get('verify_command')}`")
+        verify_command = goal_support.command_or_empty(row.get("verify_command"))
+        if verify_command:
+            lines.append(f"- Verification command: `{verify_command}`")
         lines += [
             f"- Final status: {status} ({reason})",
             f"- Attempts: {iteration}",

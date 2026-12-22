@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, Bot, ChevronRight, Crown, ExternalLink, FolderOpen, LayoutGrid, Plus, Terminal, Users, X } from 'lucide-react';
 import { formatError, get } from '../lib/api';
 import { formatDateTime } from '../lib/format';
-import type { Message, Room, Run } from '../lib/types';
+import type { GoalRun, Message, Room, Run } from '../lib/types';
 import { useStudio, useStudioEvent } from '../state/StudioContext';
 import { TaskPanel } from '../components/TaskPanel';
 
@@ -25,6 +25,24 @@ function truncateClean(text: string, limit = 420): string {
   return clean.length > limit ? `${clean.slice(0, limit - 1)}…` : clean;
 }
 
+function paneStatus(goal: GoalRun | undefined, run: Run | undefined): { tone: string; text: string } {
+  const goalActive = Boolean(goal && ['running', 'pausing', 'stopping'].includes(goal.status));
+  if (run?.status === 'running') return { tone: 'running', text: `running ${run.progress}%` };
+  if (goalActive && goal) return { tone: 'running', text: `goal · attempt ${goal.iteration}` };
+  if (goal && goal.status === 'blocked') return { tone: 'failed', text: 'goal blocked' };
+  if (goal && goal.status === 'paused') return { tone: 'waiting_input', text: 'goal paused' };
+  if (goal && goal.status === 'achieved') return { tone: 'completed', text: 'goal achieved' };
+  if (run) return { tone: run.status, text: run.status === 'waiting_input' ? 'needs you' : run.status };
+  return { tone: 'idle', text: 'idle' };
+}
+
+function taskTone(status: string): 'done' | 'failed' | 'active' | 'todo' {
+  if (status === 'done') return 'done';
+  if (status === 'failed' || status === 'cancelled') return 'failed';
+  if (status === 'in_progress') return 'active';
+  return 'todo';
+}
+
 export function OperationsPage() {
   const { projects, agents, selectedProjectId, setSelectedProjectId, setPage, openRoom, connected, refreshAgents } = useStudio();
   const [roomsByProject, setRoomsByProject] = useState<Record<string, Room[]>>({});
@@ -32,6 +50,7 @@ export function OperationsPage() {
   const [focusedRoomId, setFocusedRoomId] = useState('');
   const [messagesByRoom, setMessagesByRoom] = useState<Record<string, Message[]>>({});
   const [runs, setRuns] = useState<Run[]>([]);
+  const [goals, setGoals] = useState<GoalRun[]>([]);
   const [inspectorTab, setInspectorTab] = useState<'agents' | 'tasks'>('agents');
   const [error, setError] = useState('');
   const [mobile, setMobile] = useState<{ relay?: { connected?: boolean }; devices?: Array<{ revoked?: number | boolean }> } | null>(null);
@@ -47,7 +66,12 @@ export function OperationsPage() {
       setError(formatError(err));
     }
     try {
-      setRuns(await get<Run[]>(`/api/runs?project_id=${encodeURIComponent(projectId)}&limit=12`));
+      setRuns(await get<Run[]>(`/api/runs?project_id=${encodeURIComponent(projectId)}&limit=40`));
+    } catch {
+      /* ignore */
+    }
+    try {
+      setGoals(await get<GoalRun[]>(`/api/goals?project_id=${encodeURIComponent(projectId)}&limit=20`));
     } catch {
       /* ignore */
     }
@@ -102,7 +126,7 @@ export function OperationsPage() {
   }, [activeProjectId, loadProject, loadMessagesFor, paneIds]);
 
   useStudioEvent((event) => {
-    if (['message.created', 'agent.reply', 'run.updated', 'agent.retry', 'agents.changed', 'rooms.changed', 'projects.changed', 'mobile.changed', 'interaction.updated'].includes(event.type)) {
+    if (['message.created', 'agent.reply', 'run.updated', 'goal.updated', 'agent.retry', 'agents.changed', 'rooms.changed', 'projects.changed', 'mobile.changed', 'interaction.updated'].includes(event.type)) {
       scheduleRefresh();
     }
   });
@@ -134,6 +158,11 @@ export function OperationsPage() {
     for (const run of runs) if (run.room_id && !map[run.room_id]) map[run.room_id] = run;
     return map;
   }, [runs]);
+  const goalByRoom = useMemo(() => {
+    const map: Record<string, GoalRun> = {};
+    for (const goal of goals) if (goal.room_id && !map[goal.room_id]) map[goal.room_id] = goal;
+    return map;
+  }, [goals]);
 
   return (
     <div className="ops-page">
@@ -229,7 +258,12 @@ export function OperationsPage() {
               {paneRooms.map((room) => {
                 const msgs = messagesByRoom[room.id] || [];
                 const run = runByRoom[room.id];
-                const running = Boolean(run && run.status === 'running');
+                const goal = goalByRoom[room.id];
+                const goalActive = Boolean(goal && ['running', 'pausing', 'stopping'].includes(goal.status));
+                const running = Boolean((run && run.status === 'running') || goalActive);
+                const liveTasks = (run?.tasks || []).slice(-8);
+                const activeTask = run?.tasks?.find((task) => task.status === 'in_progress') || run?.tasks?.slice(-1)[0];
+                const statusPill = paneStatus(goal, run);
                 const focused = room.id === focusedRoomId;
                 return (
                   <article className={`ops-pane ${focused ? 'focused' : ''} ${running ? 'running' : ''}`} key={room.id} onClick={() => setFocusedRoomId(room.id)}>
@@ -240,7 +274,7 @@ export function OperationsPage() {
                         <small>{room.project_name} · {room.kind}</small>
                       </div>
                       <div className="ops-pane-status">
-                        {run ? <span className={`ops-run-pill status-${run.status}`}>{run.status === 'running' ? `running ${run.progress}%` : run.status === 'waiting_input' ? 'needs you' : run.status}</span> : <span className="ops-run-pill idle">idle</span>}
+                        <span className={`ops-run-pill status-${statusPill.tone}`}>{statusPill.text}</span>
                       </div>
                       <div className="ops-pane-tools">
                         <button type="button" onClick={(event) => { event.stopPropagation(); togglePane(room.id); }} aria-label={`Remove ${room.name} pane`}><X size={13} /></button>
@@ -253,10 +287,10 @@ export function OperationsPage() {
                       </div>
                       <div className="ops-terminal-agents">
                         {room.agents.slice(0, 5).map((agent) => (
-                          <span className={`ops-tag ${agent.super_agent ? 'super' : agentColor(agent.name)}`} key={agent.id}>{agent.super_agent ? <Crown size={10} /> : null}{agent.name} <i className={agent.status === 'working' ? 'working' : ''} /></span>
+                          <span className={`ops-tag ${agent.super_agent ? 'super' : agentColor(agent.name)}`} key={agent.id}>{agent.super_agent ? <Crown size={10} /> : null}{agent.name} <i className={agent.status === 'working' || running ? 'working' : ''} /></span>
                         ))}
                       </div>
-                      {msgs.length === 0 && <div className="ops-terminal-line muted"><span className="ops-line-time">[{shortTime(room.created_at)}]</span> <span className="ops-line-text">room ready. Send a prompt from the light workspace to start this terminal.</span></div>}
+                      {msgs.length === 0 && !run && !goalActive && <div className="ops-terminal-line muted"><span className="ops-line-time">[{shortTime(room.created_at)}]</span> <span className="ops-line-text">room ready. Send a prompt from the light workspace to start this terminal.</span></div>}
                       {msgs.slice(-16).map((message) => {
                         const artifact = message.artifact || {};
                         const failed = artifact.ok === false;
@@ -273,11 +307,28 @@ export function OperationsPage() {
                           </div>
                         );
                       })}
+                      {(run || goalActive) && (
+                        <div className="ops-live-block" aria-label={`${room.name} live work`}>
+                          <div className="ops-live-head">
+                            <span><i className={`ops-live-dot ${running ? 'on' : ''}`} /> {goal ? `GOAL MODE${goalActive ? ` · ATTEMPT ${goal.iteration}` : ` · ${goal.status.toUpperCase()}`}` : 'LIVE WORK'} · {run?.progress || 0}%</span>
+                            <span>{run?.title || goal?.title || 'Goal Mode'}</span>
+                          </div>
+                          <div className="ops-live-bar" aria-hidden="true"><span style={{ width: `${Math.max(0, Math.min(100, run?.progress || (goalActive ? 10 : 100)))}%` }} /></div>
+                          {run && liveTasks.length > 0 && liveTasks.map((task) => (
+                            <div className={`ops-terminal-line ops-live-task tone-${taskTone(task.status)}`} key={task.id}>
+                              <span className="ops-line-time">[{shortTime(task.updated_at)}]</span>
+                              <span className="ops-line-kind">{task.status === 'in_progress' ? 'working' : task.status === 'done' ? 'done' : task.status === 'failed' || task.status === 'cancelled' ? 'failed' : task.status}</span>
+                              <div className="ops-line-text"><strong>{task.title}</strong>{task.detail ? ` — ${task.detail}` : ''}</div>
+                            </div>
+                          ))}
+                          {run && liveTasks.length === 0 && <div className="ops-terminal-line muted"><span className="ops-line-text">Preparing the first live step…</span></div>}
+                        </div>
+                      )}
                       {running && (
                         <div className="ops-terminal-line thinking">
                           <span className="ops-line-time">[{shortTime(run?.updated_at)}]</span>
                           <span className="ops-line-sender cyan">system</span>
-                          <div className="ops-line-text ops-typing">Running {run?.tasks.filter((task) => task.status === 'in_progress').length || 1} task(s)… {run?.progress || 0}%<span className="ops-cursor" aria-hidden="true" /></div>
+                          <div className="ops-line-text ops-typing">{activeTask ? `${activeTask.title}${activeTask.detail ? ` — ${activeTask.detail}` : ''}` : goalActive ? `Goal Mode attempt ${goal?.iteration || 0} is running…` : 'Working on the next step…'}<span className="ops-cursor" aria-hidden="true" /></div>
                         </div>
                       )}
                       <div className="ops-terminal-prompt">

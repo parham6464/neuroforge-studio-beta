@@ -10,6 +10,7 @@ from typing import Any
 from studio_backend import goal_support, progress_plan, scheduling
 from studio_backend import karen as karen_planner
 from studio_backend.adapters import cli_agents
+from studio_backend.adapters.base import AdapterReply
 
 
 def _wait_for(predicate, timeout: float = 10.0, interval: float = 0.05):
@@ -565,6 +566,68 @@ def test_goal_mode_iterates_until_reached_without_early_reply_and_writes_report(
     assert final["artifact"]["evidence"]["goal_id"] == goal_id and final["artifact"]["evidence"]["iterations"] == 2
     _wait_for(lambda: any("[Goal]" in item["title"] for item in store.list_memory(project["id"])), timeout=4.0)
     _wait_for(lambda: any(event["type"] == "goal.achieved" for event in store.list_timeline(project_id=project["id"])), timeout=4.0)
+
+
+def test_goal_mode_attempt_streams_live_run_progress_and_visible_tasks(client, sample_project: Path, monkeypatch) -> None:
+    store = client.app.state.store
+    provider = store.create_provider({
+        "name": "Goal Live CLI Mock",
+        "kind": "opencode",
+        "models": ["goal-cli-model"],
+        "config": {"default_model": "goal-cli-model", "timeout_seconds": 300},
+    })
+    store.set_karen_brain(provider["id"], "goal-cli-model")
+    project, room = _create_project_room(client, sample_project, name="Goal Live Project", room_name="Goal Live Chat")
+    monkeypatch.setattr(store, "_neuroforge_advisory_for", lambda *args, **kwargs: {"ok": True, "compact": "stub neuroforge report"})
+    seen: dict[str, Any] = {}
+
+    def fake_respond(*, agent, provider, prompt, project_path, session_id="", attachments=None, progress=None, cancel_event=None):
+        seen["progress_callable"] = callable(progress)
+        live_before = store.list_runs(room_id=room["id"])
+        seen["live_before"] = [(run["status"], run["meta"].get("origin"), len(run["tasks"])) for run in live_before]
+        if progress:
+            progress({"type": "tool_use", "part": {"callID": "call_live_1", "tool": "bash", "state": {"status": "in_progress", "input": {"command": "pytest -q"}}}})
+        live_after = store.list_runs(room_id=room["id"])
+        seen["tasks_after_event"] = [str(task["title"]) + " " + str(task["detail"]) for run in live_after for task in run["tasks"]]
+        return AdapterReply(
+            text="انجام شد.\nGOAL_STATUS: REACHED\nGOAL_SUMMARY: live goal done\nGOAL_EVIDENCE: live test passed\nNEXT_STEP:",
+            ok=True,
+            action="external-cli",
+            evidence={"session_id": "ses_live_goal", "duration_ms": 25},
+        )
+
+    monkeypatch.setattr(cli_agents, "respond", fake_respond)
+    started = client.post(
+        f"/api/projects/{project['id']}/goal/start",
+        json={
+            "goal": "هدف زنده را کامل کن",
+            "verify_command": "اتمام کن",
+            "max_runtime_seconds": 60,
+            "cooldown_seconds": 0,
+            "room_id": room["id"],
+        },
+    )
+    assert started.status_code == 200, started.text
+    assert started.json()["verify_command"] == "", "a conversational Persian phrase must not become a shell verify command"
+    goal = _wait_for(
+        lambda: (lambda state: state if state.get("status") == "achieved" else None)(client.get(f"/api/projects/{project['id']}/goal").json().get("goal") or {}),
+        timeout=8.0,
+    )
+    assert goal["verify_command"] == ""
+    assert seen["progress_callable"] is True, "Goal Mode must request live OpenCode streaming progress"
+    assert any(status == "running" and origin == "goal_mode" and tasks >= 1 for status, origin, tasks in seen["live_before"]), "the Goal attempt must already be a running live run while it executes"
+    assert any("pytest" in title.lower() for title in seen["tasks_after_event"]), "tool events must become visible live activity steps"
+    runs = client.get(f"/api/runs?room_id={room['id']}").json()
+    assert runs, "Goal Mode attempts must appear in the normal runs API used by chat and Ops"
+    run = runs[0]
+    assert run["meta"].get("origin") == "goal_mode" and run["status"] == "completed" and run["meta"].get("goal_attempt_status") == "reached"
+    assert run["todos"] and run["todos"][0]["status"] == "done", "the live Goal run keeps a real prompt todo item"
+    assert any(task["status"] == "done" for task in run["tasks"])
+    # Natural-language phrases after "دستور تست مستقل:" must never be executed as commands; real commands still parse.
+    assert "verify_command" not in goal_support.parse_goal_kwargs("حالت هدف: تست. دستور تست مستقل: اتمام کن")
+    assert goal_support.parse_goal_kwargs("verify: `pytest -q`")["verify_command"] == "pytest -q"
+    assert goal_support.parse_goal_kwargs("verify command: npm test")["verify_command"] == "npm test"
+    assert goal_support.parse_goal_kwargs(r"verify: .\scripts\verify.ps1 -Fast")["verify_command"] == r".\scripts\verify.ps1 -Fast"
 
 
 def test_goal_mode_pause_resume_verification_and_time_guard(client, sample_project: Path, monkeypatch) -> None:

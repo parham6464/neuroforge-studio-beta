@@ -1,0 +1,290 @@
+{
+  "health": {
+    "status": "ok",
+    "version": "0.3.0",
+    "neuroforge_version": "0.4.1"
+  },
+  "runtime": {
+    "frozen": true,
+    "executable": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio\\resources\\runtime\\neuroforge-studio-runtime.exe",
+    "data_dir": "C:\\Users\\10\\AppData\\Roaming\\neuroforge-studio\\data",
+    "static_dir": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio\\resources\\renderer",
+    "neuroforge_source": null,
+    "python": "3.13.3"
+  },
+  "visible_agents": [
+    {
+      "id": "agt_karen",
+      "name": "Karen"
+    }
+  ],
+  "all_agent_ids": [
+    "agt_karen",
+    "agt_core",
+    "agt_reviewer",
+    "agt_scout"
+  ],
+  "projects": [
+    {
+      "name": "trading-bot",
+      "path": "E:\\neuroForge-[projects]\\trading-bot"
+    }
+  ],
+  "project_message_counts": {
+    "trading-bot": 59
+  },
+  "rooms": [
+    {
+      "name": "Direct: Karen",
+      "project": "trading-bot",
+      "agents": [
+        "agt_karen"
+      ],
+      "visible_messages": 54,
+      "hidden_internal_visible": false,
+      "agent_senders": [
+        "Karen"
+      ]
+    },
+    {
+      "name": "startup",
+      "project": "trading-bot",
+      "agents": [
+        "agt_karen"
+      ],
+      "visible_messages": 4,
+      "hidden_internal_visible": false,
+      "agent_senders": [
+        "OpenCode Engineer"
+      ]
+    },
+    {
+      "name": "Infinity Learning",
+      "project": "trading-bot",
+      "agents": [
+        "agt_karen"
+      ],
+      "visible_messages": 1,
+      "hidden_internal_visible": false,
+      "agent_senders": [
+        "Karen"
+      ]
+    }
+  ],
+  "legacy_raw_message_sanitized": {
+    "id": "msg_43ec592a6833",
+    "starts_with_raw_json": false,
+    "cleaned_notice": true,
+    "preview": "پاسخ کامل از OpenCode دریافت نشد و خروجی خام ابزار نمایش داده نمی‌شود.\nعلت: shell: This non-interactive run cannot ask the user for permission, so the request was rejected. Continue without this action.; shell: This non-"
+  },
+  "providers": [
+    {
+      "name": "NeuroForge Engine",
+      "kind": "neuroforge",
+      "status": "available",
+      "has_key": false
+    },
+    {
+      "name": "Claude Code CLI",
+      "kind": "claude-code",
+      "status": "unknown",
+      "has_key": false
+    },
+    {
+      "name": "Codex CLI",
+      "kind": "codex",
+      "status": "unknown",
+      "has_key": false
+    },
+    {
+      "name": "Ollama / Local API",
+      "kind": "ollama-local",
+      "status": "unknown",
+      "has_key": false
+    },
+    {
+      "name": "OpenAI-compatible API",
+      "kind": "openai-compatible",
+      "status": "unknown",
+      "has_key": false
+    },
+    {
+      "name": "OpenCode CLI",
+      "kind": "opencode",
+      "status": "available",
+      "has_key": true
+    }
+  ],
+  "mobile": {
+    "pairing_id_present": true,
+    "relay": {
+      "enabled": true,
+      "connected": true,
+      "broker": "wss://broker.emqx.io:8084/mqtt",
+      "pairing_id": "pair_2ec8af00b2a16ce31d2a",
+      "topic": "nfstudio/2782f116c47ea90e87218f185a84",
+      "last_connected_at": "2026-12-22T04:22:01+00:00",
+      "error": "",
+      "events_forwarded": 0
+    },
+    "pwa_url": "https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site"
+  },
+  "registry": {
+    "display_version": "0.3.0",
+    "display_icon": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio\\NeuroForge Studio.exe,0"
+  },
+  "doctor": {
+    "ok": true,
+    "checks": {
+      "neuroforge_engine": {
+        "ok": true,
+        "required": true,
+        "detail": "NeuroForge 0.4.1 bundled"
+      },
+      "data_dir": {
+        "ok": true,
+        "required": true,
+        "detail": "Data folder writable: C:\\Users\\10\\AppData\\Roaming\\neuroforge-studio\\data"
+      },
+      "runtime_temp": {
+        "ok": true,
+        "required": true,
+        "detail": "Runtime temp writable: F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio\\runtime-tmp"
+      },
+      "opencode_cli": {
+        "ok": true,
+        "required": false,
+        "detail": "OpenCode opencode v2.6.6 · C:\\Users\\10\\.opencode\\bin\\opencode.exe"
+      },
+      "voice": {
+        "ok": true,
+        "required": false,
+        "detail": "STT vosk-local · TTS edge-tts"
+      },
+      "providers": {
+        "ok": true,
+        "required": false,
+        "detail": "Available: NeuroForge Engine, OpenCode CLI"
+      },
+      "active_runs": {
+        "ok": true,
+        "required": true,
+        "detail": "0 active run(s)"
+      }
+    },
+    "checked_at": "2026-12-22T04:22:57+00:00"
+  },
+  "karen_consultant": {
+    "enabled": true,
+    "provider_id": "prov-opencode",
+    "model": "opencode-go/glm-5.4",
+    "max_tokens": 600,
+    "timeout_seconds": 60,
+    "context_chars": 3500
+  },
+  "karen_prompt_enhancer": null,
+  "karen_super_agent": true,
+  "karen_brain_provider_id": "prov-opencode",
+  "karen_brain_model": "opencode-go/deepseek-v4.1-flash",
+  "schedules_count_before_user_changes": 0,
+  "reference_folders": {
+    "actions": [
+      {
+        "path": "F:\\SEO_TOOLS",
+        "id": "ref_9521a0a7cf21",
+        "status": "already_registered"
+      },
+      {
+        "path": "D:\\ai-video",
+        "id": "ref_9c50673ae651",
+        "status": "already_registered"
+      }
+    ],
+    "ready": [
+      {
+        "id": "ref_9521a0a7cf21",
+        "title": "SEO Tools (F:\\SEO_TOOLS)",
+        "root_path": "F:\\SEO_TOOLS",
+        "chunks_count": 1272,
+        "files_indexed": 500,
+        "size": 1934162
+      },
+      {
+        "id": "ref_9c50673ae651",
+        "title": "Video Creation Tools (D:\\ai-video)",
+        "root_path": "D:\\ai-video",
+        "chunks_count": 1800,
+        "files_indexed": 324,
+        "size": 3251115
+      }
+    ],
+    "all_sources": [
+      {
+        "id": "ref_9521a0a7cf21",
+        "title": "SEO Tools (F:\\SEO_TOOLS)",
+        "kind": "folder",
+        "status": "ready",
+        "root_path": "F:\\SEO_TOOLS"
+      },
+      {
+        "id": "ref_9c50673ae651",
+        "title": "Video Creation Tools (D:\\ai-video)",
+        "kind": "folder",
+        "status": "ready",
+        "root_path": "D:\\ai-video"
+      },
+      {
+        "id": "ref_410540bf2577",
+        "title": "FOREXMARKETANALYSIS",
+        "kind": "file",
+        "status": "ready",
+        "root_path": ""
+      },
+      {
+        "id": "ref_e85f96db9544",
+        "title": "978-3-030-74817-3",
+        "kind": "file",
+        "status": "ready",
+        "root_path": ""
+      },
+      {
+        "id": "ref_83ab815d789b",
+        "title": "CFI-The-Complete-Guide-to-Trading",
+        "kind": "file",
+        "status": "ready",
+        "root_path": ""
+      },
+      {
+        "id": "ref_1ef284cf807e",
+        "title": "price-is-everything",
+        "kind": "file",
+        "status": "ready",
+        "root_path": ""
+      }
+    ]
+  },
+  "schema_state": {
+    "new_tables_present": true,
+    "reference_new_columns_present": true,
+    "run_todos_count": 289,
+    "legacy_backfill_present": true,
+    "runs_count": 27,
+    "reference_sources_count": 6,
+    "legacy_raw_kept_in_sqlite_for_forensics": true
+  },
+  "installed_runtime": {
+    "executable": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio\\resources\\runtime\\neuroforge-studio-runtime.exe",
+    "sha256": "6fe278cc9a2c4435af4190daab9945eb7f0f3fa5f4dfbfa6682847138e554702",
+    "matches_final_build": true,
+    "frozen": true,
+    "temp_dir": null
+  },
+  "runtime_tmp_dir": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio\\runtime-tmp",
+  "runtime_tmp_entries": [
+    ".bun-2299616277-86f95538aa5b531d.dll",
+    "opencode",
+    "_MEI00002c302"
+  ],
+  "c_temp_mei_count": 0,
+  "checked_at": "2026-12-22T04:22:59Z"
+}

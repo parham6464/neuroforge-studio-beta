@@ -8,6 +8,9 @@
     "tasks_tab_activity_steps_grouped_under_todo": true,
     "goal_modal_started_and_achieved": true,
     "goal_modal_shows_attempt_evidence": true,
+    "goal_modal_shows_live_run_progress": true,
+    "ops_goal_pane_not_idle_and_shows_status": true,
+    "ops_goal_pane_shows_live_task_rows": true,
     "schedule_created_ui": true,
     "schedule_run_now_dispatched_ui": true,
     "reference_folder_card_ready_ui": true,
@@ -19,16 +22,17 @@
     "task_board_page_shows_prompt_todos": true,
     "no_console_or_page_errors": true
   },
-  "passed": 16,
-  "total": 16,
+  "passed": 19,
+  "total": 19,
   "screenshots": [
     "docs/screenshots/v3-01-tasks-todo.png",
     "docs/screenshots/v3-02-goal-achieved.png",
+    "docs/screenshots/v3-07-ops-goal-live.png",
     "docs/screenshots/v3-03-schedules.png",
     "docs/screenshots/v3-04-references-folder.png",
     "docs/screenshots/v3-05-prompt-enhancer.png",
     "docs/screenshots/v3-06-task-board-todos.png"
   ],
   "errors": [],
-  "finished_at": "2026-12-22T04:16:46Z"
+  "finished_at": "2026-12-22T09:22:44Z"
 }

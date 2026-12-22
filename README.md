@@ -1,4 +1,4 @@
-# NeuroForge Studio 0.3.0
+# NeuroForge Studio 0.3.1
 
 **A complete Windows AI coworker workspace around the unchanged NeuroForge engine (0.4.1): Karen as super agent, multi-agent rooms, real voice, reference and infinity learning, connectors, and an encrypted mobile companion.**
 
@@ -22,6 +22,13 @@ Screenshots (real captures from the verification runs):
 [Embedded Electron Browser](docs/screenshots/v2-16-electron-browser.png) ·
 [Mobile Companion](docs/screenshots/v2-09-mobile.png) ·
 [Mobile PWA paired](docs/screenshots/mobile-pwa-connected.png)
+
+## What is fixed and improved in 0.3.1
+
+- **Goal Mode works live instead of timing out at 300 seconds**: each attempt now creates a normal live run in the Goal Mode room with its own todo item and real activity steps (preparing references and the fresh NeuroForge report, then every tool call the agent makes). OpenCode runs receive the same streaming progress callback as normal chat, so the 300s fixed wall-clock limit becomes an inactivity timeout with a 20-minute overall cap; the agent is no longer cut off mid-work and the first partial line (`Using brainstorming...`) can no longer be stored as the attempt result.
+- **Live visibility inside Goal Mode and Operations**: the Goal modal shows a live `عملیات زندهٔ Goal Mode` panel with the current run's todo, progress and steps, ticking elapsed time and updates every second; the Goal Mode chat shows the same task panel through the normal chat thinking indicator, and Operations shows `goal · attempt N` (or a clear goal status) with a live progress bar and task rows instead of `idle` and an empty terminal. Goal Mode attempts also appear in the normal `/api/runs` API, so Tasks, chat and Operations all share one source of truth.
+- **No more fake verification commands from Persian prose**: values like `دستور تست مستقل: اتمام کن` («finish») are no longer captured as a shell command. Only real command-like values (executables, scripts or paths) become `verify_command`; existing stored invalid values are ignored without editing user data.
+- **Version 0.3.1**: backend, frontend, mobile PWA, Electron preload, frozen runtime and installer updated. Verified by a new backend streaming/live-run test and a real OpenCode Goal Mode probe (44.2s attempt achieved, live run/tasks recorded, `hello_goal.txt` written).
 
 ## What is fixed and improved in 0.3.0
 
@@ -95,7 +102,7 @@ Screenshots (real captures from the verification runs):
 
 ## Install and run
 
-1. Run `release\NeuroForge-Studio-Setup-0.3.0.exe` (Windows 10/11 x64).
+1. Run `release\NeuroForge-Studio-Setup-0.3.1.exe` (Windows 10/11 x64).
 2. Choose an install folder (default per-user install, no admin required).
 3. Launch **NeuroForge Studio** from the Start menu or desktop shortcut. Existing Studio data and projects from 0.1.0 are migrated in place (Karen is added, old explicit command configs are upgraded).
 4. Open a project folder, or click **Karen** in the left rail and type (Persian or English), for example:

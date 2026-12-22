@@ -78,6 +78,11 @@
 .nf-goal-stats strong { display: inline-flex; align-items: center; gap: 4px; }
 .nf-goal-objective { border: 1px solid var(--line); border-radius: 11px; background: #fbfdff; padding: 9px 11px; font-size: 11.5px; line-height: 1.8; color: #354663; display: flex; flex-direction: column; gap: 2px; margin: 8px 0; }
 .nf-goal-report { font-size: 11px; color: #4c5d7a; margin-bottom: 8px; word-break: break-all; }
+.nf-goal-live { margin: 10px 0 12px; border: 1px solid #d5e3ff; border-radius: 12px; background: linear-gradient(180deg, #f5f9ff, #edf4ff); padding: 9px 10px; }
+.nf-goal-live-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 11.5px; color: #20324f; }
+.nf-goal-live-head strong { display: inline-flex; align-items: center; gap: 6px; }
+.nf-goal-live-head span { color: #5c78a2; font-size: 10.5px; }
+.nf-goal-live .nf-taskpanel { margin-top: 8px; background: #fff; }
 .nf-goal-attempts { display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow: auto; padding-right: 2px; }
 .nf-goal-attempt { border: 1px solid var(--line); border-left-width: 4px; border-radius: 11px; padding: 9px 11px; background: #fff; }
 .nf-goal-attempt.tone-ok { border-left-color: var(--ok); background: #f6fdf9; }
@@ -126,6 +131,25 @@
 .nf-reference-file.kind-folder { display: inline-flex; align-items: center; justify-content: center; background: #eef4ff; color: var(--accent-2); border: 1px solid #d3e0fb; }
 .nf-reference-root { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 10.5px; color: #40526f; background: #f7faff; border: 1px solid #e1eafa; border-radius: 8px; padding: 5px 8px; overflow-wrap: anywhere; }
 .nf-reference-root small { color: var(--muted); }
+
+/* ------------------------------------------- live Goal Mode work in Ops */
+.ops-live-block { margin-top: 8px; padding: 7px 8px; border: 1px solid #1e3d61; border-radius: 8px; background: rgba(20, 45, 76, 0.55); }
+.ops-live-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; color: #7dd9f2; font-size: 9.5px; font-weight: 700; letter-spacing: 0.04em; padding-bottom: 5px; border-bottom: 1px solid rgba(62, 110, 158, 0.28); margin-bottom: 4px; }
+.ops-live-head > span:last-child { color: #8aa8c8; font-weight: 500; letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
+.ops-live-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #5b718f; margin-right: 5px; vertical-align: 1px; }
+.ops-live-dot.on { background: #59e0c2; box-shadow: 0 0 0 3px rgba(89, 224, 194, 0.16); animation: nf-pulse 1.4s ease-in-out infinite; }
+.ops-live-bar { height: 4px; border-radius: 999px; background: #14263d; overflow: hidden; margin-bottom: 5px; }
+.ops-live-bar > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #3d8ff0, #62e0c7); transition: width 0.3s ease; }
+.ops-live-task { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; padding: 4px 0; }
+.ops-live-task.tone-active .ops-line-text { color: #8fe8fa; }
+.ops-live-task.tone-done .ops-line-text { color: #94dcb8; }
+.ops-live-task.tone-failed .ops-line-text { color: #ffaca0; }
+.ops-live-task.tone-todo .ops-line-text { color: #7e9bbd; }
+.ops-live-task .ops-line-kind { margin-left: 0; }
+.ops-live-task.tone-active .ops-line-kind { background: rgba(56, 187, 215, 0.18); color: #7ddcf4; }
+.ops-live-task.tone-done .ops-line-kind { background: rgba(62, 180, 125, 0.16); color: #8fe0b7; }
+.ops-live-task.tone-failed .ops-line-kind { background: rgba(200, 70, 55, 0.22); color: #ffaca0; }
+.ops-terminal-line.thinking { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; border-top: 1px dashed #1a304b; margin-top: 6px; padding-top: 6px; }
 
 @media (max-width: 760px) {
   .nf-goal-form-foot { align-items: flex-start; flex-direction: column; }

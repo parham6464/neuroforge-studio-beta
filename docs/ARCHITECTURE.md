@@ -321,3 +321,20 @@ licenses/              third-party license texts bundled with the app
 - **Runtime temp reuse**: the empty OpenCode consultant config/cwd lives under
   `tempfile.gettempdir()/neuroforge-consultant`, which is inside Electron's
   `runtime-tmp` off C: in the installed app.
+
+## 0.3.1 changes
+
+- **Goal Mode live runs**: `_goal_loop` creates a normal `runs` row per attempt
+  (`_begin_goal_attempt_run`, `kind="goal"`, `meta.origin="goal_mode"`) and a
+  `run_todos` item plus a main `run_tasks` step in the Goal Mode room. It passes
+  `_live_run_id` / `_live_task_id` to `_execute_goal_attempt`, which forwards a
+  `_handle_cli_progress` callback as `progress` to `cli_agents.respond`; OpenCode
+  therefore streams JSON tool events and uses the idle-timeout + overall-cap
+  path rather than the fixed 300s non-streaming timeout. `_settle_goal_attempt_run`
+  closes the run/todo/tasks with completed/failed/cancelled status.
+- **Verification and UI visibility**: `GoalModal` polls/listens to `run.updated`
+  for `goal.room_id` and renders the shared `TaskPanel` above attempts; Operations
+  loads `/api/goals`, shows goal status/attempt pills, live progress and task rows
+  instead of idle when no message exists yet. `goal_support.is_command_like` and
+  `command_or_empty` filter natural-language verification phrases without
+  rewriting stored rows.

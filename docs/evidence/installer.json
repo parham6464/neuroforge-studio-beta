@@ -1,18 +1,18 @@
 {
-  "file": "release/NeuroForge-Studio-Setup-0.3.0.exe",
-  "name": "NeuroForge-Studio-Setup-0.3.0.exe",
-  "size_bytes": 160099059,
-  "sha256": "9d047e7120d0411a3385dbf094c1600366b9033e47335cebe5770e65aed22d5b",
+  "file": "release/NeuroForge-Studio-Setup-0.3.1.exe",
+  "name": "NeuroForge-Studio-Setup-0.3.1.exe",
+  "size_bytes": 160105290,
+  "sha256": "f93d2668b9d56900bee6369f5f4f50bf3f256729788d6ba5b5f9f1dc1f5f3645",
   "signed": false,
   "signature_note": "No code-signing certificate is configured; Windows SmartScreen may show Unknown publisher.",
   "installer_kind": "NSIS per-user x64",
   "smoke_test": {
     "ok": true,
-    "studio_version": "0.3.0",
+    "studio_version": "0.3.1",
     "installed_exe": "build/installed-test/NeuroForge Studio.exe",
-    "seconds": 97.9,
+    "seconds": 23.5,
     "mode": "bundled-runtime"
   },
   "verify_summary_ok": true,
-  "built_at": "2026-12-22T07:23:18+03:30"
+  "built_at": "2026-12-22T08:49:32+03:30"
 }

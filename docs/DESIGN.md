@@ -179,6 +179,16 @@ only `desktop/electron`).
   user can, via deterministic intents plus a validated model-assisted action
   plan; destructive actions keep an explicit approval card.
 
+## 0.3.1 design note
+
+- **Goal Mode is a visible coworker**: each attempt appears as a normal live run
+  in the Goal Mode room, with a per-attempt todo and tool activity steps, so the
+  Goal modal, Goal chat and Operations terminal all show the same work while it
+  happens rather than an idle empty room or a frozen spinner. The modal surfaces
+  its own live panel; Operations switches from empty/idle to a running goal pill
+  and progress/task rows. Natural-language "finish" phrases are never treated as
+  shell verification commands.
+
 ## 0.2.4 design note
 
 - **Visible, honest progress**: each user turn gets a short plan written in

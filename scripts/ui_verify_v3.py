@@ -238,9 +238,22 @@ def main() -> int:
             goal_text = goal_dialog.inner_text()
             checks["goal_modal_started_and_achieved"] = "هدف محقق شد" in goal_text and "تست‌های نمونه سبز شوند" in goal_text and "تلاش‌ها (2)" in goal_text
             checks["goal_modal_shows_attempt_evidence"] = "تست نمونه سبز شد" in goal_text and "sample 3 passed" in goal_text and "نمونه تست هنوز خطا داشت" in goal_text
+            goal_live_text = goal_dialog.locator(".nf-goal-live").inner_text()
+            checks["goal_modal_shows_live_run_progress"] = goal_dialog.locator(".nf-goal-live .nf-taskpanel").count() == 1 and "100%" in goal_live_text and "در حال انجام" in goal_live_text
             shot(page, "v3-02-goal-achieved.png")
             goal_dialog.get_by_role("button", name="بستن").click()
             goal_dialog.wait_for(state="hidden", timeout=15000)
+
+            # ---- 2b) Operations shows Goal Mode's live run/tasks instead of an idle empty room
+            page.locator('.nf-rail button[aria-label^="Operations"]').click()
+            goal_pane = page.locator(".ops-pane", has_text="Goal Mode")
+            goal_pane.wait_for(timeout=20000)
+            page.wait_for_function("() => { const p = Array.from(document.querySelectorAll('.ops-pane')).find((el) => el.innerText.includes('Goal Mode')); return p && p.querySelector('.ops-live-block') && p.querySelector('.ops-live-task'); }", timeout=20000)
+            goal_pane_text = goal_pane.inner_text()
+            goal_pane_status = goal_pane.locator(".ops-pane-status").inner_text()
+            checks["ops_goal_pane_not_idle_and_shows_status"] = "goal achieved" in goal_pane_status and "idle" not in goal_pane_status.lower()
+            checks["ops_goal_pane_shows_live_task_rows"] = "GOAL MODE" in goal_pane_text and goal_pane.locator(".ops-live-block").count() == 1 and goal_pane.locator(".ops-live-task").count() >= 1
+            shot(page, "v3-07-ops-goal-live.png")
 
             # ---- 3) Cron Jobs page: create daily job, run now, see status
             page.locator('.nf-rail button[aria-label^="Scheduled Jobs"]').click()

@@ -184,6 +184,45 @@ def detect_goal_request(message: str) -> dict[str, Any] | None:
     return result
 
 
+COMMAND_BASENAMES = {
+    "adb", "bash", "bun", "cargo", "cmake", "cmd", "composer", "curl", "dart",
+    "deno", "docker", "dotnet", "electron", "flutter", "git", "go", "gradle",
+    "gradlew", "java", "javac", "jest", "make", "mvn", "node", "npm", "npx",
+    "php", "pip", "pip3", "playwright", "pnpm", "powershell", "pytest", "pwsh",
+    "py", "python", "python3", "ruby", "ruff", "rustc", "sh", "tsc", "uv",
+    "vitest", "wget", "yarn", "zsh",
+}
+
+
+def is_command_like(value: Any) -> bool:
+    """Return true only for values that look like an executable command.
+
+    Goal Mode accepts a command in natural-language messages (for example
+    ``verify: pytest -q``), so a conversational phrase after
+    ``دستور تست مستقل:`` (like ``اتمام کن``) must not become a shell command.
+    """
+    text = str(value or "").strip().strip("`\"'")
+    if not text or len(text) > 500 or "\n" in text or "\r" in text:
+        return False
+    if not re.search(r"[A-Za-z]", text):
+        return False
+    first = text.split()[0].strip()
+    if not first:
+        return False
+    lower = first.lower()
+    if re.match(r"^(?:[A-Za-z]:[\\/]|\.{0,2}[\\/]|~[\\/])", first):
+        return True
+    if re.search(r"\.(?:exe|cmd|bat|ps1|py|js|mjs|cjs|sh)$", lower):
+        return True
+    base = re.split(r"[\\/]", lower)[-1]
+    return base in COMMAND_BASENAMES
+
+
+def command_or_empty(value: Any) -> str:
+    text = str(value or "").strip().strip("`\"'")
+    return text[:500] if is_command_like(text) else ""
+
+
 def parse_goal_kwargs(message: str) -> dict[str, Any]:
     """Extract optional acceptance criteria / verify command / time limit from text."""
     raw = _normalize(message)
@@ -195,7 +234,9 @@ def parse_goal_kwargs(message: str) -> dict[str, Any]:
     if not verify:
         verify = re.search(r"(?:verify(?:\s+command)?|دستور\s*(?:تست|بررسی|تأیید|تایید))\s*[:：]\s*(.+?)(?=(?:سقف|حداکثر|$))", raw, re.IGNORECASE)
     if verify:
-        out["verify_command"] = verify.group(1).strip(" `\"'")[:500]
+        command = command_or_empty(verify.group(1))
+        if command:
+            out["verify_command"] = command
     hours = re.search(r"(?:حداکثر|سقف(?:\s+زمان)?|تا)\s*(\d+(?:\.\d+)?)\s*ساعت", raw)
     if hours:
         out["max_runtime_seconds"] = int(float(hours.group(1)) * 3600)

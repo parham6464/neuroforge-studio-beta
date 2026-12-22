@@ -1,0 +1,177 @@
+{
+  "ok": true,
+  "started_at": "2026-12-22T05:08:51Z",
+  "source": "source backend with updated store/goal_support; copied live data; real OpenCode CLI provider",
+  "project_dir": "D:\\NeuroForge-Studio\\build\\goal-live-probe\\project",
+  "live_snapshots": [
+    {
+      "at_seconds": 1.1,
+      "run_status": "running",
+      "progress": 6,
+      "title": "Goal Mode · attempt 1",
+      "todos": [
+        [
+          "in_progress",
+          "Attempt 1 toward the goal"
+        ]
+      ],
+      "tasks": [
+        "in_progress: Preparing references and a fresh NeuroForge report | Inspecting the project and building this attempt's work plan…"
+      ]
+    },
+    {
+      "at_seconds": 2.2,
+      "run_status": "running",
+      "progress": 6,
+      "title": "Goal Mode · attempt 1",
+      "todos": [
+        [
+          "in_progress",
+          "Attempt 1 toward the goal"
+        ]
+      ],
+      "tasks": [
+        "in_progress: Preparing references and a fresh NeuroForge report | Inspecting the project and building this attempt's work plan…"
+      ]
+    },
+    {
+      "at_seconds": 3.2,
+      "run_status": "running",
+      "progress": 6,
+      "title": "Goal Mode · attempt 1",
+      "todos": [
+        [
+          "in_progress",
+          "Attempt 1 toward the goal"
+        ]
+      ],
+      "tasks": [
+        "in_progress: Preparing references and a fresh NeuroForge report | Inspecting the project and building this attempt's work plan…"
+      ]
+    },
+    {
+      "at_seconds": 4.3,
+      "run_status": "running",
+      "progress": 6,
+      "title": "Goal Mode · attempt 1",
+      "todos": [
+        [
+          "in_progress",
+          "Attempt 1 toward the goal"
+        ]
+      ],
+      "tasks": [
+        "in_progress: Preparing references and a fresh NeuroForge report | Inspecting the project and building this attempt's work plan…"
+      ]
+    }
+  ],
+  "attempts_seen": [
+    {
+      "iteration": 1,
+      "status": "reached",
+      "duration_ms": 44192,
+      "summary": "Created hello_goal.txt in the project folder with exactly one line containing GOAL_LIVE_OK and verified its bytes and NeuroForge Quality Gate.",
+      "evidence": "File exists, 13 bytes, hex 47 4F 41 4C 5F 4C 49 56 45 5F 4F 4B 0A, 1 line, Line1=GOAL_LIVE_OK; Python byte-equality assertion exited 0; NeuroForge Quality Gate PASS (evidence: .neuroforge/evidence/goal-live-probe-6f9cd73ab22b.json)."
+    }
+  ],
+  "started_goal": {
+    "id": "goal_d0642ddc9beb",
+    "room_id": "room_4ac129b473ef",
+    "status": "running",
+    "verify_command": "",
+    "model": "opencode-go/deepseek-v4.1-flash",
+    "iteration": 0
+  },
+  "verify_phrase_sanitized": true,
+  "elapsed_seconds": 45.2,
+  "saw_live_run_while_working": true,
+  "saw_live_tasks_while_working": true,
+  "first_completed_tasks": [
+    "done: Preparing references and a fresh NeuroForge report | Goal recorded as reached with evidence and any independent verification.",
+    "done: Run a command: git status --short -- . | git status --short -- .",
+    "done: Run a command: Get-ChildItem -Force | Select-Object Mode,Length,LastWriteTime,Name | Format-Table -AutoS… | Get-ChildItem -Force | Select-Object Mode,Length,LastWriteTime,Name | Format-Table -AutoS…",
+    "done: Edit a file: D:\\NeuroForge-Studio\\build\\goal-live-probe\\project\\hello_goal.txt | D:\\NeuroForge-Studio\\build\\goal-live-probe\\project\\hello_goal.txt",
+    "done: Run a command: git status --short -- hello_goal.txt | git status --short -- hello_goal.txt",
+    "done: Run a command: $p = Join-Path (Get-Location) 'hello_goal.txt'; $bytes = [System.IO.File]::ReadAllBytes($… | $p = Join-Path (Get-Location) 'hello_goal.txt'; $bytes = [System.IO.File]::ReadAllBytes($…"
+  ],
+  "final_goal_status": "achieved",
+  "final_goal_last_error": "",
+  "final_goal_verify_command": "",
+  "final_attempts": [
+    {
+      "iteration": 1,
+      "status": "reached",
+      "duration_ms": 44192,
+      "summary": "Created hello_goal.txt in the project folder with exactly one line containing GOAL_LIVE_OK and verified its bytes and NeuroForge Quality Gate.",
+      "evidence": "File exists, 13 bytes, hex 47 4F 41 4C 5F 4C 49 56 45 5F 4F 4B 0A, 1 line, Line1=GOAL_LIVE_OK; Python byte-equality assertion exited 0; NeuroForge Quality Gate PASS (evidence: .neuroforge/evidence/goal-live-probe-6f9cd73ab22b.json)."
+    }
+  ],
+  "final_runs": [
+    {
+      "id": "run_de16c795c61c",
+      "status": "completed",
+      "progress": 100,
+      "summary": "Created hello_goal.txt in the project folder with exactly one line containing GOAL_LIVE_OK and verified its bytes and NeuroForge Quality Gate.",
+      "meta": {
+        "origin": "goal_mode",
+        "goal_id": "goal_d0642ddc9beb",
+        "iteration": 1,
+        "provider_id": "prov-opencode",
+        "model": "opencode-go/deepseek-v4.1-flash",
+        "goal_attempt_status": "reached",
+        "duration_ms": 44192
+      },
+      "task_count": 8,
+      "tasks": [
+        [
+          "done",
+          "Preparing references and a fresh NeuroForge report",
+          "Goal recorded as reached with evidence and any independent verification."
+        ],
+        [
+          "done",
+          "Run a command: git status --short -- .",
+          "git status --short -- ."
+        ],
+        [
+          "done",
+          "Run a command: Get-ChildItem -Force | Select-Object Mode,Length,LastWriteTime,Name | Format-Table -AutoS…",
+          "Get-ChildItem -Force | Select-Object Mode,Length,LastWriteTime,Name | Format-Table -AutoS…"
+        ],
+        [
+          "done",
+          "Edit a file: D:\\NeuroForge-Studio\\build\\goal-live-probe\\project\\hello_goal.txt",
+          "D:\\NeuroForge-Studio\\build\\goal-live-probe\\project\\hello_goal.txt"
+        ],
+        [
+          "done",
+          "Run a command: git status --short -- hello_goal.txt",
+          "git status --short -- hello_goal.txt"
+        ],
+        [
+          "done",
+          "Run a command: $p = Join-Path (Get-Location) 'hello_goal.txt'; $bytes = [System.IO.File]::ReadAllBytes($…",
+          "$p = Join-Path (Get-Location) 'hello_goal.txt'; $bytes = [System.IO.File]::ReadAllBytes($…"
+        ],
+        [
+          "done",
+          "Run a command: python --version",
+          "python --version"
+        ],
+        [
+          "done",
+          "Use neuroforge_verify",
+          ""
+        ]
+      ],
+      "todos": [
+        [
+          "done",
+          "Attempt 1 toward the goal"
+        ]
+      ]
+    }
+  ],
+  "hello_file_exists": true,
+  "hello_file_content": "GOAL_LIVE_OK"
+}

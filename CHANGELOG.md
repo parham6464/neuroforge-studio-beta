@@ -4,6 +4,13 @@ All notable changes to NeuroForge Studio are documented here. The bundled
 NeuroForge engine keeps its own version (`0.4.1`) and changelog; see
 `runtime/runtime.lock.json`.
 
+## [0.3.1] - 2026-12-22
+
+- Goal Mode live runs and streaming progress: every attempt creates a real `runs` row (`meta.origin=goal_mode`) with a per-attempt todo and tool activity steps in the Goal Mode room; `_execute_goal_attempt` passes a live progress callback to OpenCode so it streams like normal chat, uses an inactivity timeout (300s) with an overall cap (20 min default) instead of a fixed 300s wall-clock kill, and never stores a partial preamble line as the attempt summary. Run/tasks settle honestly as completed/failed/cancelled.
+- Goal Mode visibility: `GoalModal` renders `عملیات زندهٔ Goal Mode` (shared `TaskPanel`, live elapsed tick) and updates from `run.updated`/polling; `Operations` now loads project goals, shows Goal Mode attempt/status instead of idle, hides the empty-room placeholder during work, and renders a live progress bar and task rows; Goal Mode rooms work in normal chat via the existing thinking panel.
+- Verification command safety: `goal_support.parse_goal_kwargs` / `store` only accept executable-like commands (`pytest`, `npm test`, scripts/paths, backticked real commands), so Persian conversational phrases such as `اتمام کن` after `دستور تست مستقل:` no longer become a shell command; displayed/reported/executed values are normalized without editing stored user rows.
+- Version 0.3.1 across backend, frontend, mobile, frozen runtime and installer. Added a backend test for streaming live runs and verification parsing, plus a real OpenCode Goal Mode probe (`docs/evidence/goal-live-opencode-probe.json`): attempt 1 reached in 44.2s with 8 visible tasks, `hello_goal.txt = GOAL_LIVE_OK`, live run visible while working.
+
 ## [0.3.0] - 2026-12-22
 
 - Prompt todo lists: added `run_todos` and separate per-prompt todo vs live activity steps. Workspace Tasks inspector, Task Board page, chat plan cards and the thinking panel now show each prompt's overall todo checklist with nested expandable activity steps; `todowrite` snapshots update `run_todos` and no longer overwrite activity rows; legacy `run_tasks` are backfilled once.
