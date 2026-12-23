@@ -34,6 +34,23 @@ const ATTEMPT_LABEL: Record<string, string> = {
   error: 'خطا',
 };
 
+function normalizeGoal(value: unknown): GoalRun | null {
+  if (!value || typeof value !== 'object') return null;
+  const candidate = value as GoalRun;
+  if (!candidate.id || !candidate.status) return null;
+  return { ...candidate, attempts: Array.isArray(candidate.attempts) ? candidate.attempts : [] };
+}
+
+/** The POST endpoints return a goal object whose own `goal` field is text; GET wraps it as {goal}. */
+function unwrapGoal(payload: unknown): GoalRun | null {
+  if (!payload || typeof payload !== 'object') return null;
+  const direct = normalizeGoal(payload);
+  if (direct && Array.isArray((payload as GoalRun).attempts)) return direct;
+  const wrapped = (payload as { goal?: unknown }).goal;
+  if (wrapped && typeof wrapped === 'object') return normalizeGoal(wrapped);
+  return null;
+}
+
 function attemptTone(status: string): 'ok' | 'danger' | 'warn' | 'neutral' {
   if (status === 'reached') return 'ok';
   if (status === 'verification_failed' || status === 'error' || status === 'blocked') return 'danger';
@@ -56,8 +73,9 @@ export function GoalModal({ projectId, projectName, onClose }: { projectId: stri
     if (!projectId) return;
     try {
       const result = await get<{ goal: GoalRun | null }>(`/api/projects/${projectId}/goal`);
-      setGoal(result.goal);
-      setShowForm(!result.goal || result.goal.status === 'achieved');
+      const nextGoal = unwrapGoal(result?.goal ?? result);
+      setGoal(nextGoal);
+      setShowForm(!nextGoal || nextGoal.status === 'achieved');
     } catch (err) {
       setError(formatError(err));
     }
@@ -114,7 +132,8 @@ export function GoalModal({ projectId, projectName, onClose }: { projectId: stri
   useStudioEvent((event) => {
     if (event.type === 'goal.updated') {
       const updated = event.payload?.goal as GoalRun | undefined;
-      if (updated && updated.project_id === projectId) setGoal(updated);
+      const nextGoal = updated && updated.project_id === projectId ? normalizeGoal(updated) : null;
+      if (nextGoal) setGoal(nextGoal);
       return;
     }
     if (event.type === 'run.updated') {
@@ -157,7 +176,7 @@ export function GoalModal({ projectId, projectName, onClose }: { projectId: stri
     try {
       const payload = kind === 'resume' ? { max_runtime_seconds: Math.round(Math.max(0.1, Math.min(168, Number(form.hours) || 6)) * 3600), cooldown_seconds: 2 } : {};
       const result = await post<GoalRun | { goal: GoalRun | null }>(`/api/projects/${projectId}/goal/${kind}`, payload);
-      const next = (result as { goal?: GoalRun }).goal ?? (result as GoalRun);
+      const next = unwrapGoal(result);
       if (next) setGoal(next);
       notify(kind === 'pause' ? 'حالت هدف موقتاً متوقف شد؛ تلاش‌ها ذخیره شدند.' : kind === 'resume' ? 'حالت هدف از همان تلاش‌ها ادامه می‌دهد.' : 'حالت هدف متوقف شد و گزارش صادقانه نوشته شد.', 'ok');
       if (kind === 'resume') setShowForm(false);
@@ -169,7 +188,7 @@ export function GoalModal({ projectId, projectName, onClose }: { projectId: stri
     }
   };
 
-  const attempts = useMemo(() => [...(goal?.attempts || [])].reverse(), [goal?.attempts]);
+  const attempts = useMemo(() => [...(Array.isArray(goal?.attempts) ? goal?.attempts : [])].reverse(), [goal?.attempts]);
   const canStartNew = !goal || goal.status === 'achieved';
   const canResume = Boolean(goal && ['paused', 'blocked', 'stopped', 'failed'].includes(goal.status));
   const elapsedShown = useMemo(() => {
@@ -281,7 +300,7 @@ export function GoalModal({ projectId, projectName, onClose }: { projectId: stri
             )}
           </div>
           <div className="nf-infinity-ideas-head">
-            <strong><Target size={15} /> تلاش‌ها ({goal.attempts.length})</strong>
+            <strong><Target size={15} /> تلاش‌ها ({attempts.length})</strong>
             <span>{goal.status === 'achieved' ? 'جدیدترین اول' : active ? 'در حال به‌روزرسانی زنده' : 'جدیدترین اول'}</span>
           </div>
           <div className="nf-goal-attempts">

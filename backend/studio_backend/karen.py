@@ -64,6 +64,22 @@ def looks_like_app_command(message: str) -> bool:
 FILE_LIKE_RE = re.compile(r'["“«\']?([\w\-./\\]+\.(?:py|ts|tsx|js|jsx|json|md|txt|html|css|yml|yaml|toml|env|php|go|rs|java|kt|dart|sql|csv|xml|sh|ps1|bat|ini|cfg))["”»\']?', re.IGNORECASE)
 URL_RE = re.compile(r"https?://[^\s<>\"']+")
 QUOTED_RE = re.compile(r'["“«\']([^"”»\']{2,120})["”»\']')
+FILE_WORD_RE = re.compile(
+    r"(?<![\w\u0600-\u06FF])فایل(?:\u200c?(?:ها|های|هایی|ی))?(?![\w\u0600-\u06FF])|"
+    r"(?<![A-Za-z0-9_])files?(?![A-Za-z0-9_])",
+    re.IGNORECASE,
+)
+FILE_LIST_RE = re.compile(
+    r"(?<![\w\u0600-\u06FF])فایل(?:\u200c|\s)?(?:ها|های|هایی)|همه(?:ٔ|\s)*فایل|"
+    r"(?<![A-Za-z0-9_])(?:list|show)\s+files(?![A-Za-z0-9_])",
+    re.IGNORECASE,
+)
+READ_WORD_RE = re.compile(
+    r"(?<![\w\u0600-\u06FF])(?:بخوان|بخون|نشان|نشون|محتوا)(?:م|ش|شون|شو|مون|شونم)?(?![\w\u0600-\u06FF])|"
+    r"(?<![A-Za-z0-9_])(?:read|show|cat)(?![A-Za-z0-9_])",
+    re.IGNORECASE,
+)
+FRACTION_PATH_RE = re.compile(r"^[\d۰-۹٠-٩]+(?:[/\\][\d۰-۹٠-٩]+)+$")
 NAME_AFTER_RE = re.compile(
     r"(?:به\s*اسم|به\s*نام|با\s*نام|named|called|اسمش(?:\s*رو)?|اسم)\s+[\"“«']?([^\"”»'\n،,]+?)[\"”»']?(?=\s+(?:باشه|بساز|ایجاد|در|توی|با|و|برای|که)\s|\s*$|[،,.;])",
     re.IGNORECASE,
@@ -83,18 +99,28 @@ def _answer_tail(message: str) -> str:
     return match.group(1).strip(" .،,;") if match else ""
 
 
+def _valid_path_candidate(value: str) -> str:
+    candidate = str(value or "").strip(" ,;:،؛\"'“”«»").rstrip(".,;:،؛")
+    if not candidate or FRACTION_PATH_RE.fullmatch(candidate):
+        return ""
+    # A bare number/ratio (e.g. ۳/۱۳ from a profile count or price) is not a path.
+    if not any(ch.isalpha() for ch in candidate) and "." not in candidate:
+        return ""
+    return candidate
+
+
 def _extract_path(message: str) -> str:
     tail = _answer_tail(message)
     if tail:
         found = re.search(r"([A-Za-z]:\\[^\s\"'<>|]+|[\w\-./\\]+\.[A-Za-z0-9]{1,8}|(?:\.{0,2}/)[\w\-./]+)", tail)
         if found:
-            return found.group(1).strip(".,;:،؛")
-        return tail.split()[0].strip(".,;:،؛")
+            return _valid_path_candidate(found.group(1))
+        return _valid_path_candidate(tail.split()[0])
     match = re.search(r"([A-Za-z]:[\\/][^\s\"'<>|،؛;]+|(?:\.{0,2}/)[\w\-./]+|[\w\u0600-\u06FF-]+(?:/[\w\u0600-\u06FF.-]+)+)", message)
     if match:
-        return match.group(1).strip(".,;:،؛")
+        return _valid_path_candidate(match.group(1))
     files = FILE_LIKE_RE.findall(message)
-    return files[-1] if files else ""
+    return _valid_path_candidate(files[-1]) if files else ""
 
 
 def _extract_name(message: str, default: str = "") -> str:
@@ -473,24 +499,24 @@ def parse_intent(
         return {"intent": "provider.list", "actions": actions}
 
     # ---------------------------------------------------------------- projects
-    if _contains(lowered, "پروژه", "project") and any(word in lowered for word in create_words) and not _contains(lowered, "فایل", "file"):
+    if _contains(lowered, "پروژه", "project") and any(word in lowered for word in create_words) and not FILE_WORD_RE.search(lowered):
         name = _extract_name(message, default="")
         path = _extract_path(message)
         add("project.create", {"name": name, "path": path}, f"Create project: {name or 'new project'}")
         return {"intent": "project.create", "actions": actions}
 
     # ------------------------------------------------------------------- files
-    if _contains(lowered, "فایل‌ها", "فایل ها", "فایلهای", "فایل‌های", "فایلهای", "list files", "show files", "همه فایل", "همهٔ فایل"):
+    if FILE_LIST_RE.search(lowered):
         add("file.list", {"project_id": (project or {}).get("id") or ""}, "List project files")
         return {"intent": "file.list", "actions": actions}
-    if _contains(lowered, "فایل", "file") and _contains(lowered, "بخوان", "بخون", "نشان", "نشون", "محتوا", "read", "show", "cat"):
+    if FILE_WORD_RE.search(lowered) and READ_WORD_RE.search(lowered):
         rel = _extract_path(message)
         if not rel:
             add("clarify", {"question": "کدام فایل را بخوانم؟ مسیر فایل را داخل پروژه بنویس، مثلاً `src/app.py`."}, "Ask for file path")
         else:
             add("file.read", {"project_id": (project or {}).get("id") or "", "path": rel}, f"Read file: {rel}")
         return {"intent": "file.read", "actions": actions}
-    if _contains(lowered, "فایل", "file") and any(word in lowered for word in write_words):
+    if FILE_WORD_RE.search(lowered) and any(word in lowered for word in write_words):
         rel = _extract_path(message)
         content = ""
         for separator in (":", "با متن", "با محتوای", "محتوا:", "content:", "با این متن"):

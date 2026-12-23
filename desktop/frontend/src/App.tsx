@@ -20,8 +20,10 @@ import {
   LayoutGrid,
   MessagesSquare,
   Mic,
+  Moon,
   PlugZap,
   Plus,
+  Sun,
   ShieldCheck,
   Smartphone,
   Terminal,
@@ -151,6 +153,18 @@ export default function App() {
     dismissToast,
   } = useStudio();
   const [hidden, setHidden] = useState(false);
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'));
+
+  const toggleTheme = () => {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+    document.documentElement.dataset.theme = next;
+    try {
+      window.localStorage.setItem('nf.studio.theme', next);
+    } catch {
+      /* storage is optional */
+    }
+  };
 
   useEffect(() => {
     const onVisibility = () => setHidden(document.hidden);
@@ -230,6 +244,16 @@ export default function App() {
             <ShieldCheck size={18} aria-hidden="true" />
             <span>Privacy</span>
             {pendingApprovals > 0 && <span className="nf-rail-count">{pendingApprovals}</span>}
+          </button>
+          <button
+            type="button"
+            className="nf-rail-item"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            title={theme === 'dark' ? 'تم روشن' : 'تم تیره'}
+          >
+            {theme === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
+            <span>{theme === 'dark' ? 'تم روشن' : 'تم تیره'}</span>
           </button>
           <div className="nf-rail-status" title={dashboard?.neuroforge.identity || 'AI-First, NeuroForge-Assisted'}>
             <span className={`nf-live-dot ${connected ? '' : 'off'}`} />

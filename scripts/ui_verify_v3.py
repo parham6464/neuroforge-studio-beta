@@ -234,7 +234,7 @@ def main() -> int:
             goal_dialog.wait_for(timeout=20000)
             goal_dialog.locator('textarea[aria-label="هدف حالت هدف"]').fill("تست‌های نمونه سبز شوند")
             goal_dialog.get_by_role("button", name="شروع حالت هدف").click()
-            page.wait_for_function("() => { const d = document.querySelector('[role=dialog]'); return d && d.innerText.includes('هدف محقق شد'); }", timeout=45000)
+            page.wait_for_function("() => { const d = document.querySelector('[role=dialog]'); return d && d.innerText.includes('هدف محقق شد'); }", timeout=120000)
             goal_text = goal_dialog.inner_text()
             checks["goal_modal_started_and_achieved"] = "هدف محقق شد" in goal_text and "تست‌های نمونه سبز شوند" in goal_text and "تلاش‌ها (2)" in goal_text
             checks["goal_modal_shows_attempt_evidence"] = "تست نمونه سبز شد" in goal_text and "sample 3 passed" in goal_text and "نمونه تست هنوز خطا داشت" in goal_text

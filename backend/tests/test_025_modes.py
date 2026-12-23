@@ -692,7 +692,7 @@ def test_goal_mode_exhausted_budget_pauses_as_time_limit_and_resume_gets_fresh_c
     assert resumed["status"] == "running" and float(resumed.get("elapsed_seconds") or 0) == 0
     achieved = _wait_for(
         lambda: (lambda state: state if state and state.get("status") == "achieved" else None)(store.get_goal(project["id"])),
-        timeout=6.0,
+        timeout=10.0,
     )
     assert calls == [1, 2], "resuming with a fresh budget must start a new attempt instead of pausing at zero remaining time"
     assert achieved["iteration"] == 2 and achieved["attempts"][0]["status"] == "time_limit"

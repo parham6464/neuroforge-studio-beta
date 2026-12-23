@@ -4,6 +4,15 @@ All notable changes to NeuroForge Studio Beta are documented here. The bundled
 NeuroForge engine is the v2 ICM workspace engine (`2.0.0-beta.1`); see
 `runtime/runtime.lock.json`.
 
+## [Unreleased] - 2026-12-23
+
+- **Autonomy and resilience**: strip NUL/control bytes from reference extraction, prompt context and Windows process args; use word-boundary Persian/English planner intent matching and reject ratio paths; fall back to the real agent when a safe shortcut fails (security blocks remain nonrecoverable); turn unexpected dispatch exceptions into friendly user text while keeping raw causes in evidence/audit.
+- **Long chat continuation**: normal OpenCode chat gets a 6-hour turn budget, 30-minute idle window and up to 4 automatic session-reusing continuations instead of stopping after 20 minutes or asking the user to type «ادامه بده».
+- **Goal Resume crash fix**: normalize wrapped/direct goal API responses and guard `attempts`; add a top-level recoverable `ErrorBoundary` so a render error cannot blank the app.
+- **Readable dark UI**: dark theme by default with a persisted sidebar toggle; readable 15.5px/weight-500 chat Markdown and stronger hierarchy; OpenCode-style answer prompt in `reply_style.py`; dark Electron window/background and `color-scheme`.
+- **Attachments**: in-app preview modal for text/Markdown/images/PDF/audio/video plus blob download with the original filename; CSP permits blob frames/images and Electron maps downloads to the Downloads folder.
+- **Verification**: full backend suite **86/86 PASS** in both Beta and stable (exit 0), ruff clean, runtime 11/11, main browser E2E 68/68, Goal Mode/v3 E2E 19/19, focused new-feature UI 10/10, installed live app 18/18 on both Beta and stable; fresh installers and smoke PASS. See `docs/DEC23_AUTONOMY_UI_FIX.md`.
+
 ## [2.0.0-beta.1] - 2026-12-22
 
 - **NeuroForge v2 engine integration**: the bundled runtime now ships the NeuroForge v2 ICM workspace (`MAP.md`, `AGENTS.md`, 13 numbered contract folders, 11 cited corpus cards, 10 product-domain packs, templates, `.xlsx` matrices) and its dependency-free deterministic runtime. `plan`, `analyze`, `security`, `verify`, `impact`, `deps`, `assist`, `memory`, missions and the 14 MCP tools keep the Studio bridge contract; `plan` now returns route cards, blueprint steps, domain requirements and an honest INCOMPLETE gate; `analyze` returns fresh deterministic index stats plus `stats` compatibility.

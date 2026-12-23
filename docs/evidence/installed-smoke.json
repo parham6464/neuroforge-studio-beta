@@ -1,16 +1,16 @@
 {
   "ok": true,
-  "title": "NeuroForge Studio",
-  "heading": "NeuroForge Studio",
+  "title": "NeuroForge Studio Beta",
+  "heading": "NeuroForge Studio Beta",
   "runtime": {
     "mode": "bundled-runtime",
-    "port": 49995,
-    "url": "http://127.0.0.1:49995",
-    "data_dir": "D:\\NeuroForge-Studio\\build\\runtime-tmp\\neuroforge-studio-smoke-37884\\data",
-    "log_file": "D:\\NeuroForge-Studio\\build\\runtime-tmp\\neuroforge-studio-smoke-37884\\logs\\backend.log",
-    "static_dir": "D:\\NeuroForge-Studio\\build\\installed-test\\resources\\renderer",
-    "neuroforge_version": "0.4.1",
-    "studio_version": "0.3.1"
+    "port": 61126,
+    "url": "http://127.0.0.1:61126",
+    "data_dir": "D:\\NeuroForge-Studio-Beta\\build\\runtime-tmp\\neuroforge-studio-beta-smoke-26008\\data",
+    "log_file": "D:\\NeuroForge-Studio-Beta\\build\\runtime-tmp\\neuroforge-studio-beta-smoke-26008\\logs\\backend.log",
+    "static_dir": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio Beta\\resources\\renderer",
+    "neuroforge_version": "2.0.0-beta.1",
+    "studio_version": "2.0.0-beta.1"
   },
   "electron": "38.8.6",
   "platform": "win32"

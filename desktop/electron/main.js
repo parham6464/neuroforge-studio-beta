@@ -229,7 +229,7 @@ function createWindow() {
     minHeight: 640,
     show: !SMOKE,
     title: APP_NAME,
-    backgroundColor: '#f4f7fb',
+    backgroundColor: '#0b1220',
     autoHideMenuBar: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -372,6 +372,31 @@ function configurePermissions() {
       });
     }
   });
+}
+
+function configureDownloads() {
+  try {
+    session.defaultSession.on('will-download', (_event, item) => {
+      try {
+        const folder = app.getPath('downloads');
+        fs.mkdirSync(folder, { recursive: true });
+        const raw = item.getFilename() || 'download';
+        const ext = path.extname(raw);
+        const base = ext ? raw.slice(0, -ext.length) : raw;
+        let target = path.join(folder, raw);
+        let counter = 1;
+        while (fs.existsSync(target)) {
+          target = path.join(folder, `${base} (${counter})${ext}`);
+          counter += 1;
+        }
+        item.setSavePath(target);
+      } catch {
+        /* fall back to Electron's default save location */
+      }
+    });
+  } catch {
+    /* downloads remain best-effort */
+  }
 }
 
 async function runSmoke() {
@@ -578,6 +603,7 @@ if (!gotLock) {
     app.setAppUserModelId('ai.neuroforge.studio.beta');
     registerIpc();
     configurePermissions();
+    configureDownloads();
     buildMenu();
     try {
       await startBackend();

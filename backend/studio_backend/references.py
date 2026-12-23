@@ -22,6 +22,19 @@ STOPWORDS = {
     "از", "به", "در", "که", "این", "آن", "را", "با", "برای", "است", "هست", "بود", "شد", "می", "های", "ها", "یک", "هم", "یا", "تا", "بر", "اگر", "اما", "چه", "چی", "خود", "کند", "کن", "کنی", "کنید", "شود", "شده", "دارد", "دارند", "ما", "من", "تو", "او", "هایش", "هایم", "روی", "بین", "بعد", "قبل", "همه", "هر", "نه", "بله", "مثل", "طور", "مورد", "درباره", "توسط", "دیگر", "بسیار", "خیلی",
 }
 WORD_RE = re.compile(r"[A-Za-z][A-Za-z0-9_\-]{2,}|[\u0600-\u06FF]{3,}")
+CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def clean_text(text: str) -> str:
+    """Remove NUL and non-printable control bytes from extracted/retrieved text.
+
+    PDFs (and some OCR text layers) can contain NUL bytes inside words. They
+    are harmless in SQLite but Windows process arguments cannot contain NUL,
+    so they must never leak into prompts or reference context.
+    """
+    cleaned = str(text or "").replace("\x00", "")
+    cleaned = CONTROL_CHARS_RE.sub("", cleaned)
+    return cleaned.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def keywords(text: str, limit: int = 14) -> list[str]:
@@ -42,7 +55,7 @@ def _strip_html(raw: str) -> str:
     return re.sub(r"[ \t]+", " ", text)
 
 
-def extract_text_from_bytes(data: bytes, filename: str) -> str:
+def _extract_text_from_bytes_raw(data: bytes, filename: str) -> str:
     suffix = Path(filename).suffix.lower()
     if suffix == ".pdf":
         try:
@@ -93,8 +106,12 @@ def extract_text_from_bytes(data: bytes, filename: str) -> str:
     return decoded if sum(1 for ch in decoded[:2000] if ch.isprintable()) / max(1, len(decoded[:2000])) > 0.85 else ""
 
 
+def extract_text_from_bytes(data: bytes, filename: str) -> str:
+    return clean_text(_extract_text_from_bytes_raw(data, filename))
+
+
 def chunk_text(text: str, chunk_chars: int = 1500, overlap: int = 180) -> list[str]:
-    normalized = re.sub(r"[ \t]+", " ", (text or "").replace("\r\n", "\n").replace("\r", "\n"))
+    normalized = re.sub(r"[ \t]+", " ", clean_text(text))
     normalized = re.sub(r"\n{3,}", "\n\n", normalized).strip()
     if not normalized:
         return []
@@ -128,6 +145,7 @@ def chunk_text(text: str, chunk_chars: int = 1500, overlap: int = 180) -> list[s
 
 
 def summarize(text: str, limit: int = 420) -> str:
+    text = clean_text(text)
     sentences = [part.strip() for part in re.split(r"(?<=[.!?؟।])\s+|\n+", text or "") if len(part.strip()) > 25]
     if not sentences:
         return re.sub(r"\s+", " ", text or "")[:limit]

@@ -83,6 +83,28 @@ export async function fetchBlobUrl(path: string): Promise<string> {
   return URL.createObjectURL(blob);
 }
 
+export async function fetchTextFile(path: string): Promise<string> {
+  const response = await fetch(path, { headers: { 'X-Studio-Token': TOKEN } });
+  if (!response.ok) throw new ApiError(`Could not open file (HTTP ${response.status})`, response.status);
+  return response.text();
+}
+
+export async function downloadFile(path: string, filename: string): Promise<void> {
+  const response = await fetch(path, { headers: { 'X-Studio-Token': TOKEN } });
+  if (!response.ok) throw new ApiError(`Download failed with HTTP ${response.status}`, response.status);
+  const blob = await response.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  link.download = filename || 'download';
+  link.rel = 'noopener';
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
+}
+
 export function wsUrl(): string {
   const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
   return `${proto}://${window.location.host}/ws?token=${encodeURIComponent(TOKEN)}`;

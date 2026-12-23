@@ -1,0 +1,118 @@
+{
+  "edition": "beta",
+  "install_dir": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio Beta",
+  "app_pid": 37992,
+  "runtime_pid": 34820,
+  "port": 61562,
+  "runtime_data_dir": "C:\\Users\\10\\AppData\\Roaming\\NeuroForgeStudioBeta\\data",
+  "health": {
+    "status": "ok",
+    "version": "2.0.0-beta.1",
+    "neuroforge_version": "2.0.0-beta.1",
+    "service": "neuroforge-studio-beta"
+  },
+  "runtime": {
+    "frozen": true,
+    "executable": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio Beta\\resources\\runtime\\neuroforge-studio-runtime.exe",
+    "data_dir": "C:\\Users\\10\\AppData\\Roaming\\NeuroForgeStudioBeta\\data",
+    "static_dir": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio Beta\\resources\\renderer",
+    "neuroforge_source": null
+  },
+  "installed_runtime_sha256": "bb084a4460b7666428d9ac81560da1015b22d10e20875e3018ada97808db763c",
+  "repo_runtime_sha256": "bb084a4460b7666428d9ac81560da1015b22d10e20875e3018ada97808db763c",
+  "runtime_hash_matches": true,
+  "installed_renderer_hash": "7326605c944f98512ca2e7b2aed828f7b093a4ca27dca7be0751ee16752e3369",
+  "repo_renderer_hash": "7326605c944f98512ca2e7b2aed828f7b093a4ca27dca7be0751ee16752e3369",
+  "renderer_hash_matches": true,
+  "doctor": {
+    "ok": true,
+    "engine_check": {
+      "ok": true,
+      "required": true,
+      "detail": "NeuroForge 2.0.0-beta.1 bundled"
+    }
+  },
+  "projects_count": 2,
+  "project_names": [
+    "trading-bot",
+    "Karen Home"
+  ],
+  "ui": {
+    "errors": [],
+    "console_errors": [],
+    "url": "http://127.0.0.1:61562/?token=<redacted>",
+    "title": "NeuroForge Studio Beta",
+    "theme": "dark",
+    "body_bg": "rgba(0, 0, 0, 0)",
+    "body_chars": 1082,
+    "rail_toggle_count": 1,
+    "has_rail": true,
+    "md_style": null,
+    "screenshot": "docs/evidence/installed-live-beta.png"
+  },
+  "registry": {
+    "DisplayName": "NeuroForge Studio Beta",
+    "DisplayVersion": "2.0.0-beta.1",
+    "DisplayIcon": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio Beta\\NeuroForge Studio Beta.exe,0",
+    "InstallLocation": ""
+  },
+  "db": {
+    "path": "C:\\Users\\10\\AppData\\Roaming\\NeuroForgeStudioBeta\\data\\studio.db",
+    "sha256_before": "e328c7b0ff60a7142039954fdb5d8ae7c5bb2ef97a3c5d14ca1eb37d10f3fa68",
+    "sha256_after": "e328c7b0ff60a7142039954fdb5d8ae7c5bb2ef97a3c5d14ca1eb37d10f3fa68",
+    "unchanged": true,
+    "stats_before": {
+      "projects": 2,
+      "projects_rooms": 4,
+      "messages": 17,
+      "providers": 6,
+      "agents": 4,
+      "goal_runs": 1,
+      "reference_sources": 4,
+      "schedules": null,
+      "message_content_len": 11561,
+      "project_paths": [
+        "C:\\Users\\10\\NeuroForgeProjects\\Karen Home",
+        "E:\\neuroForge-[projects]\\trading-bot"
+      ]
+    },
+    "stats_after": {
+      "projects": 2,
+      "projects_rooms": 4,
+      "messages": 17,
+      "providers": 6,
+      "agents": 4,
+      "goal_runs": 1,
+      "reference_sources": 4,
+      "schedules": null,
+      "message_content_len": 11561,
+      "project_paths": [
+        "C:\\Users\\10\\NeuroForgeProjects\\Karen Home",
+        "E:\\neuroForge-[projects]\\trading-bot"
+      ]
+    },
+    "stats_unchanged": true
+  },
+  "checked_at": "2026-12-23T02:15:45Z",
+  "checks": {
+    "health_ok": true,
+    "studio_version_matches": true,
+    "neuroforge_version_matches": true,
+    "runtime_frozen": true,
+    "runtime_hash_matches": true,
+    "renderer_hash_matches": true,
+    "runtime_executable_installed": true,
+    "runtime_data_dir_live": true,
+    "doctor_ok": true,
+    "doctor_engine_ok": true,
+    "registry_version_matches": true,
+    "registry_icon_installed": true,
+    "ui_dark_theme": true,
+    "ui_not_blank": true,
+    "ui_theme_toggle_present": true,
+    "ui_no_errors": true,
+    "db_stats_unchanged": true,
+    "db_hash_unchanged": true
+  },
+  "ok": true
+}

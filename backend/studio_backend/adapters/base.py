@@ -53,6 +53,12 @@ def detect_executable(name: str) -> dict[str, Any]:
     return {"available": True, "executable": path, "version": version, "detail": detail}
 
 
+def _clean_process_text(value: str) -> str:
+    """Arguments/env values on Windows must not contain NUL bytes."""
+    text = str(value or "")
+    return text.replace("\x00", "") if "\x00" in text else text
+
+
 def _kill_process_tree(proc: subprocess.Popen) -> None:
     if os.name == "nt":
         try:
@@ -91,11 +97,12 @@ def run_configured_command(
     if not command:
         return {"ok": False, "output": "", "error": "No executable command is configured for this agent."}
     started = time.perf_counter()
+    prompt = _clean_process_text(prompt)
     env = os.environ.copy()
     env["STUDIO_AGENT_PROMPT"] = prompt
     if env_overrides:
-        env.update({str(key): str(value) for key, value in env_overrides.items()})
-    args = [str(part) for part in command]
+        env.update({str(key): _clean_process_text(str(value)) for key, value in env_overrides.items()})
+    args = [_clean_process_text(str(part)) for part in command]
     if "{prompt}" in args:
         args = [prompt if part == "{prompt}" else part for part in args]
     if on_event is not None or cancel_event is not None:

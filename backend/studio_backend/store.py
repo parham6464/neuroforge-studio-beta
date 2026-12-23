@@ -1347,17 +1347,37 @@ class StudioStore:
                     prompt = context["cli_session_prompt"] if session_reused else context["cli_prompt"]
                     attempts = {"count": 0}
                     current_session = stored_session
+                    opencode = str(provider.get("kind") or "") == "opencode"
 
                     cli_visual_attachments = [path for path in ((context.get("visuals") or {}).get("image_paths") or []) if Path(path).is_file()][:4] if provider.get("kind") == "opencode" else []
 
                     chat_language = reply_style.detect_language(message.get("content") or "")
                     cli_progress_state: dict[str, Any] = {"language": chat_language}
+                    try:
+                        turn_budget = max(30.0, float(os.environ.get("STUDIO_CHAT_MAX_RUNTIME_SECONDS", "21600")))
+                    except (TypeError, ValueError):
+                        turn_budget = 21600.0
+                    try:
+                        idle_limit = max(60.0, float(os.environ.get("STUDIO_CHAT_IDLE_TIMEOUT_SECONDS", "1800")))
+                    except (TypeError, ValueError):
+                        idle_limit = 1800.0
+                    try:
+                        max_continues = max(0, min(12, int(os.environ.get("STUDIO_CHAT_AUTO_CONTINUATIONS", "4"))))
+                    except (TypeError, ValueError):
+                        max_continues = 4
+                    turn_started = time.monotonic()
+                    continuation_count = 0
+                    stop_reason = ""
 
                     def on_cli_progress(event: dict[str, Any]) -> None:
                         self._handle_cli_progress(run_id or "", run_task_id, event, cli_progress_state)
 
                     def invoke_cli(_attempt: int) -> AdapterReply:
                         attempts["count"] += 1
+                        budget: dict[str, Any] = {}
+                        if opencode:
+                            remaining = max(1.0, turn_budget - (time.monotonic() - turn_started))
+                            budget = {"max_runtime_seconds": remaining, "idle_timeout_seconds": idle_limit}
                         return cli_agents.respond(
                             agent=agent,
                             provider=provider,
@@ -1367,6 +1387,7 @@ class StudioStore:
                             attachments=cli_visual_attachments,
                             progress=on_cli_progress if (run_id and run_task_id) else None,
                             cancel_event=cancel_event,
+                            **budget,
                         )
 
                     def on_retry_cli(retry_number: int, delay: float, failed_reply: AdapterReply) -> None:
@@ -1376,27 +1397,112 @@ class StudioStore:
                             current_session = new_session
                         self._on_agent_retry(run_id, run_task_id, agent, retry_number, delay, failed_reply.text[:300])
 
-                    reply = retry_mod.call_with_retry(
-                        invoke_cli,
-                        policy=self.retry_policy,
-                        is_success=lambda item: bool(item.ok),
-                        is_retryable=lambda item: bool(item.evidence.get("retryable")),
-                        on_retry=on_retry_cli,
-                    )
-                    new_session = str(reply.evidence.get("session_id") or "")
-                    if new_session and provider.get("kind") == "opencode" and reply.ok:
-                        self._save_cli_session(provider["id"], agent["id"], room["id"], new_session)
-                    if not reply.ok:
+                    while True:
+                        reply = retry_mod.call_with_retry(
+                            invoke_cli,
+                            policy=self.retry_policy,
+                            is_success=lambda item: bool(item.ok),
+                            is_retryable=lambda item: bool(item.evidence.get("retryable")),
+                            on_retry=on_retry_cli,
+                        )
+                        new_session = str(reply.evidence.get("session_id") or "")
+                        if new_session and opencode:
+                            current_session = new_session
+                            try:
+                                self._save_cli_session(provider["id"], agent["id"], room["id"], new_session)
+                            except Exception:
+                                pass
+                        if reply.ok:
+                            break
+                        evidence_now = reply.evidence or {}
+                        cancelled_now = bool((cancel_event is not None and cancel_event.is_set()) or evidence_now.get("cancelled"))
+                        if cancelled_now:
+                            stop_reason = "cancelled"
+                            break
+                        remaining = turn_budget - (time.monotonic() - turn_started)
+                        failure_text = " ".join(str(part or "") for part in (evidence_now.get("error"), evidence_now.get("raw_error"), reply.text)).lower()
+                        timed_out = bool(evidence_now.get("timed_out")) or "timed out" in failure_text or "timeout" in failure_text
+                        continuable = opencode and (bool(evidence_now.get("retryable")) or timed_out or "no final text" in failure_text)
+                        if not continuable:
+                            stop_reason = "error"
+                            break
+                        if remaining <= 25.0:
+                            stop_reason = "budget"
+                            break
+                        if continuation_count >= max_continues:
+                            stop_reason = "continuation_limit"
+                            break
+                        continuation_count += 1
+                        if run_task_id and self._run_task_exists(run_task_id):
+                            self._update_run_task(
+                                run_task_id,
+                                status="in_progress",
+                                progress=min(92, 40 + continuation_count * 10),
+                                detail=(
+                                    f"ادامهٔ خودکار {continuation_count} از {max_continues}؛ کار طولانی است و از همان مرحله ادامه می‌دهم…"
+                                    if chat_language == "fa"
+                                    else f"Automatic continuation {continuation_count}/{max_continues}; continuing from the saved step…"
+                                ),
+                            )
+                        if chat_language == "fa":
+                            prompt = (
+                                f"[ادامهٔ خودکار {continuation_count} از {max_continues}]\n"
+                                "تلاش قبلی پیش از رسیدن به پاسخ نهایی متوقف شد. الان همان کار را از همان مرحله ادامه بده و رهایش نکن.\n"
+                                f"درخواست اصلی کاربر: {str(message.get('content') or '')[:1600]}\n"
+                                "از کارهایی که قبلاً انجام شده دوباره شروع نکن؛ فایل‌ها و تغییرات قبلی را بررسی کن، کارهای باقی‌مانده و تست‌ها را کامل کن و در پایان نتیجه را کوتاه، روشن و خوانا به فارسی بنویس. "
+                                "اگر مانع بیرونی واقعی هست دقیق بگو؛ هیچ خطای خام یا لاگ فنی نشان نده."
+                            )
+                        else:
+                            prompt = (
+                                f"[Automatic continuation {continuation_count}/{max_continues}]\n"
+                                "The previous attempt stopped before a final answer. Continue the same work from where it stopped instead of stopping.\n"
+                                f"Original user request: {str(message.get('content') or '')[:1600]}\n"
+                                "Do not restart completed work; inspect existing changes, finish the remaining steps and tests, and end with a clear concise answer. "
+                                "Report only a genuine external blocker; never show raw logs or technical errors to the user."
+                            )
+                        if run_id:
+                            try:
+                                self._merge_run_meta(run_id, {"auto_continue": {"round": continuation_count, "max": max_continues, "reason": str(evidence_now.get("error") or reply.text or "interrupted")[:200]}})
+                            except Exception:
+                                pass
+                        wait_fn = getattr(cancel_event, "wait", None)
+                        if callable(wait_fn):
+                            try:
+                                if wait_fn(0.6):
+                                    stop_reason = "cancelled"
+                                    break
+                            except Exception:
+                                pass
+                    if reply.ok:
+                        if continuation_count:
+                            reply.evidence["auto_continuations"] = continuation_count
+                        session_reused = bool(session_reused or current_session)
+                    else:
                         cancelled = bool((cancel_event is not None and cancel_event.is_set()) or (reply.evidence or {}).get("cancelled"))
-                        raw_error = "Cancelled by user" if cancelled else str(reply.evidence.get("raw_error") or reply.text or "CLI request failed")
+                        raw_error = "Cancelled by user" if cancelled else str(reply.evidence.get("raw_error") or reply.evidence.get("error") or reply.text or "CLI request failed")
                         reply.evidence["raw_error"] = raw_error[:900]
                         reply.evidence["friendly_error"] = True
                         reply.evidence["cancelled"] = cancelled
-                        reply.text = reply_style.cancelled_text(chat_language) if cancelled else reply_style.friendly_failure_text(
-                            raw_error,
-                            chat_language,
-                            agent_name=str(agent.get("name") or ("کارن" if chat_language == "fa" else "Karen")),
-                        )
+                        if cancelled:
+                            reply.text = reply_style.cancelled_text(chat_language)
+                        elif stop_reason == "budget":
+                            reply.text = (
+                                "این کار طولانی بود و در سقف زمانی این نوبت هنوز کامل نشد؛ همهٔ مراحل ذخیره شده است. اگر بگویی «ادامه بده» از همان‌جا ادامه می‌دهم."
+                                if chat_language == "fa"
+                                else "This long task reached its time budget before finishing; progress is saved. Say “continue” and I’ll pick up from here."
+                            )
+                        elif stop_reason == "continuation_limit":
+                            reply.text = (
+                                "چند بار خودکار ادامه دادم ولی هنوز پاسخ نهایی کامل نشد؛ کار ذخیره شده و اگر بگویی «ادامه بده» از همان مرحله ادامه می‌دهم."
+                                if chat_language == "fa"
+                                else "I automatically continued several times, but it has not finished cleanly yet. Progress is saved; say “continue” and I’ll keep going from the same step."
+                            )
+                        else:
+                            reply.text = reply_style.friendly_failure_text(
+                                raw_error,
+                                chat_language,
+                                agent_name=str(agent.get("name") or ("کارن" if chat_language == "fa" else "Karen")),
+                            )
                     self._record_usage(
                         provider["id"],
                         model or "cli",
@@ -1404,8 +1510,10 @@ class StudioStore:
                         0,
                         source="estimate",
                     )
-                    self._audit(provider_id=provider["id"], provider_name=provider["name"], host="", model=model or "cli", metadata={"kind": "cli_agent", "room_id": room["id"], "ok": reply.ok, "status": reply.evidence.get("status"), "attempts": attempts["count"], "session_reused": session_reused, "neuroforge_advisory": bool(advisory and advisory.get("ok"))})
+                    self._audit(provider_id=provider["id"], provider_name=provider["name"], host="", model=model or "cli", metadata={"kind": "cli_agent", "room_id": room["id"], "ok": reply.ok, "status": reply.evidence.get("status"), "attempts": attempts["count"], "auto_continuations": continuation_count, "session_reused": session_reused, "neuroforge_advisory": bool(advisory and advisory.get("ok"))})
                     reply.evidence["attempts"] = attempts["count"]
+                    if continuation_count:
+                        reply.evidence["auto_continuations"] = continuation_count
                     reply.evidence["neuroforge_assisted"] = True
                     reply.evidence["neuroforge_advisory"] = {key: (advisory or {}).get(key) for key in ("ok", "mode", "gate", "cached", "duration_ms", "checks", "errors")}
                     reply.evidence["context_metrics"] = context["metrics"]
@@ -1414,7 +1522,14 @@ class StudioStore:
             else:
                 reply = AdapterReply(text=f"Unsupported agent engine: {engine}", ok=False, action="unknown", evidence={"status": "not_supported"})
         except Exception as exc:
-            reply = AdapterReply(text=f"Agent dispatch failed: {type(exc).__name__}: {exc}", ok=False, action="error", evidence={"status": "failed", "retryable": False})
+            raw_error = f"{type(exc).__name__}: {exc}"[:600]
+            error_language = reply_style.detect_language(message.get("content") or "")
+            reply = AdapterReply(
+                text=reply_style.friendly_failure_text(raw_error, error_language, agent_name=str(agent.get("name") or ("کارن" if error_language == "fa" else "Karen"))),
+                ok=False,
+                action="error",
+                evidence={"status": "failed", "retryable": False, "raw_error": raw_error, "friendly_error": True},
+            )
         finally:
             self._set_agent_status(agent["id"], "idle", "")
         if consultant_meta is not None:
@@ -3614,11 +3729,13 @@ class StudioStore:
             try:
                 result = self._execute_karen_action(action, room=room, project=project, run_id=run_id, task_id=task["id"] if task else None, advisory=advisory, original_message=content)
             except Exception as exc:
-                if isinstance(exc, ValueError) and str(exc).strip():
-                    action_text = str(exc)
+                exc_text = str(exc)
+                nonrecoverable = isinstance(exc, ValueError) and any(marker in exc_text for marker in ("خارج", "outside", "امن", "اجازه", "مسیر فایل مشخص نیست", "Invalid"))
+                if isinstance(exc, ValueError) and exc_text.strip():
+                    action_text = exc_text
                 else:
                     action_text = reply_style.friendly_failure_text(f"{type(exc).__name__}: {exc}", action_language, agent_name=str(agent.get("name") or "کارن"))
-                result = {"ok": False, "text": action_text, "evidence": {"raw_error": f"{type(exc).__name__}: {exc}"}}
+                result = {"ok": False, "text": action_text, "evidence": {"raw_error": f"{type(exc).__name__}: {exc}", "nonrecoverable": nonrecoverable}}
             if task:
                 self._update_run_task(
                     task["id"],
@@ -3629,13 +3746,65 @@ class StudioStore:
                 )
             overall_ok = overall_ok and bool(result.get("ok", True))
             sections.append(str(result.get("text") or "").strip())
-            action_results.append({"action": action.get("action"), "args": action.get("args") or {}, "ok": bool(result.get("ok", True)), "waiting": bool(result.get("waiting"))})
+            action_results.append({
+                "action": action.get("action"),
+                "args": action.get("args") or {},
+                "ok": bool(result.get("ok", True)),
+                "waiting": bool(result.get("waiting")),
+                "nonrecoverable": bool(result.get("nonrecoverable") or (result.get("evidence") or {}).get("nonrecoverable")),
+            })
             if result.get("attachments"):
                 attachments.extend(result["attachments"])
             if result.get("interaction"):
                 interactions.append(result["interaction"])
             if result.get("browser_url"):
                 browser_url = result["browser_url"]
+        failed_actions = [item for item in action_results if not item.get("ok")]
+        waiting_any = any(item.get("waiting") for item in action_results)
+        security_blocked = any(item.get("nonrecoverable") for item in failed_actions)
+        if failed_actions and not waiting_any and not security_blocked and not interactions and not attachments:
+            already_cancelled = bool(run_id and (self._run_cancel_events.get(run_id) is not None) and self._run_cancel_events[run_id].is_set())
+            if not already_cancelled:
+                if run_task_id and self._run_task_exists(run_task_id):
+                    self._update_run_task(
+                        run_task_id,
+                        status="in_progress",
+                        progress=max(25, int(self.db.query_one("SELECT progress FROM run_tasks WHERE id = ?", (run_task_id,))["progress"] or 25)),
+                        detail=("مسیر مستقیم جواب نداد؛ خودم با ابزارها ادامه می‌دهم…" if action_language == "fa" else "Direct shortcut did not work; continuing with the agent tools…"),
+                    )
+                failed_titles = "، ".join(str(item.get("action") or "") for item in failed_actions[:3])
+                if action_language == "fa":
+                    recovery_prompt = (
+                        "[ادامهٔ خودکار پس از ناموفق‌بودن مسیر مستقیم]\n"
+                        f"درخواست اصلی کاربر: {content[:2000]}\n"
+                        f"مسیر کوتاه داخلی ({failed_titles}) نتوانست کار را انجام دهد؛ این طبیعی است و نباید کار را متوقف کند. "
+                        "حالا تو به‌عنوان ایجنت اصلی با ابزارهای واقعی همین درخواست کامل را انجام بده یا مسیر درست را پیدا کن. "
+                        "اگر عبارت‌هایی مثل «۳/۱۳» یا «پروفایل» بخشی از توضیح یا داده بودند، آن‌ها را مسیر فایل فرض نکن. "
+                        "فایل‌ها و تنظیمات مرتبط را خودت پیدا کن، تغییرات لازم را انجام بده، تست بگیر و در پایان نتیجه را کوتاه، روشن و خوانا برای کاربر بنویس. "
+                        "هیچ خطای خام یا لاگ فنی نشان نده و فقط در صورت وجود مانع بیرونی واقعی توقف کن."
+                    )
+                else:
+                    recovery_prompt = (
+                        "[Automatic recovery after a failed direct shortcut]\n"
+                        f"Original user request: {content[:2000]}\n"
+                        f"The direct Studio shortcut ({failed_titles}) could not handle this; that must not stop the work. "
+                        "Now act as the main agent with real tools and complete the user's full request, or find the right path yourself. "
+                        "Do not treat ratios or descriptive words as file paths. Inspect the relevant files and settings, make the needed changes, run tests, "
+                        "and finish with a clear, concise answer in the user's language. Never show raw errors or logs; stop only for a genuine external blocker."
+                    )
+                fallback = self._karen_model_reply(
+                    agent, room, project, message, run_id=run_id, run_task_id=run_task_id,
+                    advisory=advisory, prompt_override=recovery_prompt,
+                )
+                fallback.action = "super-agent"
+                fallback.evidence["karen"] = True
+                fallback.evidence["intent"] = plan.get("intent")
+                fallback.evidence["planner_recovered"] = {
+                    "intent": plan.get("intent"),
+                    "failed_actions": failed_actions[:4],
+                }
+                fallback.evidence.setdefault("neuroforge_advisory", {key: (advisory or {}).get(key) for key in ("ok", "mode", "gate", "cached", "checks")})
+                return fallback
         evidence: dict[str, Any] = {
             "karen": True,
             "intent": plan.get("intent"),
@@ -7218,6 +7387,7 @@ class StudioStore:
             chunks = self.db.query("SELECT * FROM reference_chunks WHERE source_id = ? ORDER BY chunk_index ASC LIMIT ?", (source_id, max(1, min(int(chunk_limit), 300))))
             for chunk in chunks:
                 chunk["keywords"] = _loads(chunk.pop("keywords_json", "[]"), [])
+                chunk["content"] = references_mod.clean_text(str(chunk.get("content") or ""))
             item["chunks"] = chunks
         return item
 
@@ -7497,7 +7667,7 @@ class StudioStore:
                 if len(overview_lines) >= 4 or sum(len(line) for line in overview_lines) > overview_budget:
                     break
                 item = self._reference_from_row(source)
-                summary = re.sub(r"\s+", " ", str(item.get("summary") or "")).strip()[:260]
+                summary = re.sub(r"\s+", " ", references_mod.clean_text(str(item.get("summary") or ""))).strip()[:260]
                 kind = "folder" if item.get("kind") == "folder" else "file"
                 line = f"- «{item['title']}» [{kind}, {item.get('chunks_count', 0)} chunks]"
                 if summary:
@@ -7521,7 +7691,7 @@ class StudioStore:
             seen_chunks.add(chunk.get("id"))
             if source["id"] not in used_sources:
                 used_sources.append(source["id"])
-            excerpt = re.sub(r"\s+", " ", str(chunk["content"])).strip()
+            excerpt = re.sub(r"\s+", " ", references_mod.clean_text(str(chunk["content"]))).strip()
             allowance = max(180, min(540, budget - 140))
             if len(excerpt) > allowance:
                 excerpt = excerpt[: allowance - 1] + "…"
@@ -7551,7 +7721,7 @@ class StudioStore:
         chunks = self.db.query("SELECT id,source_id,chunk_index,content,keywords_json FROM reference_chunks WHERE source_id = ? ORDER BY chunk_index ASC", (source_id,))
         keywords_q = set(references_mod.keywords(query, limit=24))
         ranked = sorted(((self._score_reference_chunk(chunk, keywords_q, True), chunk) for chunk in chunks), key=lambda item: item[0], reverse=True)[: max(1, min(int(limit), 20))]
-        return [{"source_id": source_id, "title": source["title"], "chunk_index": chunk["chunk_index"], "content": chunk["content"], "score": round(score, 2)} for score, chunk in ranked]
+        return [{"source_id": source_id, "title": source["title"], "chunk_index": chunk["chunk_index"], "content": references_mod.clean_text(str(chunk["content"])), "score": round(score, 2)} for score, chunk in ranked]
 
     def _maybe_ingest_chat_references(self, room: dict[str, Any], project: dict[str, Any], message: dict[str, Any], targets: list[dict[str, Any]]) -> list[dict[str, Any]]:
         attachments = message.get("attachments") or []
@@ -7985,7 +8155,7 @@ class StudioStore:
         if advisory_block:
             parts.append(advisory_block)
         parts.append(incoming + attachment_block)
-        model_user_prompt = "\n\n".join(part for part in parts if part)
+        model_user_prompt = references_mod.clean_text("\n\n".join(part for part in parts if part))
         session_parts = [
             part
             for part in (
@@ -7998,7 +8168,7 @@ class StudioStore:
             )
             if part
         ]
-        cli_session_prompt = "\n\n".join(session_parts) or incoming
+        cli_session_prompt = references_mod.clean_text("\n\n".join(session_parts) or incoming)
         prompt_tokens = ctxopt.estimate_tokens(system_prompt + "\n" + model_user_prompt)
         metrics = {
             "tokens_estimate": prompt_tokens,

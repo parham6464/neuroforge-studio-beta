@@ -1,0 +1,490 @@
+{
+  "date": "2026-12-23",
+  "title": "Autonomy, readable dark UI and attachment fixes",
+  "scope": [
+    "NeuroForge Studio Beta 2.0.0-beta.1",
+    "NeuroForge Studio 0.3.1"
+  ],
+  "reference_study": {
+    "url": "https://github.com/tanbiralam/claude-code",
+    "commit": "6f6f12b37f529488b10e53928dd5508bb93535c7",
+    "code_copied": false,
+    "clone_removed": true,
+    "patterns": [
+      "bounded retry/backoff and non-retryable classification",
+      "conversation recovery/normalization",
+      "explicit reply/output styles",
+      "system theme resolution"
+    ],
+    "note": "Reference repo is a public mirror of a leaked snapshot with stubbed modules; studied only as design reference, no source copied or shipped."
+  },
+  "root_causes": {
+    "embedded_null_character": "legacy reference chunks contained NUL bytes; passed to Windows process args via prompt",
+    "quick_false_file_stop": "substring planner matched profile->file and ratio 3/13 as a path; failed shortcut ended run",
+    "long_chat_stops_20m": "normal OpenCode chat still used 20-minute cap/5-minute idle and did not auto-continue saved session",
+    "white_screen_goal_resume": "GoalModal unwrap bug set goal state to string; goal.attempts.length threw with no ErrorBoundary",
+    "attachments_not_opening": "target=_blank handed URLs to external browser in Electron; no in-app preview/download",
+    "light_only_unreadable": "hardcoded light tokens and 13px regular chat markdown"
+  },
+  "editions": {
+    "beta": {
+      "version": "2.0.0-beta.1",
+      "runtime_sha256": "bb084a4460b7666428d9ac81560da1015b22d10e20875e3018ada97808db763c",
+      "runtime_size_bytes": 56615541,
+      "installer": {
+        "file": "release/NeuroForge-Studio-Beta-Setup-2.0.0-beta.1.exe",
+        "size_bytes": 158332465,
+        "sha256": "4c0c08da7583d02c5d90125b7d2bd54d1ef42e996017bca7f5d9707f8eab034d",
+        "unsigned": true
+      },
+      "backend": {
+        "full_suite": {
+          "result": "PASS",
+          "tests": 86,
+          "exit_code": 0,
+          "log": "D:\\NeuroForge-Studio-Beta\\build\\dec23-beta-tests3.log"
+        },
+        "targeted_regression": {
+          "result": "PASS",
+          "tests": 32,
+          "log": "D:\\NeuroForge-Studio-Beta\\build\\dec23-targeted2.log"
+        },
+        "post_fix_targeted": {
+          "result": "PASS",
+          "tests": 8,
+          "log": "D:\\NeuroForge-Studio-Beta\\build\\dec23-fix-tests.log"
+        },
+        "new_resilience_tests": 6,
+        "new_test_file": "backend/tests/test_026_resilience.py",
+        "what_covered": [
+          "NUL stripped from configured command prompt args/env",
+          "reference extraction/chunking/retrieval NUL-free",
+          "planner ignores profile/ratio false file matches",
+          "failed direct shortcut falls back to full agent",
+          "security/validation failure remains nonrecoverable",
+          "friendly exception boundary hides raw errors",
+          "automatic continuation reuses saved CLI session and budget"
+        ]
+      },
+      "lint": {
+        "result": "PASS",
+        "tool": "ruff",
+        "scope": [
+          "backend",
+          "scripts",
+          "packaging"
+        ]
+      },
+      "runtime_verification": {
+        "result": "PASS",
+        "passed": 11,
+        "total": 11,
+        "errors": [],
+        "evidence": "docs/evidence/runtime-verification.json"
+      },
+      "main_ui_e2e": {
+        "result": "PASS",
+        "passed": 68,
+        "total": 68,
+        "backend": "frozen-runtime",
+        "errors": [],
+        "screenshots": [
+          "docs/screenshots/v2-01-workspace-home.png",
+          "docs/screenshots/v2-02-aihub-connect-modal.png",
+          "docs/screenshots/v2-03-aihub.png",
+          "docs/screenshots/v2-04-workspace-chat.png",
+          "docs/screenshots/v2-05-karen-hud.png",
+          "docs/screenshots/v2-06-operations.png",
+          "docs/screenshots/v2-19-agent-consultant.png",
+          "docs/screenshots/v2-16-agent-create.png",
+          "docs/screenshots/v2-17-agents-page.png",
+          "docs/screenshots/v2-18-chat-right-click.png",
+          "docs/screenshots/v2-07-connectors.png",
+          "docs/screenshots/v2-08-references.png",
+          "docs/screenshots/v2-09-mobile.png",
+          "docs/screenshots/v2-10-browser.png",
+          "docs/screenshots/v2-11-voice-studio.png",
+          "docs/screenshots/v2-12-infinity-modal.png",
+          "docs/screenshots/v2-13-workspace-chat-final.png",
+          "docs/screenshots/v2-14-mobile-workspace.png",
+          "docs/screenshots/v2-15-mobile-karen.png"
+        ],
+        "evidence": "docs/evidence/ui-verification.json"
+      },
+      "v3_ui_e2e": {
+        "result": "PASS",
+        "passed": 19,
+        "total": 19,
+        "errors": [],
+        "evidence": "docs/evidence/ui-verification-v3.json"
+      },
+      "focused_new_ui_e2e": {
+        "result": "PASS",
+        "checks": {
+          "dark_theme_default": true,
+          "chat_readable_typography": true,
+          "attachment_opens_in_app": true,
+          "attachment_downloads": true,
+          "attachment_preview_closes": true,
+          "goal_resume_button_visible": true,
+          "goal_resume_keeps_ui_alive": true,
+          "goal_resume_reaches_achieved": true,
+          "dark_goal_modal": true,
+          "theme_toggle_roundtrip": true
+        },
+        "passed": 10,
+        "total": 10,
+        "md_style": {
+          "fontSize": 15.5,
+          "fontWeight": 500,
+          "color": "rgb(229, 239, 253)"
+        },
+        "download_suggested": "گزارش-تست.md",
+        "errors": [],
+        "console": [],
+        "evidence": "build/repro-goal-resume/verify-ui.json",
+        "script": "build/verify_new_ui.py"
+      },
+      "installed_smoke": {
+        "result": "PASS",
+        "ok": true,
+        "runtime_mode": "bundled-runtime",
+        "studio_version": "2.0.0-beta.1",
+        "neuroforge_version": "2.0.0-beta.1",
+        "static_dir": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio Beta\\resources\\renderer",
+        "evidence": "docs/evidence/installed-smoke.json"
+      },
+      "installed_live": {
+        "result": "PASS",
+        "passed": 18,
+        "total": 18,
+        "checks": {
+          "health_ok": true,
+          "studio_version_matches": true,
+          "neuroforge_version_matches": true,
+          "runtime_frozen": true,
+          "runtime_hash_matches": true,
+          "renderer_hash_matches": true,
+          "runtime_executable_installed": true,
+          "runtime_data_dir_live": true,
+          "doctor_ok": true,
+          "doctor_engine_ok": true,
+          "registry_version_matches": true,
+          "registry_icon_installed": true,
+          "ui_dark_theme": true,
+          "ui_not_blank": true,
+          "ui_theme_toggle_present": true,
+          "ui_no_errors": true,
+          "db_stats_unchanged": true,
+          "db_hash_unchanged": true
+        },
+        "health": {
+          "status": "ok",
+          "version": "2.0.0-beta.1",
+          "neuroforge_version": "2.0.0-beta.1",
+          "service": "neuroforge-studio-beta"
+        },
+        "doctor_ok": true,
+        "doctor_engine": {
+          "ok": true,
+          "required": true,
+          "detail": "NeuroForge 2.0.0-beta.1 bundled"
+        },
+        "installed_runtime_sha256": "bb084a4460b7666428d9ac81560da1015b22d10e20875e3018ada97808db763c",
+        "runtime_hash_matches": true,
+        "installed_renderer_hash": "7326605c944f98512ca2e7b2aed828f7b093a4ca27dca7be0751ee16752e3369",
+        "renderer_hash_matches": true,
+        "registry": {
+          "DisplayName": "NeuroForge Studio Beta",
+          "DisplayVersion": "2.0.0-beta.1",
+          "DisplayIcon": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio Beta\\NeuroForge Studio Beta.exe,0",
+          "InstallLocation": ""
+        },
+        "ui": {
+          "errors": [],
+          "console_errors": [],
+          "url": "http://127.0.0.1:61562/?token=<redacted>",
+          "title": "NeuroForge Studio Beta",
+          "theme": "dark",
+          "body_bg": "rgba(0, 0, 0, 0)",
+          "body_chars": 1082,
+          "rail_toggle_count": 1,
+          "has_rail": true,
+          "md_style": null,
+          "screenshot": "docs/evidence/installed-live-beta.png"
+        },
+        "db": {
+          "path": "C:\\Users\\10\\AppData\\Roaming\\NeuroForgeStudioBeta\\data\\studio.db",
+          "sha256_before": "e328c7b0ff60a7142039954fdb5d8ae7c5bb2ef97a3c5d14ca1eb37d10f3fa68",
+          "sha256_after": "e328c7b0ff60a7142039954fdb5d8ae7c5bb2ef97a3c5d14ca1eb37d10f3fa68",
+          "unchanged": true,
+          "stats_before": {
+            "projects": 2,
+            "projects_rooms": 4,
+            "messages": 17,
+            "providers": 6,
+            "agents": 4,
+            "goal_runs": 1,
+            "reference_sources": 4,
+            "schedules": null,
+            "message_content_len": 11561,
+            "project_paths": [
+              "C:\\Users\\10\\NeuroForgeProjects\\Karen Home",
+              "E:\\neuroForge-[projects]\\trading-bot"
+            ]
+          },
+          "stats_after": {
+            "projects": 2,
+            "projects_rooms": 4,
+            "messages": 17,
+            "providers": 6,
+            "agents": 4,
+            "goal_runs": 1,
+            "reference_sources": 4,
+            "schedules": null,
+            "message_content_len": 11561,
+            "project_paths": [
+              "C:\\Users\\10\\NeuroForgeProjects\\Karen Home",
+              "E:\\neuroForge-[projects]\\trading-bot"
+            ]
+          },
+          "stats_unchanged": true
+        },
+        "evidence": "docs/evidence/dec23-live-install.json",
+        "screenshot": "docs/evidence/installed-live-beta.png"
+      }
+    },
+    "stable": {
+      "version": "0.3.1",
+      "runtime_sha256": "58dd4b176ebf489975cd89c9299f96d3ce822cf47e3c4817000ad5a171a5aefb",
+      "runtime_size_bytes": 58414072,
+      "installer": {
+        "file": "release/NeuroForge-Studio-Setup-0.3.1.exe",
+        "size_bytes": 160121840,
+        "sha256": "6f90e8ca6d0f6a9db5aa94c6d4de365eb644c238a349e9dd90079e60c7f0922c",
+        "unsigned": true
+      },
+      "backend": {
+        "full_suite": {
+          "result": "PASS",
+          "tests": 86,
+          "exit_code": 0,
+          "log": "D:\\NeuroForge-Studio\\build\\dec23-stable-full-tests.log"
+        },
+        "targeted_regression": {
+          "result": "PASS",
+          "tests": 32,
+          "log": "D:\\NeuroForge-Studio\\build\\dec23-targeted-tests.log"
+        },
+        "post_fix_targeted": {
+          "result": "PASS",
+          "tests": 8,
+          "log": "D:\\NeuroForge-Studio\\build\\dec23-stable-fix-tests.log"
+        },
+        "new_resilience_tests": 6,
+        "new_test_file": "backend/tests/test_026_resilience.py",
+        "what_covered": [
+          "NUL stripped from configured command prompt args/env",
+          "reference extraction/chunking/retrieval NUL-free",
+          "planner ignores profile/ratio false file matches",
+          "failed direct shortcut falls back to full agent",
+          "security/validation failure remains nonrecoverable",
+          "friendly exception boundary hides raw errors",
+          "automatic continuation reuses saved CLI session and budget"
+        ]
+      },
+      "lint": {
+        "result": "PASS",
+        "tool": "ruff",
+        "scope": [
+          "backend",
+          "scripts",
+          "packaging"
+        ]
+      },
+      "runtime_verification": {
+        "result": "PASS",
+        "passed": 11,
+        "total": 11,
+        "errors": [],
+        "evidence": "docs/evidence/runtime-verification.json"
+      },
+      "main_ui_e2e": {
+        "result": "PASS",
+        "passed": 68,
+        "total": 68,
+        "backend": "frozen-runtime",
+        "errors": [],
+        "screenshots": [
+          "docs/screenshots/v2-01-workspace-home.png",
+          "docs/screenshots/v2-02-aihub-connect-modal.png",
+          "docs/screenshots/v2-03-aihub.png",
+          "docs/screenshots/v2-04-workspace-chat.png",
+          "docs/screenshots/v2-05-karen-hud.png",
+          "docs/screenshots/v2-06-operations.png",
+          "docs/screenshots/v2-19-agent-consultant.png",
+          "docs/screenshots/v2-16-agent-create.png",
+          "docs/screenshots/v2-17-agents-page.png",
+          "docs/screenshots/v2-18-chat-right-click.png",
+          "docs/screenshots/v2-07-connectors.png",
+          "docs/screenshots/v2-08-references.png",
+          "docs/screenshots/v2-09-mobile.png",
+          "docs/screenshots/v2-10-browser.png",
+          "docs/screenshots/v2-11-voice-studio.png",
+          "docs/screenshots/v2-12-infinity-modal.png",
+          "docs/screenshots/v2-13-workspace-chat-final.png",
+          "docs/screenshots/v2-14-mobile-workspace.png",
+          "docs/screenshots/v2-15-mobile-karen.png"
+        ],
+        "evidence": "docs/evidence/ui-verification.json"
+      },
+      "v3_ui_e2e": {
+        "result": "PASS",
+        "passed": 19,
+        "total": 19,
+        "errors": [],
+        "evidence": "docs/evidence/ui-verification-v3.json"
+      },
+      "focused_new_ui_e2e": {
+        "result": "PASS",
+        "checks": {
+          "dark_theme_default": true,
+          "chat_readable_typography": true,
+          "attachment_opens_in_app": true,
+          "attachment_downloads": true,
+          "attachment_preview_closes": true,
+          "goal_resume_button_visible": true,
+          "goal_resume_keeps_ui_alive": true,
+          "goal_resume_reaches_achieved": true,
+          "dark_goal_modal": true,
+          "theme_toggle_roundtrip": true
+        },
+        "passed": 10,
+        "total": 10,
+        "md_style": {
+          "fontSize": 15.5,
+          "fontWeight": 500,
+          "color": "rgb(229, 239, 253)"
+        },
+        "download_suggested": "گزارش-تست.md",
+        "errors": [],
+        "console": [],
+        "evidence": "build/repro-goal-resume/verify-ui.json",
+        "script": "build/verify_new_ui.py"
+      },
+      "installed_smoke": {
+        "result": "PASS",
+        "ok": true,
+        "runtime_mode": "bundled-runtime",
+        "studio_version": "0.3.1",
+        "neuroforge_version": "0.4.1",
+        "static_dir": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio\\resources\\renderer",
+        "evidence": "docs/evidence/installed-smoke.json"
+      },
+      "installed_live": {
+        "result": "PASS",
+        "passed": 18,
+        "total": 18,
+        "checks": {
+          "health_ok": true,
+          "studio_version_matches": true,
+          "neuroforge_version_matches": true,
+          "runtime_frozen": true,
+          "runtime_hash_matches": true,
+          "renderer_hash_matches": true,
+          "runtime_executable_installed": true,
+          "runtime_data_dir_live": true,
+          "doctor_ok": true,
+          "doctor_engine_ok": true,
+          "registry_version_matches": true,
+          "registry_icon_installed": true,
+          "ui_dark_theme": true,
+          "ui_not_blank": true,
+          "ui_theme_toggle_present": true,
+          "ui_no_errors": true,
+          "db_stats_unchanged": true,
+          "db_hash_unchanged": true
+        },
+        "health": {
+          "status": "ok",
+          "version": "0.3.1",
+          "neuroforge_version": "0.4.1",
+          "service": "neuroforge-studio"
+        },
+        "doctor_ok": true,
+        "doctor_engine": {
+          "ok": true,
+          "required": true,
+          "detail": "NeuroForge 0.4.1 bundled"
+        },
+        "installed_runtime_sha256": "58dd4b176ebf489975cd89c9299f96d3ce822cf47e3c4817000ad5a171a5aefb",
+        "runtime_hash_matches": true,
+        "installed_renderer_hash": "e80f0ed5a533114694df61f966e1ae7eaaea6693c8c6ee6fbccfa09a611f4996",
+        "renderer_hash_matches": true,
+        "registry": {
+          "DisplayName": "NeuroForge Studio",
+          "DisplayVersion": "0.3.1",
+          "DisplayIcon": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio\\NeuroForge Studio.exe,0",
+          "InstallLocation": ""
+        },
+        "ui": {
+          "errors": [],
+          "console_errors": [],
+          "url": "http://127.0.0.1:61665/?token=<redacted>",
+          "title": "NeuroForge Studio",
+          "theme": "dark",
+          "body_bg": "rgba(0, 0, 0, 0)",
+          "body_chars": 1057,
+          "rail_toggle_count": 1,
+          "has_rail": true,
+          "md_style": null,
+          "screenshot": "docs/evidence/installed-live-stable.png"
+        },
+        "db": {
+          "path": "C:\\Users\\10\\AppData\\Roaming\\neuroforge-studio\\data\\studio.db",
+          "sha256_before": "539f056cce0979c0a6157ae899be1289a657c5f1af473ca98151b86449b1c137",
+          "sha256_after": "539f056cce0979c0a6157ae899be1289a657c5f1af473ca98151b86449b1c137",
+          "unchanged": true,
+          "stats_before": {
+            "projects": 1,
+            "projects_rooms": 4,
+            "messages": 67,
+            "providers": 6,
+            "agents": 4,
+            "goal_runs": 1,
+            "reference_sources": 6,
+            "schedules": null,
+            "message_content_len": 66315,
+            "project_paths": [
+              "E:\\neuroForge-[projects]\\trading-bot"
+            ]
+          },
+          "stats_after": {
+            "projects": 1,
+            "projects_rooms": 4,
+            "messages": 67,
+            "providers": 6,
+            "agents": 4,
+            "goal_runs": 1,
+            "reference_sources": 6,
+            "schedules": null,
+            "message_content_len": 66315,
+            "project_paths": [
+              "E:\\neuroForge-[projects]\\trading-bot"
+            ]
+          },
+          "stats_unchanged": true
+        },
+        "evidence": "docs/evidence/dec23-live-install.json",
+        "screenshot": "docs/evidence/installed-live-stable.png"
+      }
+    }
+  },
+  "limitations": [
+    "Literal multi-hour live OpenCode conversation was not run; 6-hour budget/30-minute idle/4 automatic continuations/session reuse is covered by deterministic tests.",
+    "Goal Mode browser E2E used the frozen runtime with mock/fake OpenCode stream and isolated temp data; fresh per-attempt NeuroForge plan+analyze advisory runs make each attempt slower, so test waits were raised to 120s.",
+    "Voice live loop, live mobile relay and Electron embedded-browser checks were last run 2026-12-22 against unchanged features; not rerun after this change.",
+    "Installers are unsigned (SmartScreen may warn); public OAuth, paid provider accounts, physical microphone/room noise, phone OS share sheets and non-Windows platforms remain unverified.",
+    "Provider-side model behavior still depends on the selected model."
+  ]
+}
