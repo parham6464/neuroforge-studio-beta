@@ -2241,6 +2241,21 @@ class StudioStore:
         if cancel_event is None:
             cancel_event = threading.Event()
             self._run_cancel_events[run_id] = cancel_event
+        continuation = self._build_continuation_context(room, message, project, current_run_id=run_id)
+        continuation_model_eligible = bool(continuation and continuation.get("kind") in {"run", "completed_context"})
+        continuation_agent: dict[str, Any] | None = None
+        if continuation_model_eligible:
+            target_ref = continuation.get("target_run") or continuation.get("latest_completed") or {}
+            target_meta = self._resumable_run_meta(target_ref)
+            previous_agent_ids = {str(item) for item in (target_meta.get("target_agent_ids") or [])}
+            continuation_agent = (
+                next((item for item in targets if item["id"] in previous_agent_ids), None)
+                or next((item for item in targets if item.get("super_agent")), None)
+                or targets[0]
+            )
+            # Immediate visible start note: the user must see that continuation began
+            # right away, before NeuroForge advisory/model work or long tool runs.
+            self._post_continuation_ack(continuation_agent, room, message, continuation, run_id=run_id)
         todo_rows = self.list_run_todos(run_id)
         if not todo_rows:
             specs = progress_plan.plan_for_request(
@@ -2269,7 +2284,15 @@ class StudioStore:
         else:
             advisory_task = context_task
         if project.get("path") and Path(project["path"]).is_dir():
-            advisory = self._run_advisory_for_turn(run_id, advisory_task["id"], project, message)
+            advisory_message = message
+            if continuation_model_eligible and continuation and continuation.get("advisory_request"):
+                # Route the real task (original request + previous state + continuation
+                # instruction) through NeuroForge v2, not just the bare word "continue".
+                advisory_message = {**message, "content": str(continuation.get("advisory_request") or "")}
+            advisory = self._run_advisory_for_turn(run_id, advisory_task["id"], project, advisory_message)
+            if isinstance(advisory, dict) and continuation_model_eligible and continuation:
+                advisory["continuation_for_message"] = message.get("id")
+                advisory["continuation_request"] = str(continuation.get("advisory_request") or "")
         else:
             self._update_run_task(advisory_task["id"], status="failed", progress=100, detail="پوشهٔ پروژه روی دیسک پیدا نشد؛ بررسی اولیهٔ NeuroForge انجام نشد.")
         if internal_mode:
@@ -2292,6 +2315,7 @@ class StudioStore:
         pending_peers: list[dict[str, Any]] = []
         waiting_interactions: list[dict[str, Any]] = []
         huddle_jobs: list[dict[str, Any]] = []
+        continuation_resume_marked = False
         todo_cursor = 1
         for agent in targets:
             if cancel_event.is_set():
@@ -2313,7 +2337,46 @@ class StudioStore:
                 status="in_progress",
                 progress=15,
             )
-            reply = self._invoke_agent(agent, room, project, message, run_id=run_id, run_task_id=task["id"], advisory=advisory)
+            is_super_agent = bool((agent.get("config") or {}).get("super"))
+            prompt_override: str | None = None
+            if continuation_model_eligible and not is_super_agent and continuation:
+                prompt_override = str(continuation.get("prompt") or "") or None
+                target_run_obj = continuation.get("target_run") if continuation.get("kind") == "run" else None
+                has_super_target = any((item.get("config") or {}).get("super") for item in targets)
+                if isinstance(target_run_obj, dict) and run_id and not has_super_target and not continuation_resume_marked and not self._resumable_run_meta(target_run_obj).get("resumed_by_run_id"):
+                    continuation_resume_marked = True
+                    self._merge_run_meta(str(target_run_obj["id"]), {"resumed_by_run_id": run_id, "resumed_at": now()})
+                    try:
+                        self.add_timeline(
+                            project_id=room.get("project_id"),
+                            room_id=room["id"],
+                            agent_id=agent.get("id"),
+                            type="run.resumed",
+                            title=f"Continuing previous work: {str(target_run_obj.get('title') or '')[:80]}",
+                            detail=f"Previous run {target_run_obj['id']} was {target_run_obj.get('status')}; continuing in {run_id}",
+                            payload={"run_id": run_id, "resumed_run_id": target_run_obj["id"]},
+                        )
+                    except Exception:
+                        pass
+            reply = self._invoke_agent(agent, room, project, message, run_id=run_id, run_task_id=task["id"], advisory=advisory, prompt_override=prompt_override)
+            if continuation_model_eligible and continuation:
+                if not isinstance(reply.evidence, dict):
+                    reply.evidence = {}
+                reply.text, stripped_preamble = reply_style.strip_leading_continuation_preamble(reply.text)
+                if stripped_preamble:
+                    reply.evidence["stripped_continuation_preamble"] = stripped_preamble[:300]
+                reply.evidence["continuation"] = True
+                reply.evidence.setdefault("continuation_kind", str(continuation.get("kind") or ""))
+                if not is_super_agent:
+                    reply.evidence.setdefault("intent", "work.resume")
+                    target_info = continuation.get("target_run") or continuation.get("latest_completed") or {}
+                    reply.evidence.setdefault("resume", {
+                        "kind": str(continuation.get("kind") or ""),
+                        "target_run_id": target_info.get("id") or "",
+                        "target_title": target_info.get("title") or "",
+                    })
+                    if continuation_agent:
+                        self._post_continuation_ack(continuation_agent, room, message, continuation, run_id=run_id)
             if cancel_event.is_set():
                 reply = AdapterReply(
                     text=reply_style.cancelled_text(language),
@@ -3955,6 +4018,10 @@ class StudioStore:
         # Peer conversations: Karen answers as a teammate through her model, no tool intent parsing.
         if prompt_override is not None:
             return self._karen_model_reply(agent, room, project, message, run_id=run_id, run_task_id=run_task_id, advisory=advisory, prompt_override=prompt_override)
+        if self._looks_like_continuation_message(content):
+            resume_reply = self._continue_previous_work(agent, room, project, message, run_id=run_id, run_task_id=run_task_id, advisory=advisory)
+            if resume_reply is not None:
+                return resume_reply
         if re.match(r"^(سلام|درود|سلام علیکم|hi|hello|hey|خوبی|چطوری|چه خبر)(\s+(کارن|کارن جون|عزیزم|خوبی|چطوری))?[!.\s؟?]*$", content, re.IGNORECASE):
             return self._karen_greeting_reply(agent)
         projects = self.list_projects()
@@ -4325,6 +4392,80 @@ class StudioStore:
         overall = all(bool(item.get("ok")) for item in checks.values() if item.get("required", True))
         return {"ok": overall, "checks": checks, "checked_at": now()}
 
+    @staticmethod
+    def _looks_like_continuation_message(content: str) -> bool:
+        text = re.sub(r"\s+", " ", str(content or "")).strip()
+        if not text or len(text) > 220:
+            return False
+        if not progress_plan.RESUME_RE.search(text):
+            return False
+        # Explicit actions (new project/room/schedule/goal/Infinity, build/delete/stop)
+        # keep their own deterministic flows; this path is only for "continue previous work".
+        blocked = (
+            r"(?:حالت\s*هدف|goal\s*mode|اینفینیتی|infin(?:ity|ite)|infinity\s*learning|"
+            r"پروژه(?:ٔ|\s)*\s*جدید|new\s+project|بساز|درست\s*کن|اضافه\s*کن|حذف\s*کن|"
+            r"تغییر\s*بده|عوض\s*کن|زمان[\s\u200c]*بندی|schedule|ایجنت\s*جدید|اتاق\s*جدید|روم\s*جدید|"
+            r"فایل\s*جدید|نصب\s*کن|متوقف\s*کن|توقف|لغو\s*کن|گزارش\s*جدید|پیام\s*جدید)"
+        )
+        return not bool(re.search(blocked, text, re.IGNORECASE))
+
+    @staticmethod
+    def _continuation_has_tests(trigger: dict[str, Any] | None, run: dict[str, Any] | None) -> bool:
+        parts = [str((trigger or {}).get("content") or ""), str((run or {}).get("title") or "")]
+        for task in (run or {}).get("tasks") or []:
+            parts.append(str(task.get("title") or ""))
+            parts.append(str(task.get("detail") or ""))
+        for todo in (run or {}).get("todos") or []:
+            parts.append(str(todo.get("title") or ""))
+        return bool(re.search(r"تست|آزمون|پای‌تست|pytest|\btests?\b|test\s+suite|unit\s+test", " ".join(parts), re.IGNORECASE))
+
+    @staticmethod
+    def _short_continuation_title(text: str | None, limit: int = 90) -> str:
+        clean = re.sub(r"\s+", " ", str(text or "")).strip()
+        if not clean:
+            return ""
+        return clean if len(clean) <= limit else clean[: max(10, limit - 1)].rstrip() + "…"
+
+    @staticmethod
+    def _resumable_run_meta(run: dict[str, Any]) -> dict[str, Any]:
+        meta = run.get("meta")
+        if isinstance(meta, dict):
+            return meta
+        return _loads(run.get("meta_json") or "{}", {})
+
+    def _prior_continuation_runs(self, room: dict[str, Any], target_run: dict[str, Any]) -> list[dict[str, Any]]:
+        target_id = str((target_run or {}).get("id") or "")
+        if not target_id:
+            return []
+        rows = self.db.query("SELECT id FROM runs WHERE room_id = ? ORDER BY rowid DESC LIMIT 30", (room["id"],))
+        older: list[dict[str, Any]] = []
+        found = False
+        for row in rows:
+            if row["id"] == target_id:
+                found = True
+                continue
+            if not found:
+                continue
+            run = self.get_run(row["id"])
+            trigger_row = self.db.query_one("SELECT content FROM messages WHERE id = ?", (run.get("trigger_message_id") or "",)) or {}
+            older.append({"run": run, "trigger": str(trigger_row.get("content") or "").strip()})
+            if len(older) >= 4:
+                break
+        return older
+
+    def _project_has_tests(self, project: dict[str, Any] | None) -> bool:
+        if not project:
+            return False
+        root = Path(str(project.get("path") or ""))
+        if not root.is_dir():
+            return False
+        try:
+            files = self._list_project_files(project, limit=180)
+        except Exception:
+            files = []
+        pattern = re.compile(r"(?:^|/)(?:tests?|__tests__)(?:/|$)|(?:^|/)test_[^/]+$|_test\.[A-Za-z0-9]+$|\.(?:spec|test)\.[jt]sx?$", re.IGNORECASE)
+        return any(pattern.search(str(entry.get("path") or "")) for entry in files)
+
     def _find_resumable_run(self, room: dict[str, Any], current_message: dict[str, Any], project: dict[str, Any] | None = None) -> dict[str, Any] | None:
         rows = self.db.query("SELECT * FROM runs WHERE room_id = ? ORDER BY rowid DESC LIMIT 30", (room["id"],))
         for row in rows:
@@ -4345,6 +4486,344 @@ class StudioStore:
             return self.get_run(row["id"])
         return None
 
+    def _find_latest_completed_context_run(self, room: dict[str, Any], current_run_id: str | None = None) -> dict[str, Any] | None:
+        for row in self.db.query("SELECT * FROM runs WHERE room_id = ? ORDER BY rowid DESC LIMIT 20", (room["id"],)):
+            if current_run_id and row.get("id") == current_run_id:
+                continue
+            if row.get("status") != "completed" or not row.get("trigger_message_id"):
+                continue
+            trigger_row = self.db.query_one("SELECT content FROM messages WHERE id = ?", (row["trigger_message_id"],)) or {}
+            trigger_text = str(trigger_row.get("content") or "").strip()
+            if progress_plan.RESUME_RE.search(trigger_text) or re.match(r"^(سلام|درود|سلام علیکم|hi|hello|hey|خوبی|چطوری|چه خبر)[!.\s؟?]*$", trigger_text, re.IGNORECASE):
+                continue
+            return self.get_run(row["id"])
+        return None
+
+    def _resume_run_context(
+        self,
+        room: dict[str, Any],
+        project: dict[str, Any] | None,
+        message: dict[str, Any],
+        target_run: dict[str, Any],
+        trigger: dict[str, Any],
+        *,
+        language: str,
+    ) -> dict[str, Any]:
+        fa = language == "fa"
+        meta = self._resumable_run_meta(target_run)
+        last_retry = meta.get("last_retry") if isinstance(meta.get("last_retry"), dict) else {}
+        last_error = str(last_retry.get("error") or "")
+        tasks = target_run.get("tasks") or []
+        failed_titles = [str(task.get("title") or "") for task in tasks if task.get("status") == "failed"]
+        failed_details = [str(task.get("detail") or "") for task in tasks if task.get("status") == "failed" and task.get("detail")]
+        todos = target_run.get("todos") or []
+        pending_todos = [str(todo.get("title") or "") for todo in todos if todo.get("status") not in {"done", "cancelled"}]
+        status = str(target_run.get("status") or "failed")
+        raw_original = str(trigger.get("content") or message.get("content") or "")
+        original = raw_original
+        title = str(target_run.get("title") or raw_original)
+        prior = self._prior_continuation_runs(room, target_run)
+        trigger_is_continue = bool(self._looks_like_continuation_message(raw_original) or (progress_plan.RESUME_RE.search(raw_original) and len(raw_original.strip()) <= 80))
+        substantive: list[tuple[dict[str, Any], str]] = []
+        for item in prior:
+            text = str(item.get("trigger") or "").strip()
+            if not text:
+                continue
+            if self._looks_like_continuation_message(text) or (progress_plan.RESUME_RE.search(text) and len(text) <= 80):
+                continue
+            substantive.append((item["run"], text))
+        earlier_requests: list[str] = []
+        if trigger_is_continue and substantive:
+            primary_run, primary_text = substantive[0]
+            original = primary_text
+            candidate_title = str(primary_run.get("title") or "").strip()
+            if not candidate_title or progress_plan.RESUME_RE.search(candidate_title) or candidate_title == raw_original:
+                candidate_title = primary_text
+            title = candidate_title
+            earlier_requests = [text for _, text in substantive[1:3]]
+            if not failed_titles and not pending_todos:
+                previous_tasks = primary_run.get("tasks") or []
+                failed_titles = [str(task.get("title") or "") for task in previous_tasks if task.get("status") == "failed"]
+                pending_todos = [str(task.get("title") or "") for task in previous_tasks if task.get("status") not in {"done", "cancelled"}][:5]
+                if not last_error:
+                    prev_meta = self._resumable_run_meta(primary_run)
+                    prev_retry = prev_meta.get("last_retry") if isinstance(prev_meta.get("last_retry"), dict) else {}
+                    last_error = str(prev_retry.get("error") or "")
+        short_title = self._short_continuation_title(title) or self._short_continuation_title(original)
+        has_tests = self._continuation_has_tests(trigger, target_run)
+        if not has_tests:
+            has_tests = any(self._continuation_has_tests({"content": text}, run_obj) for run_obj, text in substantive)
+        if not has_tests:
+            has_tests = any(self._continuation_has_tests({"content": item.get("trigger") or ""}, item["run"]) for item in prior)
+        if not has_tests:
+            has_tests = self._project_has_tests(project)
+        unresolved = list(dict.fromkeys([*failed_titles, *pending_todos]))[:6]
+        failure_hint = last_error or (failed_details[0] if failed_details else "") or str(target_run.get("summary") or "")
+        if fa:
+            prompt_lines = [
+                "[ادامهٔ کار قبلی]",
+                "کاربر می‌گوید «ادامه بده». این ادامهٔ یک درخواست قبلی است؛ از صفر شروع نکن.",
+                f"درخواست اصلی کاربر: {original[:1800]}",
+                f"عنوان کار قبلی: {title}",
+                f"وضعیت اجرای قبلی: {status}" + (f" (علت فنی: {last_error[:200]})" if last_error else ""),
+            ]
+            if failed_titles:
+                prompt_lines.append(f"بخش ناموفق: {'، '.join(failed_titles[:3])}")
+            if pending_todos:
+                prompt_lines.append(f"مراحل ناتمام قبلی: {'، '.join(pending_todos[:5])}")
+            if earlier_requests:
+                prompt_lines.append("زمینهٔ قبلی‌تر: " + " | ".join(text[:500] for text in earlier_requests))
+            prompt_lines.append(
+                "پیام شروع کوتاه همین الان برای کاربر ارسال شده است؛ آن را در پاسخ نهایی تکرار نکن و پاسخ نهایی را با جمله‌هایی مثل «از بررسی وضعیت… ادامه می‌دهم» شروع نکن. "
+                "مستقیم با نتیجهٔ بررسی/تغییرات شروع کن و بخش‌ها را با پاراگراف و بولت‌های کوتاه و خوانا جدا کن؛ همه‌چیز را به هم نچسبان."
+            )
+            prompt_lines.append(
+                "از همان مرحله‌ای که ماند ادامه بده. اگر کار طولانی است، آن را به قدم‌های کوچک‌تر تقسیم کن، بین قدم‌ها نتیجهٔ کوتاه بده و از ابزارها استفاده کن. "
+                "برنامهٔ تازهٔ NeuroForge در بخش [NeuroForge plan advisory] آمده است؛ آن را مبنای بررسی و ادامه قرار بده. اگر برای ادامه چیزی از کاربر لازم است، کوتاه و روشن بپرس."
+            )
+            advisory_lines = [
+                f"درخواست اصلی کاربر: {original[:2200]}",
+                "کاربر می‌گوید «ادامه بده»؛ این ادامهٔ کار قبلی است و درخواست جدید نیست.",
+                f"کار قبلی: {title} | وضعیت قبلی: {status}" + (f" | آخرین توقف/خطا: {failure_hint[:240]}" if failure_hint else ""),
+            ]
+            if unresolved:
+                advisory_lines.append(f"بخش‌های ناموفق یا ناتمام: {'، '.join(unresolved)}")
+            if earlier_requests:
+                advisory_lines.append("زمینهٔ قبلی‌تر: " + " | ".join(text[:500] for text in earlier_requests))
+            advisory_lines.append(
+                "برنامه و مسیر کاری را برای ادامهٔ همین کار از همان مرحلهٔ متوقف‌شده بساز: وضعیت فعلی پروژه و تست‌ها را بررسی کن، از صفر شروع نکن و روی تکمیل بخش‌های ناتمام و تأیید نهایی تمرکز کن."
+            )
+            tests_part = " و تست‌ها" if has_tests else ""
+            ack_text = (
+                f"از بررسی وضعیت فعلی پروژه{tests_part} ادامه می‌دهم تا ببینم کار قبلی دقیقاً کجا متوقف شده است."
+                + (f"\nکار قبلی: «{short_title}»" if short_title else "")
+            )
+        else:
+            prompt_lines = [
+                "[Continue the previous work]",
+                "The user says “continue”. This continues an earlier request; do not start over.",
+                f"Original user request: {original[:1800]}",
+                f"Earlier work title: {title}",
+                f"Earlier run status: {status}" + (f" (technical cause: {last_error[:200]})" if last_error else ""),
+            ]
+            if failed_titles:
+                prompt_lines.append(f"Failed step(s): {', '.join(failed_titles[:3])}")
+            if pending_todos:
+                prompt_lines.append(f"Unfinished prior steps: {', '.join(pending_todos[:5])}")
+            if earlier_requests:
+                prompt_lines.append("Earlier context: " + " | ".join(text[:500] for text in earlier_requests))
+            prompt_lines.append(
+                "A short start note has already been posted for the user; do not repeat it in the final answer and do not start the final reply with lines like “I'll continue by checking…”. "
+                "Start directly with the actual result/findings and separate sections with short readable paragraphs or bullets; do not glue everything together."
+            )
+            prompt_lines.append(
+                "Continue from the step where it stopped. If the task is long, split it into smaller steps, share a short result between steps, and use your tools. "
+                "The fresh NeuroForge plan is in the [NeuroForge plan advisory] section; use it as the basis for the continuation. If you need something from the user, ask briefly and clearly."
+            )
+            advisory_lines = [
+                f"Original user request: {original[:2200]}",
+                "The user says “continue”; this continues earlier work and is not a new request.",
+                f"Previous work: {title} | Previous status: {status}" + (f" | Last stop/error: {failure_hint[:240]}" if failure_hint else ""),
+            ]
+            if unresolved:
+                advisory_lines.append(f"Failed or unfinished parts: {', '.join(unresolved)}")
+            if earlier_requests:
+                advisory_lines.append("Earlier context: " + " | ".join(text[:500] for text in earlier_requests))
+            advisory_lines.append(
+                "Build the plan and next steps for continuing this same work from the stopped point: inspect the current project state and tests, do not start over, and focus on finishing the remaining parts and final verification."
+            )
+            tests_part = " and tests" if has_tests else ""
+            ack_text = (
+                f"I'm continuing by checking the current project state{tests_part} to see exactly where the previous work stopped."
+                + (f"\nPrevious work: “{short_title}”" if short_title else "")
+            )
+        return {
+            "kind": "run",
+            "fa": fa,
+            "language": language,
+            "project": project,
+            "target_run": target_run,
+            "trigger": trigger,
+            "prompt": "\n".join(prompt_lines),
+            "advisory_request": "\n".join(advisory_lines),
+            "ack_text": ack_text,
+        }
+
+    def _completed_continuation_context(
+        self,
+        room: dict[str, Any],
+        project: dict[str, Any] | None,
+        message: dict[str, Any],
+        latest_completed: dict[str, Any],
+        trigger: dict[str, Any],
+        *,
+        language: str,
+    ) -> dict[str, Any]:
+        fa = language == "fa"
+        original = str(trigger.get("content") or message.get("content") or "")
+        title = str(latest_completed.get("title") or original)
+        short_title = self._short_continuation_title(title) or self._short_continuation_title(original)
+        has_tests = self._continuation_has_tests(trigger, latest_completed)
+        summary = str(latest_completed.get("summary") or "")
+        if fa:
+            prompt = (
+                "[ادامهٔ کار]\n"
+                "کاربر می‌گوید «ادامه بده». آخرین کار ثبت‌شده در این گفتگو این بود:\n"
+                f"- عنوان: {title}\n"
+                f"- درخواست اصلی: {original[:1800]}\n"
+                f"- خلاصهٔ نتیجه: {summary}\n"
+                "پیام شروع کوتاه همین الان برای کاربر ارسال شده است؛ آن را در پاسخ نهایی تکرار نکن و با جمله‌هایی مثل «از بررسی وضعیت… ادامه می‌دهم» شروع نکن. "
+                "اگر در همان کار قدم بعدی طبیعی یا بخش ناتمامی هست، همان را ادامه بده و نتیجه را کوتاه، روشن و با پاراگراف‌های جدا بنویس. "
+                "برنامهٔ تازهٔ NeuroForge در بخش [NeuroForge plan advisory] آمده است؛ آن را مبنا قرار بده. اگر همه‌چیز تمام شده یا ادامه دادنش نیاز به تصمیم کاربر دارد، در یک یا دو جملهٔ انسانی بپرس منظورش کدام بخش است. از صفر شروع نکن."
+            )
+            advisory_request = (
+                f"درخواست اصلی کاربر: {original[:2200]}\n"
+                f"کاربر می‌گوید «ادامه بده». آخرین کار تمام‌شده: {title} | خلاصه: {summary[:400]}\n"
+                "اگر قدم بعدی طبیعی یا بخش ناتمامی در همین کار وجود دارد، برنامهٔ ادامه و تأیید آن را بساز؛ در غیر این صورت روشن کن چه چیزی باید از کاربر پرسیده شود. از صفر شروع نکن."
+            )
+            tests_part = " و تست‌ها" if has_tests else ""
+            ack_text = (
+                f"ادامه می‌دهم از همان جایی که کار قبلی تمام شد؛ اول وضعیت فعلی پروژه{tests_part} را بررسی می‌کنم"
+                + (f"، بعد قدم بعدی «{short_title}» را انجام می‌دهم." if short_title else " و بعد قدم بعدی را انجام می‌دهم.")
+            )
+        else:
+            prompt = (
+                "[Continue the work]\n"
+                "The user says “continue”. The latest recorded work in this conversation was:\n"
+                f"- Title: {title}\n"
+                f"- Original request: {original[:1800]}\n"
+                f"- Result summary: {summary}\n"
+                "A short start note has already been posted for the user; do not repeat it in the final answer and do not start with lines like “I'll continue by checking…”. "
+                "If there is a natural next step or an unfinished part of that same work, continue it with a clear, concise answer using separate paragraphs. "
+                "The fresh NeuroForge plan is in the [NeuroForge plan advisory] section; use it as the basis. If it is already complete or needs the user's decision, ask in one or two natural sentences which part they want to continue. Do not start over."
+            )
+            advisory_request = (
+                f"Original user request: {original[:2200]}\n"
+                f"The user says “continue”. Latest completed work: {title} | Summary: {summary[:400]}\n"
+                "If there is a natural next step or unfinished part of this same work, plan that continuation and its verification; otherwise clarify what should be asked from the user. Do not start over."
+            )
+            tests_part = " and tests" if has_tests else ""
+            ack_text = (
+                f"I'm continuing from where the previous work ended; I'll first check the current project state{tests_part}"
+                + (f", then take the next step for “{short_title}”." if short_title else " and then take the next step.")
+            )
+        return {
+            "kind": "completed_context",
+            "fa": fa,
+            "language": language,
+            "project": project,
+            "latest_completed": latest_completed,
+            "trigger": trigger,
+            "prompt": prompt,
+            "advisory_request": advisory_request,
+            "ack_text": ack_text,
+        }
+
+    def _build_continuation_context(
+        self,
+        room: dict[str, Any],
+        message: dict[str, Any],
+        project: dict[str, Any] | None = None,
+        *,
+        current_run_id: str | None = None,
+    ) -> dict[str, Any] | None:
+        if not self._looks_like_continuation_message(str(message.get("content") or "")):
+            return None
+        project_obj = project
+        if project_obj is None and room.get("project_id"):
+            try:
+                project_obj = self.get_project(room["project_id"])
+            except Exception:
+                project_obj = None
+        message_language = reply_style.detect_language(str(message.get("content") or ""))
+        if project_obj:
+            try:
+                infinity = self.get_infinity(project_obj["id"])
+            except Exception:
+                infinity = None
+            if infinity and infinity.get("status") in {"paused", "pausing"}:
+                return {"kind": "infinity", "fa": message_language == "fa", "language": message_language, "project": project_obj, "infinity": infinity}
+        target = self._find_resumable_run(room, message, project_obj)
+        if target is not None:
+            if target.get("status") == "waiting_input":
+                waiting = self.list_interactions(room_id=room["id"], status="waiting", limit=5)
+                return {"kind": "waiting", "fa": message_language == "fa", "language": message_language, "project": project_obj, "target_run": target, "waiting": waiting}
+            trigger = self._get_message(target["trigger_message_id"])
+            language = reply_style.detect_language(str(trigger.get("content") or message.get("content") or ""))
+            return self._resume_run_context(room, project_obj, message, target, trigger, language=language)
+        latest_completed = self._find_latest_completed_context_run(room, current_run_id)
+        if latest_completed is not None:
+            trigger = self._get_message(latest_completed["trigger_message_id"])
+            return self._completed_continuation_context(room, project_obj, message, latest_completed, trigger, language=message_language)
+        return None
+
+    def _post_continuation_ack(
+        self,
+        agent: dict[str, Any],
+        room: dict[str, Any],
+        message: dict[str, Any],
+        context: dict[str, Any],
+        *,
+        run_id: str | None = None,
+    ) -> dict[str, Any] | None:
+        message_id = str(message.get("id") or "")
+        ack_text = str(context.get("ack_text") or "").strip()
+        if not message_id or not ack_text:
+            return None
+        try:
+            for existing in reversed(self.list_messages(room["id"], limit=200)):
+                artifact = existing.get("artifact") if isinstance(existing.get("artifact"), dict) else {}
+                evidence = artifact.get("evidence") if isinstance(artifact.get("evidence"), dict) else {}
+                if artifact.get("action") == "continuation-ack" and evidence.get("message_id") == message_id:
+                    return existing
+            target = context.get("target_run") or context.get("latest_completed") or {}
+            artifact = {
+                "action": "continuation-ack",
+                "ok": True,
+                "evidence": {
+                    "message_id": message_id,
+                    "target_run_id": target.get("id") or "",
+                    "target_title": target.get("title") or "",
+                    "continuation_kind": context.get("kind") or "",
+                    "neuroforge_first": True,
+                    "run_id": run_id or "",
+                },
+            }
+            return self._insert_message(
+                room["id"],
+                sender_type="agent",
+                sender_id=agent.get("id") or KAREN_ID,
+                sender_name=agent.get("name") or "Karen",
+                recipient_id=message.get("sender_id") or "all",
+                kind="message",
+                content=ack_text,
+                artifact=artifact,
+                requires_response=False,
+            )
+        except Exception:
+            return None
+
+    def _ensure_continuation_advisory(
+        self,
+        project: dict[str, Any] | None,
+        message: dict[str, Any],
+        advisory: dict[str, Any] | None,
+        request_text: str,
+    ) -> dict[str, Any] | None:
+        message_id = str(message.get("id") or "")
+        if isinstance(advisory, dict) and advisory.get("continuation_for_message") == message_id:
+            return advisory
+        if project and Path(str(project.get("path") or "")).is_dir() and request_text:
+            try:
+                fresh = self._neuroforge_advisory_for(project, request_text)
+            except Exception as exc:
+                fresh = {"ok": False, "compact": "", "mode": "", "gate": "INCOMPLETE", "checks": {}, "errors": [f"{type(exc).__name__}: {exc}"[:300]]}
+            if isinstance(fresh, dict):
+                fresh["continuation_for_message"] = message_id
+                fresh["continuation_request"] = request_text
+                return fresh
+        return advisory
+
     def _resume_run_work(
         self,
         agent: dict[str, Any],
@@ -4356,47 +4835,24 @@ class StudioStore:
         run_id: str | None = None,
         run_task_id: str | None = None,
         advisory: dict[str, Any] | None = None,
+        context: dict[str, Any] | None = None,
     ) -> AdapterReply:
         trigger = self._get_message(target_run["trigger_message_id"])
-        language = reply_style.detect_language(str(trigger.get("content") or message.get("content") or ""))
-        fa = language == "fa"
-        meta = _loads(target_run.get("meta_json") or "{}", {})
-        last_retry = meta.get("last_retry") if isinstance(meta.get("last_retry"), dict) else {}
-        last_error = str(last_retry.get("error") or "")
-        failed_titles = [str(task.get("title") or "") for task in (target_run.get("tasks") or []) if task.get("status") == "failed"]
-        if fa:
-            prompt = (
-                "[ادامهٔ کار قبلی]\n"
-                "کاربر می‌گوید «ادامه بده». این ادامهٔ یک درخواست قبلی است؛ از صفر شروع نکن.\n"
-                f"درخواست اصلی کاربر: {trigger.get('content') or ''}\n"
-                f"عنوان کار قبلی: {target_run.get('title') or ''}\n"
-                "وضعیت اجرای قبلی: ناموفق یا متوقف‌شده"
-                + (f" (علت فنی: {last_error[:200]})" if last_error else "")
-                + "\n"
-                + (f"بخش ناموفق: {'، '.join(failed_titles[:3])}\n" if failed_titles else "")
-                + "از همان مرحله‌ای که ماند ادامه بده. اگر کار طولانی است، آن را به قدم‌های کوچک‌تر تقسیم کن، بین قدم‌ها نتیجهٔ کوتاه بده و از ابزارها استفاده کن. "
-                "اول در یک خط بگو چه کاری را از کجا ادامه می‌دهی، بعد همان کار را انجام بده. اگر برای ادامه چیزی از کاربر لازم است، کوتاه و روشن بپرس."
-            )
-        else:
-            prompt = (
-                "[Continue the previous work]\n"
-                "The user says “continue”. This continues an earlier request; do not start over.\n"
-                f"Original user request: {trigger.get('content') or ''}\n"
-                f"Earlier work title: {target_run.get('title') or ''}\n"
-                "Earlier run status: failed or interrupted"
-                + (f" (technical cause: {last_error[:200]})" if last_error else "")
-                + "\n"
-                + (f"Failed step(s): {', '.join(failed_titles[:3])}\n" if failed_titles else "")
-                + "Continue from the step where it stopped. If the task is long, split it into smaller steps, share a short result between steps, and use your tools. "
-                "First say in one line what you are continuing, then carry it out. If you need something from the user, ask briefly and clearly."
-            )
+        if context is None:
+            language = reply_style.detect_language(str(trigger.get("content") or message.get("content") or ""))
+            context = self._resume_run_context(room, project, message, target_run, trigger, language=language)
+        fa = bool(context.get("fa"))
+        title = self._short_continuation_title(str(target_run.get("title") or trigger.get("content") or ""))
+        # Post the short start note as soon as continuation is recognized, before advisory/model work.
+        self._post_continuation_ack(agent, room, message, context, run_id=run_id)
+        advisory = self._ensure_continuation_advisory(project, message, advisory, str(context.get("advisory_request") or ""))
         if run_id:
             self._merge_run_meta(target_run["id"], {"resumed_by_run_id": run_id, "resumed_at": now()})
             try:
                 self.add_timeline(
                     project_id=room.get("project_id"),
                     room_id=room["id"],
-                    agent_id=KAREN_ID,
+                    agent_id=agent.get("id") or KAREN_ID,
                     type="run.resumed",
                     title=f"Continuing previous work: {str(target_run.get('title') or '')[:80]}",
                     detail=f"Previous run {target_run['id']} was {target_run.get('status')}; continuing in {run_id}",
@@ -4409,9 +4865,16 @@ class StudioStore:
                 run_task_id,
                 status="in_progress",
                 progress=25,
-                detail=("ادامهٔ «" + str(target_run.get("title") or "")[:120] + "»") if fa else ("Continuing: " + str(target_run.get("title") or "")[:120]),
+                detail=("ادامهٔ «" + title[:120] + "»") if fa else ("Continuing: " + title[:120]),
             )
-        reply = self._karen_model_reply(agent, room, project, trigger, run_id=run_id, run_task_id=run_task_id, advisory=advisory, prompt_override=prompt)
+        reply = self._karen_model_reply(agent, room, project, trigger, run_id=run_id, run_task_id=run_task_id, advisory=advisory, prompt_override=str(context.get("prompt") or ""))
+        reply.text, stripped_preamble = reply_style.strip_leading_continuation_preamble(reply.text)
+        if stripped_preamble:
+            reply.evidence["stripped_continuation_preamble"] = stripped_preamble[:300]
+        meta = self._resumable_run_meta(target_run)
+        last_retry = meta.get("last_retry") if isinstance(meta.get("last_retry"), dict) else {}
+        last_error = str(last_retry.get("error") or "")
+        reply.evidence["continuation"] = True
         reply.evidence["intent"] = "work.resume"
         reply.evidence["resume"] = {
             "kind": "run",
@@ -4419,6 +4882,7 @@ class StudioStore:
             "target_title": target_run.get("title") or "",
             "target_status": target_run.get("status") or "",
             "previous_error": (last_error or str(target_run.get("summary") or ""))[:300],
+            "advisory_request_preview": str(context.get("advisory_request") or "")[:600],
         }
         return reply
 
@@ -4433,23 +4897,27 @@ class StudioStore:
         run_task_id: str | None = None,
         advisory: dict[str, Any] | None = None,
     ) -> AdapterReply:
-        language = reply_style.detect_language(message.get("content") or "")
-        fa = language == "fa"
-        project_obj = project
-        if project_obj is None and room.get("project_id"):
-            try:
-                project_obj = self.get_project(room["project_id"])
-            except Exception:
-                project_obj = None
-        infinity = None
-        if project_obj:
-            try:
-                infinity = self.get_infinity(project_obj["id"])
-            except Exception:
-                infinity = None
-        if infinity and infinity.get("status") in {"paused", "pausing"}:
+        context = self._build_continuation_context(room, message, project, current_run_id=run_id)
+        if context is None:
+            language = reply_style.detect_language(message.get("content") or "")
+            fa = language == "fa"
+            text = (
+                "الان کار نیمه‌تمام یا ناموفقی در این گفتگو نمی‌بینم که بتوانم ادامه‌اش بدهم. کارهای قبلی کامل شده‌اند؛ "
+                "اگر منظورت بخش خاصی از همان‌هاست، کوتاه بگو کدام قسمت را جلوتر ببرم."
+                if fa
+                else "I don’t see an unfinished or failed piece of work in this conversation to continue. The earlier work is complete; tell me which part you want to take further."
+            )
+            if run_id:
+                self._complete_remaining_plan_tasks(run_id, language)
+            return AdapterReply(text=text, ok=True, action="super-agent", evidence={"karen": True, "intent": "work.resume", "resume": {"kind": "none"}, "actions": [{"action": "work.resume", "ok": True}]})
+        language = str(context.get("language") or reply_style.detect_language(message.get("content") or ""))
+        fa = bool(context.get("fa"))
+        project_obj = context.get("project")
+        kind = str(context.get("kind") or "")
+        if kind == "infinity":
+            infinity = context.get("infinity") or {}
             resumed = self.resume_infinity(project_obj["id"])
-            project_name = str(project_obj.get("name") or "")
+            project_name = str((project_obj or {}).get("name") or "")
             text = (
                 f"حتماً؛ یادگیری بی‌نهایت پروژهٔ «{project_name}» را از همون‌جا که متوقف شده بود ادامه می‌دهم "
                 f"(چرخهٔ {resumed.get('iteration')}، {len(resumed.get('ideas') or [])} ایده)."
@@ -4459,74 +4927,50 @@ class StudioStore:
             if run_id:
                 self._complete_remaining_plan_tasks(run_id, language)
             return AdapterReply(text=text, ok=True, action="super-agent", evidence={"karen": True, "intent": "work.resume", "resume": {"kind": "infinity", "target_id": infinity.get("id"), "target_title": "Infinity Learning", "status": resumed.get("status")}, "actions": [{"action": "infinity.resume", "ok": True}]})
-        target = self._find_resumable_run(room, message, project_obj)
-        if target is not None:
-            if target.get("status") == "waiting_input":
-                waiting = self.list_interactions(room_id=room["id"], status="waiting", limit=5)
-                prompt_text = str((waiting[0].get("prompt") if waiting else "") or "").strip()
-                title = str(target.get("title") or "")
-                text = (
-                    f"یک کار از قبل منتظر جواب یا اجازهٔ توست: «{prompt_text[:220] or title}». همون کارت بالای گفتگو را جواب بده تا ادامه بدهم."
-                    if fa
-                    else f"One earlier step is still waiting for your answer or permission: “{prompt_text[:220] or title}”. Answer that card above and I’ll continue right away."
-                )
-                if run_id:
-                    self._complete_remaining_plan_tasks(run_id, language)
-                return AdapterReply(text=text, ok=True, action="super-agent", evidence={"karen": True, "intent": "work.resume", "resume": {"kind": "waiting", "target_run_id": target["id"], "target_title": target.get("title") or ""}})
-            return self._resume_run_work(agent, room, project_obj, message, target, run_id=run_id, run_task_id=run_task_id, advisory=advisory)
-        latest_completed = None
-        for row in self.db.query("SELECT * FROM runs WHERE room_id = ? ORDER BY rowid DESC LIMIT 20", (room["id"],)):
-            if run_id and row.get("id") == run_id:
-                continue
-            if row.get("status") != "completed" or not row.get("trigger_message_id"):
-                continue
-            trigger_row = self.db.query_one("SELECT content FROM messages WHERE id = ?", (row["trigger_message_id"],)) or {}
-            trigger_text = str(trigger_row.get("content") or "").strip()
-            if progress_plan.RESUME_RE.search(trigger_text) or re.match(r"^(سلام|درود|سلام علیکم|hi|hello|hey|خوبی|چطوری|چه خبر)[!.\s؟?]*$", trigger_text, re.IGNORECASE):
-                continue
-            latest_completed = self.get_run(row["id"])
-            break
-        if latest_completed:
-            trigger = self._get_message(latest_completed["trigger_message_id"])
-            if fa:
-                prompt = (
-                    "[ادامهٔ کار]\n"
-                    "کاربر می‌گوید «ادامه بده». آخرین کار ثبت‌شده در این گفتگو این بود:\n"
-                    f"- عنوان: {latest_completed.get('title') or ''}\n"
-                    f"- درخواست اصلی: {trigger.get('content') or ''}\n"
-                    f"- خلاصهٔ نتیجه: {latest_completed.get('summary') or ''}\n"
-                    "اگر در همان کار قدم بعدی طبیعی یا بخش ناتمامی هست، همان را ادامه بده و نتیجه را کوتاه و روشن بگو. "
-                    "اگر همه‌چیز تمام شده یا ادامه دادنش نیاز به تصمیم کاربر دارد، در یک یا دو جملهٔ انسانی بپرس منظورش کدام بخش است. از صفر شروع نکن."
-                )
-            else:
-                prompt = (
-                    "[Continue the work]\n"
-                    "The user says “continue”. The latest recorded work in this conversation was:\n"
-                    f"- Title: {latest_completed.get('title') or ''}\n"
-                    f"- Original request: {trigger.get('content') or ''}\n"
-                    f"- Result summary: {latest_completed.get('summary') or ''}\n"
-                    "If there is a natural next step or an unfinished part of that same work, continue it and keep the result clear and brief. "
-                    "If it is already complete or needs the user's decision, ask in one or two natural sentences which part they want to continue. Do not start over."
-                )
-            if run_task_id and self._run_task_exists(run_task_id):
-                self._update_run_task(
-                    run_task_id,
-                    detail=("ادامهٔ کار قبلی: " + str(latest_completed.get("title") or "")[:120]) if fa else ("Continuing the previous work: " + str(latest_completed.get("title") or "")[:120]),
-                    status="in_progress",
-                )
-            reply = self._karen_model_reply(agent, room, project_obj, trigger, run_id=run_id, run_task_id=run_task_id, advisory=advisory, prompt_override=prompt)
-            reply.evidence["intent"] = "work.resume"
-            reply.evidence["resume"] = {"kind": "completed_context", "target_run_id": latest_completed["id"], "target_title": latest_completed.get("title") or "", "target_status": latest_completed.get("status") or "completed"}
-            return reply
-        text = (
-            "الان کار نیمه‌تمام یا ناموفقی در این گفتگو نمی‌بینم که بتوانم ادامه‌اش بدهم. کارهای قبلی کامل شده‌اند؛ "
-            "اگر منظورت بخش خاصی از همان‌هاست، کوتاه بگو کدام قسمت را جلوتر ببرم."
-            if fa
-            else "I don’t see an unfinished or failed piece of work in this conversation to continue. The earlier work is complete; tell me which part you want to take further."
-        )
-        if run_id:
-            self._complete_remaining_plan_tasks(run_id, language)
-        return AdapterReply(text=text, ok=True, action="super-agent", evidence={"karen": True, "intent": "work.resume", "resume": {"kind": "none"}, "actions": [{"action": "work.resume", "ok": True}]})
+        if kind == "waiting":
+            target = context.get("target_run") or {}
+            waiting = context.get("waiting") or []
+            prompt_text = str((waiting[0].get("prompt") if waiting else "") or "").strip()
+            title = str(target.get("title") or "")
+            text = (
+                f"یک کار از قبل منتظر جواب یا اجازهٔ توست: «{prompt_text[:220] or title}». همون کارت بالای گفتگو را جواب بده تا ادامه بدهم."
+                if fa
+                else f"One earlier step is still waiting for your answer or permission: “{prompt_text[:220] or title}”. Answer that card above and I’ll continue right away."
+            )
+            if run_id:
+                self._complete_remaining_plan_tasks(run_id, language)
+            return AdapterReply(text=text, ok=True, action="super-agent", evidence={"karen": True, "intent": "work.resume", "resume": {"kind": "waiting", "target_run_id": target.get("id"), "target_title": target.get("title") or ""}})
+        if kind == "run":
+            return self._resume_run_work(
+                agent, room, project_obj, message, context["target_run"],
+                run_id=run_id, run_task_id=run_task_id, advisory=advisory, context=context,
+            )
+        # completed_context: continue from the latest completed work with the same immediate-ack flow.
+        latest_completed = context.get("latest_completed") or {}
+        trigger = context.get("trigger") or {}
+        title = self._short_continuation_title(str(latest_completed.get("title") or trigger.get("content") or ""))
+        self._post_continuation_ack(agent, room, message, context, run_id=run_id)
+        advisory = self._ensure_continuation_advisory(project_obj, message, advisory, str(context.get("advisory_request") or ""))
+        if run_task_id and self._run_task_exists(run_task_id):
+            self._update_run_task(
+                run_task_id,
+                detail=("ادامهٔ کار قبلی: " + title[:120]) if fa else ("Continuing the previous work: " + title[:120]),
+                status="in_progress",
+            )
+        reply = self._karen_model_reply(agent, room, project_obj, trigger, run_id=run_id, run_task_id=run_task_id, advisory=advisory, prompt_override=str(context.get("prompt") or ""))
+        reply.text, stripped_preamble = reply_style.strip_leading_continuation_preamble(reply.text)
+        if stripped_preamble:
+            reply.evidence["stripped_continuation_preamble"] = stripped_preamble[:300]
+        reply.evidence["continuation"] = True
+        reply.evidence["intent"] = "work.resume"
+        reply.evidence["resume"] = {
+            "kind": "completed_context",
+            "target_run_id": latest_completed.get("id") or "",
+            "target_title": latest_completed.get("title") or "",
+            "target_status": latest_completed.get("status") or "completed",
+            "advisory_request_preview": str(context.get("advisory_request") or "")[:600],
+        }
+        return reply
 
     def _run_task_exists(self, task_id: str | None) -> bool:
         if not task_id:

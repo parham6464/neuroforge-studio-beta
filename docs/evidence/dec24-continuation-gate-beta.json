@@ -1,0 +1,646 @@
+{
+  "engine": "neuroforge-v2-icm",
+  "engine_version": "2.0.0-beta.1",
+  "identity": "AI-First, NeuroForge-Assisted",
+  "label": "continuation-fix-beta",
+  "project": "D:\\NeuroForge-Studio-Beta",
+  "started_at": "2026-12-24T18:59:37Z",
+  "finished_at": "2026-12-24T19:01:10Z",
+  "duration_ms": 92160,
+  "status": "PASS",
+  "ok": true,
+  "gate": {
+    "status": "PASS",
+    "summary": "All required checks ran and passed; no high/critical static security finding.",
+    "checks": [
+      {
+        "name": "tests",
+        "required": true,
+        "status": "passed",
+        "command": "D:\\NeuroForge-Studio-Beta\\.venv\\Scripts\\python.exe -m pytest backend/tests/test_024_continuity.py backend/tests/test_022_regressions.py backend/tests/test_026_resilience.py backend/tests/test_025_modes.py::test_quick_status_answers_immediately_while_slow_work_is_running_and_side_add_queues -q",
+        "exit_code": 0,
+        "duration_ms": 90556,
+        "reason": "tests passed"
+      },
+      {
+        "name": "lint",
+        "required": true,
+        "status": "passed",
+        "command": "D:\\NeuroForge-Studio-Beta\\.venv\\Scripts\\python.exe -m ruff check backend/studio_backend backend/tests scripts packaging",
+        "exit_code": 0,
+        "duration_ms": 233,
+        "reason": "lint passed"
+      },
+      {
+        "name": "url_smoke",
+        "required": true,
+        "status": "passed",
+        "http_status": 200,
+        "content_type": "text/html",
+        "title": "NeuroForge Studio Beta",
+        "bytes": 871,
+        "duration_ms": 500,
+        "reason": "HTTP smoke reachable",
+        "note": "This is an HTTP smoke check, not a full browser rendering/console audit."
+      },
+      {
+        "name": "static_security_scan",
+        "required": true,
+        "status": "passed",
+        "reason": "64 finding(s), 0 high/critical; no high/critical pattern found",
+        "findings_count": 64,
+        "high_or_critical": 0
+      }
+    ]
+  },
+  "checks": [
+    {
+      "name": "tests",
+      "required": true,
+      "status": "passed",
+      "command": "D:\\NeuroForge-Studio-Beta\\.venv\\Scripts\\python.exe -m pytest backend/tests/test_024_continuity.py backend/tests/test_022_regressions.py backend/tests/test_026_resilience.py backend/tests/test_025_modes.py::test_quick_status_answers_immediately_while_slow_work_is_running_and_side_add_queues -q",
+      "exit_code": 0,
+      "duration_ms": 90556,
+      "reason": "tests passed"
+    },
+    {
+      "name": "lint",
+      "required": true,
+      "status": "passed",
+      "command": "D:\\NeuroForge-Studio-Beta\\.venv\\Scripts\\python.exe -m ruff check backend/studio_backend backend/tests scripts packaging",
+      "exit_code": 0,
+      "duration_ms": 233,
+      "reason": "lint passed"
+    },
+    {
+      "name": "url_smoke",
+      "required": true,
+      "status": "passed",
+      "http_status": 200,
+      "content_type": "text/html",
+      "title": "NeuroForge Studio Beta",
+      "bytes": 871,
+      "duration_ms": 500,
+      "reason": "HTTP smoke reachable",
+      "note": "This is an HTTP smoke check, not a full browser rendering/console audit."
+    },
+    {
+      "name": "static_security_scan",
+      "required": true,
+      "status": "passed",
+      "reason": "64 finding(s), 0 high/critical; no high/critical pattern found",
+      "findings_count": 64,
+      "high_or_critical": 0
+    }
+  ],
+  "commands": {
+    "tests": {
+      "command": "D:\\NeuroForge-Studio-Beta\\.venv\\Scripts\\python.exe -m pytest backend/tests/test_024_continuity.py backend/tests/test_022_regressions.py backend/tests/test_026_resilience.py backend/tests/test_025_modes.py::test_quick_status_answers_immediately_while_slow_work_is_running_and_side_add_queues -q",
+      "status": "passed",
+      "exit_code": 0,
+      "duration_ms": 90556,
+      "stdout_preview": ".......................................                                  [100%]\n============================== warnings summary ===============================\n.venv\\Lib\\site-packages\\fastapi\\testclient.py:1\n  D:\\NeuroForge-Studio-Beta\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html",
+      "stderr_preview": ""
+    },
+    "lint": {
+      "command": "D:\\NeuroForge-Studio-Beta\\.venv\\Scripts\\python.exe -m ruff check backend/studio_backend backend/tests scripts packaging",
+      "status": "passed",
+      "exit_code": 0,
+      "duration_ms": 233,
+      "stdout_preview": "All checks passed!",
+      "stderr_preview": ""
+    },
+    "url_smoke": {
+      "status": "passed",
+      "http_status": 200,
+      "content_type": "text/html",
+      "title": "NeuroForge Studio Beta",
+      "bytes": 871,
+      "duration_ms": 500,
+      "reason": "HTTP smoke reachable",
+      "note": "This is an HTTP smoke check, not a full browser rendering/console audit."
+    }
+  },
+  "findings": [
+    {
+      "severity": "medium",
+      "title": "Interpolated SQL string",
+      "file": "backend/studio_backend/store.py",
+      "line": 393,
+      "rule": "Use parameterized queries instead of string interpolation.",
+      "excerpt": "query(f\"SELECT"
+    },
+    {
+      "severity": "medium",
+      "title": "Interpolated SQL string",
+      "file": "backend/studio_backend/store.py",
+      "line": 474,
+      "rule": "Use parameterized queries instead of string interpolation.",
+      "excerpt": "execute(f\"UPDATE"
+    },
+    {
+      "severity": "medium",
+      "title": "Interpolated SQL string",
+      "file": "backend/studio_backend/store.py",
+      "line": 490,
+      "rule": "Use parameterized queries instead of string interpolation.",
+      "excerpt": "execute(f\"DELETE"
+    },
+    {
+      "severity": "medium",
+      "title": "Interpolated SQL string",
+      "file": "backend/studio_backend/store.py",
+      "line": 618,
+      "rule": "Use parameterized queries instead of string interpolation.",
+      "excerpt": "execute(f\"UPDATE"
+    },
+    {
+      "severity": "medium",
+      "title": "Interpolated SQL string",
+      "file": "backend/studio_backend/store.py",
+      "line": 644,
+      "rule": "Use parameterized queries instead of string interpolation.",
+      "excerpt": "execute(f\"DELETE"
+    },
+    {
+      "severity": "medium",
+      "title": "Interpolated SQL string",
+      "file": "backend/studio_backend/store.py",
+      "line": 646,
+      "rule": "Use parameterized queries instead of string interpolation.",
+      "excerpt": "execute(f\"UPDATE"
+    },
+    {
+      "severity": "medium",
+      "title": "Interpolated SQL string",
+      "file": "backend/studio_backend/store.py",
+      "line": 1910,
+      "rule": "Use parameterized queries instead of string interpolation.",
+      "excerpt": "query(f\"SELECT"
+    },
+    {
+      "severity": "medium",
+      "title": "Interpolated SQL string",
+      "file": "backend/studio_backend/store.py",
+      "line": 2568,
+      "rule": "Use parameterized queries instead of string interpolation.",
+      "excerpt": "execute(f\"DELETE"
+    },
+    {
+      "severity": "medium",
+      "title": "Interpolated SQL string",
+      "file": "backend/studio_backend/store.py",
+      "line": 2845,
+      "rule": "Use parameterized queries instead of string interpolation.",
+      "excerpt": "execute(f\"UPDATE"
+    },
+    {
+      "severity": "medium",
+      "title": "Interpolated SQL string",
+      "file": "backend/studio_backend/store.py",
+      "line": 3030,
+      "rule": "Use parameterized queries instead of string interpolation.",
+      "excerpt": "execute(f\"UPDATE"
+    },
+    {
+      "severity": "medium",
+      "title": "Interpolated SQL string",
+      "file": "backend/studio_backend/store.py",
+      "line": 3096,
+      "rule": "Use parameterized queries instead of string interpolation.",
+      "excerpt": "execute(f\"UPDATE"
+    },
+    {
+      "severity": "medium",
+      "title": "Interpolated SQL string",
+      "file": "backend/studio_backend/store.py",
+      "line": 3200,
+      "rule": "Use parameterized queries instead of string interpolation.",
+      "excerpt": "execute(f\"UPDATE"
+    },
+    {
+      "severity": "medium",
+      "title": "Interpolated SQL string",
+      "file": "backend/studio_backend/store.py",
+      "line": 3275,
+      "rule": "Use parameterized queries instead of string interpolation.",
+      "excerpt": "execute(f\"UPDATE"
+    },
+    {
+      "severity": "medium",
+      "title": "Interpolated SQL string",
+      "file": "backend/studio_backend/store.py",
+      "line": 7431,
+      "rule": "Use parameterized queries instead of string interpolation.",
+      "excerpt": "execute(f\"UPDATE"
+    },
+    {
+      "severity": "medium",
+      "title": "Interpolated SQL string",
+      "file": "backend/studio_backend/store.py",
+      "line": 7832,
+      "rule": "Use parameterized queries instead of string interpolation.",
+      "excerpt": "execute(f\"UPDATE"
+    },
+    {
+      "severity": "medium",
+      "title": "Interpolated SQL string",
+      "file": "backend/studio_backend/store.py",
+      "line": 8625,
+      "rule": "Use parameterized queries instead of string interpolation.",
+      "excerpt": "query(f\"SELECT"
+    },
+    {
+      "severity": "medium",
+      "title": "Interpolated SQL string",
+      "file": "backend/studio_backend/store.py",
+      "line": 9108,
+      "rule": "Use parameterized queries instead of string interpolation.",
+      "excerpt": "execute(f\"UPDATE"
+    },
+    {
+      "severity": "medium",
+      "title": "Interpolated SQL string",
+      "file": "backend/studio_backend/store.py",
+      "line": 9170,
+      "rule": "Use parameterized queries instead of string interpolation.",
+      "excerpt": "query(f\"SELECT"
+    },
+    {
+      "severity": "medium",
+      "title": "Interpolated SQL string",
+      "file": "backend/studio_backend/store.py",
+      "line": 9227,
+      "rule": "Use parameterized queries instead of string interpolation.",
+      "excerpt": "execute(f\"UPDATE"
+    },
+    {
+      "severity": "medium",
+      "title": "Dynamic code execution",
+      "file": "desktop/frontend/src/components/MarkdownView.tsx",
+      "line": 9,
+      "rule": "Review whether untrusted input can reach dynamic execution; prefer explicit parsing.",
+      "excerpt": "exec("
+    },
+    {
+      "severity": "medium",
+      "title": "Dynamic code execution",
+      "file": "desktop/frontend/src/components/MarkdownView.tsx",
+      "line": 18,
+      "rule": "Review whether untrusted input can reach dynamic execution; prefer explicit parsing.",
+      "excerpt": "exec("
+    },
+    {
+      "severity": "medium",
+      "title": "Dynamic code execution",
+      "file": "desktop/frontend/src/components/MarkdownView.tsx",
+      "line": 52,
+      "rule": "Review whether untrusted input can reach dynamic execution; prefer explicit parsing.",
+      "excerpt": "exec("
+    },
+    {
+      "severity": "medium",
+      "title": "Dynamic code execution",
+      "file": "desktop/frontend/src/components/MarkdownView.tsx",
+      "line": 54,
+      "rule": "Review whether untrusted input can reach dynamic execution; prefer explicit parsing.",
+      "excerpt": "exec("
+    },
+    {
+      "severity": "medium",
+      "title": "Dynamic code execution",
+      "file": "desktop/frontend/src/components/MarkdownView.tsx",
+      "line": 123,
+      "rule": "Review whether untrusted input can reach dynamic execution; prefer explicit parsing.",
+      "excerpt": "exec("
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/frontend/src/pages/Mobile.tsx",
+      "line": 110,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": "dangerouslySetInnerHTML"
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 671,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 697,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 705,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 726,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 748,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 762,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 782,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 783,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 784,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 785,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 786,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 787,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 788,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 789,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 790,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 791,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 792,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 793,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 794,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 795,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 796,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 797,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 798,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 848,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 890,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 902,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 957,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 962,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 975,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 977,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 999,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 1000,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 1013,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 1019,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 1043,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 1431,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 1433,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 2095,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 2098,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    }
+  ],
+  "security": {
+    "findings_count": 64,
+    "high_or_critical": 0
+  },
+  "pesm_audit": null,
+  "exit_code": 0,
+  "evidence_file": "D:\\NeuroForge-Studio-Beta\\.neuroforge\\evidence\\continuation-fix-beta-20261224T190110Z-16936.json",
+  "note": "A required missing/skipped check is INCOMPLETE, never PASS. Browser checks are an HTTP smoke unless a real browser audit was run separately."
+}

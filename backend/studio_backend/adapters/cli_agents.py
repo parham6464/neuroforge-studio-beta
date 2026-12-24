@@ -241,6 +241,31 @@ def _json_objects(raw: str) -> list[dict[str, Any]]:
     return objects
 
 
+def _join_opencode_text_parts(parts: list[tuple[str, str]]) -> str:
+    """Join OpenCode text parts as readable blocks instead of gluing sentences.
+
+    OpenCode JSON streams can emit one ``text`` event per completed part. Events
+    carrying the same part id may be cumulative snapshots or deltas, so those are
+    merged; distinct parts are separated by a blank line to preserve paragraphs.
+    """
+    blocks: list[list[str]] = []
+    for part_id, chunk in parts:
+        if not isinstance(chunk, str) or not chunk:
+            continue
+        if blocks and part_id and part_id == blocks[-1][0]:
+            previous = blocks[-1][1]
+            if chunk.startswith(previous):
+                blocks[-1][1] = chunk
+            elif previous.endswith(chunk):
+                continue
+            else:
+                blocks[-1][1] = previous + chunk
+        else:
+            blocks.append([part_id, chunk])
+    cleaned = [str(text or "").strip() for _, text in blocks if str(text or "").strip()]
+    return "\n\n".join(cleaned).strip()
+
+
 def _extract_opencode_stream(raw: str) -> dict[str, Any]:
     """Extract assistant text, session id and tool failures from OpenCode events."""
     info: dict[str, Any] = {
@@ -265,7 +290,7 @@ def _extract_opencode_stream(raw: str) -> dict[str, Any]:
     if not events:
         return info
     info["is_stream"] = True
-    text_parts: list[str] = []
+    text_parts: list[tuple[str, str]] = []
     for event in events:
         info["event_count"] += 1
         event_type = str(event.get("type") or "")
@@ -276,7 +301,8 @@ def _extract_opencode_stream(raw: str) -> dict[str, Any]:
             chunk = part.get("text") if part.get("text") is not None else event.get("text")
             if isinstance(chunk, str) and chunk:
                 info["has_text"] = True
-                text_parts.append(chunk)
+                part_id = str(part.get("id") or part.get("partID") or part.get("partId") or event.get("partID") or "")
+                text_parts.append((part_id, chunk))
         elif event_type == "tool_use":
             tool = str(part.get("tool") or event.get("tool") or "tool")
             if tool not in info["tools"]:
@@ -311,7 +337,7 @@ def _extract_opencode_stream(raw: str) -> dict[str, Any]:
             err = event.get("error") or event.get("message") or part.get("error")
             if err:
                 info["errors"].append(_error_text(err))
-    info["text"] = "".join(text_parts).strip()
+    info["text"] = _join_opencode_text_parts(text_parts)
     return info
 
 

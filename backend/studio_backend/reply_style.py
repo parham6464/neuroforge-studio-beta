@@ -70,3 +70,40 @@ def polish_reply_text(text: str | None) -> str:
     polished = "\n".join(lines)
     polished = re.sub(r"\n{3,}", "\n\n", polished)
     return polished.strip()
+
+
+_CONTINUATION_VERB_RE = re.compile(
+    r"(?:ادامه\s+می[\u200c\s]?دهم|ادامه\s+میدهم|پی\s+می[\u200c\s]?گیرم|ادامه\s+داده|بررسی\s+را\s+ادامه|"
+    r"I(?:'ll|\s+will)\s+continue|I\s+am\s+continuing|continuing\b|picking\s+up|pick\s+up|resume\b)",
+    re.IGNORECASE,
+)
+_CONTINUATION_STATE_RE = re.compile(
+    r"(?:بررسی|وضعیت|ببینم|کجا|متوقف|ناتمام|تست|پروژه|کار\s+قبلی|مرحله|"
+    r"check|checking|see\s+where|stopped|left\s+off|current\s+state|status|tests?|previous\s+work|project)",
+    re.IGNORECASE,
+)
+
+
+def strip_leading_continuation_preamble(text: str | None) -> tuple[str, str]:
+    """Split a leading "I'll continue by checking..." meta sentence from the final answer.
+
+    When Studio already posted an immediate continuation acknowledgement, a model
+    sometimes repeats a progress line at the top of its final reply. We remove only
+    a first sentence that clearly announces continuation/checking, keeping the real
+    result untouched. Returns ``(cleaned_text, removed_preamble)``.
+    """
+    normalized = str(text or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    if not normalized:
+        return "", ""
+    first = re.match(r"^([^\n.!؟?]{1,340}[.!؟?])\s*", normalized)
+    if not first:
+        return normalized, ""
+    sentence = first.group(1).strip()
+    if not _CONTINUATION_VERB_RE.search(sentence):
+        return normalized, ""
+    if not _CONTINUATION_STATE_RE.search(sentence) and len(sentence) > 48:
+        return normalized, ""
+    rest = normalized[first.end():].lstrip()
+    if not rest:
+        return normalized, ""
+    return rest, sentence

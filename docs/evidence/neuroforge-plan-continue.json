@@ -1,0 +1,3068 @@
+{
+  "ok": true,
+  "run_id": "nf2-1798133280968",
+  "generated_at": "2026-12-24T17:28:00Z",
+  "engine": "neuroforge-v2-icm",
+  "engine_version": "2.0.0-beta.1",
+  "identity": "AI-First, NeuroForge-Assisted",
+  "command": "plan",
+  "project": "D:\\NeuroForge-Studio-Beta",
+  "project_name": "NeuroForge-Studio-Beta",
+  "mode": "debug",
+  "request": "In NeuroForge Studio Beta, fix the continuation (╪º╪»╪º┘à┘ç ╪¿╪»┘ç / continue) flow generally, not only one message: when the user asks to continue, the agent must immediately acknowledge/start continuation from saved state, not emit the continuation preamble at the end of a long multi-phase reply. Diagnose the root cause, make the intelligence general for all agents/providers, ensure prompts/continuations pass through NeuroForge v2 advisory/planning first, add regression tests, rebuild/verify Beta and sync stable where appropriate.",
+  "language": "fa",
+  "intent": {
+    "mode": "debug",
+    "confidence": 0.8,
+    "reason": "Request names a failure/bug/debugging outcome; reproduce and find root cause first.",
+    "language": "fa"
+  },
+  "blueprint": {
+    "goal": "In NeuroForge Studio Beta, fix the continuation (╪º╪»╪º┘à┘ç ╪¿╪»┘ç / continue) flow generally, not only one message: when the user asks to continue, the agent must immediately acknowledge/start continuation from saved state, not emit the continuation preamble at the end of a long multi-phase reply. Diagnose the root cause, make the intelligence general for all agents/providers, ensure prompts/continuations pass through NeuroForge v2 advisory/planning first, add regression tests, rebuild/verify Beta and sync stable where appropriate.",
+    "mode": "debug",
+    "steps": [
+      {
+        "order": 1,
+        "title": "NF-02 ┬╖ Project intelligence",
+        "description": "Open `02_project_intelligence/CONTEXT.md`. produce fresh, evidence-backed facts about the target project without editing it.",
+        "map": "NF-02",
+        "path": "02_project_intelligence/CONTEXT.md",
+        "done_when": "Fresh scan evidence or honest `not_run`"
+      },
+      {
+        "order": 2,
+        "title": "NF-16 ┬╖ Adaptive Exploration & Anti-Fixation (AEAF)",
+        "description": "Open `15_adaptive_exploration/CONTEXT.md`. keep the user's objective stable while making the agent's interpretations, assumptions, strategies and experiments revisable, evidence-driven and resistant to unproductive fixation.",
+        "map": "NF-16",
+        "path": "15_adaptive_exploration/CONTEXT.md",
+        "done_when": "Exploration state, anti-fixation signals/reset and next distinct strategy"
+      },
+      {
+        "order": 3,
+        "title": "NF-15 ┬╖ Precision Engineering & Safe Modification (PESM)",
+        "description": "Open `14_precision_engineering/CONTEXT.md`. make every change to an existing or live project precise, production-aware and evidence-backed: **Understand Everything. Change Only What Is Necessary. Preserve Everything Else.**",
+        "map": "NF-15",
+        "path": "14_precision_engineering/CONTEXT.md",
+        "done_when": "Scoped change map, production safety review, baseline and diff/scope audit"
+      },
+      {
+        "order": 4,
+        "title": "NF-07 ┬╖ Debugging and repair",
+        "description": "Open `07_debugging/CONTEXT.md`. reproduce a failure, isolate its cause and apply a bounded fix.",
+        "map": "NF-07",
+        "path": "07_debugging/CONTEXT.md",
+        "done_when": "Reproduced cause and failing-then-passing check"
+      },
+      {
+        "order": 5,
+        "title": "NF-03 ┬╖ Planning",
+        "description": "Open `03_planning/CONTEXT.md`. decide the smallest complete change and write how it will be checked.",
+        "map": "NF-03",
+        "path": "03_planning/CONTEXT.md",
+        "done_when": "Blueprint with acceptance criteria and risks"
+      },
+      {
+        "order": 6,
+        "title": "NF-05 ┬╖ Implementation playbooks",
+        "description": "Open `05_implementation/CONTEXT.md`. implement the blueprint without breaking boundaries or inventing patterns.",
+        "map": "NF-05",
+        "path": "05_implementation/CONTEXT.md",
+        "done_when": "Smallest change plus regression test"
+      },
+      {
+        "order": 7,
+        "title": "NF-18 ┬╖ Evolution & Release Engineering (ERE)",
+        "description": "Open `17_evolution_release_engineering/CONTEXT.md`. decide how a change can ship over time without unnecessarily breaking existing users, clients, data, API contracts, migrations or running production services.",
+        "map": "NF-18",
+        "path": "17_evolution_release_engineering/CONTEXT.md",
+        "done_when": "Version inventory, compatibility matrix, breaking-change and Expand/Contract analysis, risk-based release/rollback/deprecation plan"
+      },
+      {
+        "order": 8,
+        "title": "NF-06 ┬╖ Verification and Quality Gate",
+        "description": "Open `06_verification/CONTEXT.md`. run the checks that can falsify a completion claim and record what happened.",
+        "map": "NF-06",
+        "path": "06_verification/CONTEXT.md",
+        "done_when": "Fresh command/browser/database evidence"
+      },
+      {
+        "order": 9,
+        "title": "NF-08 ┬╖ Engineering knowledge",
+        "description": "Open `08_knowledge/CONTEXT.md`. answer a design or risk question from a small cited note instead of guessing.",
+        "map": "NF-08",
+        "path": "08_knowledge/CONTEXT.md",
+        "done_when": "Source-cited rule, no unsourced certainty"
+      },
+      {
+        "order": 10,
+        "title": "NF-12 ┬╖ Capabilities and compatibility",
+        "description": "Open `12_capabilities/CONTEXT.md`. show where every pre-v2 NeuroForge capability now lives and how Studio/MCP reach it.",
+        "map": "NF-12",
+        "path": "12_capabilities/CONTEXT.md",
+        "done_when": "Capability row plus honest availability"
+      },
+      {
+        "order": 11,
+        "title": "NF-13 ┬╖ Legacy command router",
+        "description": "Open `12_capabilities/legacy-command-map.md`. `runtime` means the thin deterministic runtime returns evidence directly. `hybrid` means the runtime writes state/routes and the model executes the named playbook. `playbook` means",
+        "map": "NF-13",
+        "path": "12_capabilities/legacy-command-map.md",
+        "done_when": "Playbook route or implemented runtime command"
+      },
+      {
+        "order": 12,
+        "title": "NF-17 ┬╖ Product Experience Intelligence (PXI)",
+        "description": "Open `16_product_experience_intelligence/CONTEXT.md`. help NeuroForge understand what a product could and should become, discover implicit product/experience requirements broadly, preserve every meaningful opportunity, and evaluate the actual product experience with evidence rather than only checking that code exists.",
+        "map": "NF-17",
+        "path": "16_product_experience_intelligence/CONTEXT.md",
+        "done_when": "Product context, full opportunity registry, evidence-based audit, validation and scoped execution plan"
+      },
+      {
+        "order": 13,
+        "title": "NF-04 ┬╖ Change impact",
+        "description": "Open `04_impact/CONTEXT.md`. make blast radius explicit before editing.",
+        "map": "NF-04",
+        "path": "04_impact/CONTEXT.md",
+        "done_when": "Dependents, tests and unknowns listed"
+      }
+    ],
+    "affected_files": [],
+    "acceptance_criteria": [
+      "The bug is reproduced with a failing check before the fix and passes after it.",
+      "The root cause is explained and locked with a regression test.",
+      "Existing behavior outside the fix remains intact; Quality Gate returns PASS."
+    ],
+    "risks": [
+      "Fixing a symptom: do not change code until the failure is reproduced and one cause is supported by evidence.",
+      "Scope creep: read only the selected route cards and preserve behavior outside the requested change.",
+      "Static scan limits: JS/TS/Dart symbols are lexical and dynamic imports or external consumers can be missed.",
+      "False completion: the plan is advisory until a fresh Quality Gate passes with real evidence.",
+      "Verification gap: browser/database/security checks may be missing if only unit tests are run.",
+      "Production safety: assume real users, data, public contracts and existing UI conventions; additional modifications require explicit justification and scope audit.",
+      "Release safety: code rollback and database rollback are different; destructive migrations and external side effects require Expand/Contract, verified restore evidence and explicit production approval.",
+      "PXI: Requested Features != Complete Product; discover implicit product/experience opportunities broadly, but implement only authorized evidence-backed scope and preserve deferred opportunities."
+    ],
+    "rollback": "Keep the change isolated and revert it if a required check fails; never widen scope to hide a failure.",
+    "open_questions": []
+  },
+  "overview": {
+    "summary": "178 files, 1574 symbols, 293 internal import edges; primary language TypeScript; stack: Python, FastAPI, Node.js, JavaScript, TypeScript; 140 routes, 0 models, 9 test files, 0 parse errors.",
+    "file_count": 178,
+    "symbol_count": 1574,
+    "edge_count": 293,
+    "test_file_count": 9,
+    "stack": [
+      "Python",
+      "FastAPI",
+      "Node.js",
+      "JavaScript",
+      "TypeScript"
+    ]
+  },
+  "architecture": {
+    "primary_language": "TypeScript",
+    "stack": [
+      "Python",
+      "FastAPI",
+      "Node.js",
+      "JavaScript",
+      "TypeScript"
+    ],
+    "style": "FastAPI service",
+    "evidence": [
+      "Python: python files or manifests present",
+      "FastAPI: fastapi dependency/import",
+      "Node.js: package.json or JS/TS files present",
+      "JavaScript: JavaScript source files present",
+      "TypeScript: typescript dependency or .ts/.tsx files"
+    ]
+  },
+  "discovered_requirements": [],
+  "domains": [],
+  "route": {
+    "master_map": "D:\\NeuroForge-v2\\MAP.md",
+    "maps": [
+      {
+        "id": "NF-00",
+        "area": "Identity and boundaries",
+        "file": "00_identity/CONTEXT.md",
+        "read_when": "Always",
+        "check": "Contract and decision boundary are explicit"
+      },
+      {
+        "id": "NF-01",
+        "area": "Intake and steering",
+        "file": "01_intake/CONTEXT.md",
+        "read_when": "Always",
+        "check": "Mode and selected routes written in the plan"
+      },
+      {
+        "id": "NF-02",
+        "area": "Project intelligence",
+        "file": "02_project_intelligence/CONTEXT.md",
+        "read_when": "Any request touching a project tree",
+        "check": "Fresh scan evidence or honest `not_run`"
+      },
+      {
+        "id": "NF-16",
+        "area": "Adaptive Exploration & Anti-Fixation (AEAF)",
+        "file": "15_adaptive_exploration/CONTEXT.md",
+        "read_when": "Repeated failures, stagnation, alternative strategy or hypothesis decisions",
+        "check": "Exploration state, anti-fixation signals/reset and next distinct strategy"
+      },
+      {
+        "id": "NF-15",
+        "area": "Precision Engineering & Safe Modification (PESM)",
+        "file": "14_precision_engineering/CONTEXT.md",
+        "read_when": "Any modification to an existing/live project (automatic default)",
+        "check": "Scoped change map, production safety review, baseline and diff/scope audit"
+      },
+      {
+        "id": "NF-07",
+        "area": "Debugging and repair",
+        "file": "07_debugging/CONTEXT.md",
+        "read_when": "Bug, crash, failing test or regression",
+        "check": "Reproduced cause and failing-then-passing check"
+      },
+      {
+        "id": "NF-03",
+        "area": "Planning",
+        "file": "03_planning/CONTEXT.md",
+        "read_when": "Before multi-step engineering work",
+        "check": "Blueprint with acceptance criteria and risks"
+      },
+      {
+        "id": "NF-05",
+        "area": "Implementation playbooks",
+        "file": "05_implementation/CONTEXT.md",
+        "read_when": "When producing or repairing code",
+        "check": "Smallest change plus regression test"
+      },
+      {
+        "id": "NF-18",
+        "area": "Evolution & Release Engineering (ERE)",
+        "file": "17_evolution_release_engineering/CONTEXT.md",
+        "read_when": "API/schema/client contract change, migration, deprecation, rollback or release/deployment risk",
+        "check": "Version inventory, compatibility matrix, breaking-change and Expand/Contract analysis, risk-based release/rollback/deprecation plan"
+      },
+      {
+        "id": "NF-06",
+        "area": "Verification and Quality Gate",
+        "file": "06_verification/CONTEXT.md",
+        "read_when": "Before any completion claim",
+        "check": "Fresh command/browser/database evidence"
+      },
+      {
+        "id": "NF-08",
+        "area": "Engineering knowledge",
+        "file": "08_knowledge/CONTEXT.md",
+        "read_when": "A design or risk decision needs cited guidance",
+        "check": "Source-cited rule, no unsourced certainty"
+      },
+      {
+        "id": "NF-12",
+        "area": "Capabilities and compatibility",
+        "file": "12_capabilities/CONTEXT.md",
+        "read_when": "Integrating Studio, MCP, legacy CLI or host tools",
+        "check": "Capability row plus honest availability"
+      },
+      {
+        "id": "NF-13",
+        "area": "Legacy command router",
+        "file": "12_capabilities/legacy-command-map.md",
+        "read_when": "Invoking any pre-v2 command name",
+        "check": "Playbook route or implemented runtime command"
+      },
+      {
+        "id": "NF-17",
+        "area": "Product Experience Intelligence (PXI)",
+        "file": "16_product_experience_intelligence/CONTEXT.md",
+        "read_when": "Product/feature creation or change, UX, performance, workflow, completeness and multi-actor concerns",
+        "check": "Product context, full opportunity registry, evidence-based audit, validation and scoped execution plan"
+      },
+      {
+        "id": "NF-04",
+        "area": "Change impact",
+        "file": "04_impact/CONTEXT.md",
+        "read_when": "Before changing shared code, APIs or models",
+        "check": "Dependents, tests and unknowns listed"
+      }
+    ],
+    "matched_signals": [
+      {
+        "signals": "bug, error, crash, fail, traceback, debug, root cause, regression, ╪¿╪º┌», ╪«╪╖╪º, ┌⌐╪▒╪┤, ╪▒┘ü╪╣, ╪»█î╪¿╪º┌», ┌⌐╪º╪▒ ┘å┘à█îΓÇî┌⌐┘å╪»",
+        "mode_hint": "debug",
+        "maps": [
+          "NF-07",
+          "NF-03",
+          "NF-05",
+          "NF-06"
+        ],
+        "hits": [
+          "root cause",
+          "regression"
+        ]
+      },
+      {
+        "signals": "frontend, ui, ux, css, react, page, responsive, accessibility, ╪▒╪º╪¿╪╖ ┌⌐╪º╪▒╪¿╪▒█î, ╪╡┘ü╪¡┘ç, ┘ü╪▒╪º┘å╪¬, ╪╕╪º┘ç╪▒",
+        "mode_hint": "any",
+        "maps": [
+          "NF-05",
+          "NF-06",
+          "NF-08"
+        ],
+        "hits": [
+          "ui"
+        ]
+      },
+      {
+        "signals": "test, verify, quality, coverage, check, ╪¬╪│╪¬, ╪¬╪º█î█î╪», ╪¬╪ú█î█î╪», ╪¬╪╢┘à█î┘å ┌⌐█î┘ü█î╪¬, ╪¿╪▒╪▒╪│█î ┘å┘ç╪º█î█î",
+        "mode_hint": "any",
+        "maps": [
+          "NF-06",
+          "NF-05"
+        ],
+        "hits": [
+          "test",
+          "verify"
+        ]
+      },
+      {
+        "signals": "studio, mcp, cli, integration, compatibility, ┌⌐╪º┘╛█î┘ä╪¿█î┘ä█î╪¬█î, ╪º╪│╪¬┘ê╪»█î┘ê, ╪º╪¬╪╡╪º┘ä",
+        "mode_hint": "any",
+        "maps": [
+          "NF-12",
+          "NF-13"
+        ],
+        "hits": [
+          "studio"
+        ]
+      },
+      {
+        "signals": "pxi, product experience intelligence, product experience, product completeness, product audit, ux, usability, pagination, infinite scroll, lazy loading, virtualization, startup time, file manager, file explorer, multi-message, concurrent users, chat, message, scroll, speed, workflow, ╪¬╪¼╪▒╪¿┘ç ┘à╪¡╪╡┘ê┘ä, ┌⌐╪º┘à┘ä ╪¿┘ê╪»┘å ┘à╪¡╪╡┘ê┘ä, ╪º╪│┌⌐╪▒┘ê┘ä, ╪╡┘ü╪¡┘ç ╪¿┘å╪»█î, ╪│╪▒╪╣╪¬ ╪¿╪º╪▓ ╪┤╪»┘å, ┘ü╪º█î┘ä ┘à┘å█î╪¼╪▒, ┘ç┘à╪▓┘à╪º┘å, ┌å┘å╪» ┘╛█î╪º┘à, ┌å╪¬, ┘╛█î╪º┘à",
+        "mode_hint": "any",
+        "maps": [
+          "NF-17"
+        ],
+        "hits": [
+          "message"
+        ]
+      },
+      {
+        "signals": "ere, evolution, release engineering, backward compatibility, forward compatibility, api versioning, breaking change, contract adapter, schema evolution, database migration, expand and contract, blue-green, canary, rolling deployment, zero-downtime, rollback, deprecation, sunset, feature flag, client compatibility, ╪│╪º╪▓┌»╪º╪▒█î, ┘å╪│╪«┘ç ╪¿┘å╪»█î, ╪¬╪║█î█î╪▒ ┘å╪º╪│╪º╪▓┌»╪º╪▒, ┘à╪º█î┌»╪▒█î╪┤┘å, ╪¬┌⌐╪º┘à┘ä ┘å╪▒┘à ╪º┘ü╪▓╪º╪▒, ╪º┘å╪¬╪┤╪º╪▒ ╪¿╪»┘ê┘å ┘é╪╖╪╣█î, ╪¿╪▒┌»╪┤╪¬, ┘à┘å╪│┘ê╪«, ┘╛╪▒┌å┘à ┘ê█î┌ÿ┌»█î, ┘ê╪¿ ┘ç┘ê┌⌐",
+        "mode_hint": "any",
+        "maps": [
+          "NF-04",
+          "NF-05",
+          "NF-06",
+          "NF-18"
+        ],
+        "hits": [
+          "ere"
+        ]
+      },
+      {
+        "signals": "AEAF planner state/signal",
+        "mode_hint": "any",
+        "maps": [
+          "NF-16"
+        ],
+        "hits": [
+          "stagnation_or_alternative_needed"
+        ]
+      }
+    ]
+  },
+  "steering": {
+    "pack": "# NeuroForge v2 steering pack\n\nIdentity: AI-First, NeuroForge-Assisted. The AI and human keep decision authority.\nMode: `debug` ┬╖ Language: `fa`\nMaster map: `D:\\NeuroForge-v2\\MAP.md`\n\n## Read only these route cards, in this order\n\n| Map | Open this file | Why / stop at |\n|---|---|---|\n| `NF-00` | `00_identity/CONTEXT.md` | Always ┬╖ keep decision authority with the AI and human while NeuroForge supplies optional, evidence-based assistance. |\n| `NF-01` | `01_intake/CONTEXT.md` | Always ┬╖ detect the working mode and select the smallest set of maps to read. |\n| `NF-02` | `02_project_intelligence/CONTEXT.md` | Any request touching a project tree ┬╖ produce fresh, evidence-backed facts about the target project without editing it. |\n| `NF-15` | `14_precision_engineering/CONTEXT.md` | Any modification to an existing/live project (automatic default) ┬╖ make every change to an existing or live project precise, production-aware and evidence-backed: **Understand Everything. Change Only What Is Necessary. Preserve Everything Else.** |\n| `NF-07` | `07_debugging/CONTEXT.md` | Bug, crash, failing test or regression ┬╖ reproduce a failure, isolate its cause and apply a bounded fix. |\n| `NF-03` | `03_planning/CONTEXT.md` | Before multi-step engineering work ┬╖ decide the smallest complete change and write how it will be checked. |\n| `NF-05` | `05_implementation/CONTEXT.md` | When producing or repairing code ┬╖ implement the blueprint without breaking boundaries or inventing patterns. |\n| `NF-06` | `06_verification/CONTEXT.md` | Before any completion claim ┬╖ run the checks that can falsify a completion claim and record what happened. |\n| `NF-08` | `08_knowledge/CONTEXT.md` | A design or risk decision needs cited guidance ┬╖ answer a design or risk question from a small cited note instead of guessing. |\n| `NF-12` | `12_capabilities/CONTEXT.md` | Integrating Studio, MCP, legacy CLI or host tools ┬╖ show where every pre-v2 NeuroForge capability now lives and how Studio/MCP reach it. |\n| `NF-13` | `12_capabilities/legacy-command-map.md` | Invoking any pre-v2 command name ┬╖ `runtime` means the thin deterministic runtime returns evidence directly. `hybrid` means the runtime writes state/routes and the model executes the named playbook. `playbook` means |\n| `NF-17` | `16_product_experience_intelligence/CONTEXT.md` | Product/feature creation or change, UX, performance, workflow, completeness and multi-actor concerns ┬╖ help NeuroForge understand what a product could and should become, discover implicit product/experience requirements broadly, preserve every meaningful opportunity, and evaluate the actual product experience with evidence rather than only checking that code exists. |\n| `NF-04` | `04_impact/CONTEXT.md` | Before changing shared code, APIs or models ┬╖ make blast radius explicit before editing. |\n| `NF-18` | `17_evolution_release_engineering/CONTEXT.md` | API/schema/client contract change, migration, deprecation, rollback or release/deployment risk ┬╖ decide how a change can ship over time without unnecessarily breaking existing users, clients, data, API contracts, migrations or running production services. |\n| `NF-16` | `15_adaptive_exploration/CONTEXT.md` | Repeated failures, stagnation, alternative strategy or hypothesis decisions ┬╖ keep the user's objective stable while making the agent's interpretations, assumptions, strategies and experiments revisable, evidence-driven and resistant to unproductive fixation. |\n\n## How to use this pack\n1. Open the selected `CONTEXT.md` and only the reference files it lists; do not load the whole workspace.\n2. Follow numbered steps in order and stop at each check; run the thin runtime when a deterministic scan or command is named.\n3. Preserve one home per fact; record project decisions and evidence under the target project's `.neuroforge/`.\n4. Do not claim completion unless the selected verification check passes with fresh evidence.",
+    "read_order": [
+      "00_identity/CONTEXT.md",
+      "01_intake/CONTEXT.md",
+      "02_project_intelligence/CONTEXT.md",
+      "15_adaptive_exploration/CONTEXT.md",
+      "14_precision_engineering/CONTEXT.md",
+      "07_debugging/CONTEXT.md",
+      "03_planning/CONTEXT.md",
+      "05_implementation/CONTEXT.md",
+      "17_evolution_release_engineering/CONTEXT.md",
+      "06_verification/CONTEXT.md",
+      "08_knowledge/CONTEXT.md",
+      "12_capabilities/CONTEXT.md",
+      "12_capabilities/legacy-command-map.md",
+      "16_product_experience_intelligence/CONTEXT.md",
+      "04_impact/CONTEXT.md"
+    ]
+  },
+  "risks": [
+    "Fixing a symptom: do not change code until the failure is reproduced and one cause is supported by evidence.",
+    "Scope creep: read only the selected route cards and preserve behavior outside the requested change.",
+    "Static scan limits: JS/TS/Dart symbols are lexical and dynamic imports or external consumers can be missed.",
+    "False completion: the plan is advisory until a fresh Quality Gate passes with real evidence.",
+    "Verification gap: browser/database/security checks may be missing if only unit tests are run.",
+    "Production safety: assume real users, data, public contracts and existing UI conventions; additional modifications require explicit justification and scope audit.",
+    "Release safety: code rollback and database rollback are different; destructive migrations and external side effects require Expand/Contract, verified restore evidence and explicit production approval.",
+    "PXI: Requested Features != Complete Product; discover implicit product/experience opportunities broadly, but implement only authorized evidence-backed scope and preserve deferred opportunities."
+  ],
+  "dsi": {
+    "available": true,
+    "domain": "DSI",
+    "modes": [
+      "understand",
+      "discover",
+      "compare",
+      "transfer",
+      "full",
+      "continuous"
+    ],
+    "recommended_mode": "full",
+    "suggested_source": "",
+    "when_to_use": "External/local repositories, source code understanding, architecture reconstruction, comprehensive feature discovery, capability comparison and engineering transfer.",
+    "commands": [
+      "neuroforge dsi --source <local-path-or-git-url> --mode <mode> --json"
+    ],
+    "policy": "Static analysis only; remote clones require explicit approval; license/provenance/security gates precede transfer; runtime never edits source or target.",
+    "route_card": "13_deep_source_intelligence/CONTEXT.md"
+  },
+  "pesm": {
+    "ok": true,
+    "domain": "PESM",
+    "project": "D:\\NeuroForge-Studio-Beta",
+    "request": "In NeuroForge Studio Beta, fix the continuation (╪º╪»╪º┘à┘ç ╪¿╪»┘ç / continue) flow generally, not only one message: when the user asks to continue, the agent must immediately acknowledge/start continuation from saved state, not emit the continuation preamble at the end of a long multi-phase reply. Diagnose the root cause, make the intelligence general for all agents/providers, ensure prompts/continuations pass through NeuroForge v2 advisory/planning first, add regression tests, rebuild/verify Beta and sync stable where appropriate.",
+    "principle": "Understand Everything. Change Only What Is Necessary. Preserve Everything Else.",
+    "workflow": [
+      "UNDERSTAND",
+      "TRACE",
+      "MAP",
+      "ASSESS",
+      "PLAN",
+      "MODIFY",
+      "VERIFY",
+      "AUDIT"
+    ],
+    "default_behavior": {
+      "automatic_for_modification_requests": true,
+      "sequence": "UNDERSTAND -> TRACE -> MAP -> ASSESS -> PLAN -> MODIFY -> VERIFY -> AUDIT",
+      "scope_note": "Understanding the whole system does not mean changing the whole system.",
+      "scale_depth_to_risk": true
+    },
+    "explicit_requirements": [
+      "In NeuroForge Studio Beta, fix the continuation (╪º╪»╪º┘à┘ç ╪¿╪»┘ç / continue) flow generally, not only one message: when the user asks to continue, the agent must immediately acknowledge/start continuation from saved state, not emit the continuation preamble at the end of a long multi-phase reply. Diagnose the root cause, make the intelligence general for all agents/providers, ensure prompts/continuations pass through NeuroForge v2 advisory/planning first, add regression tests, rebuild/verify Beta and sync stable where appropriate."
+    ],
+    "expected_new_behavior": "In NeuroForge Studio Beta, fix the continuation (╪º╪»╪º┘à┘ç ╪¿╪»┘ç / continue) flow generally, not only one message: when the user asks to continue, the agent must immediately acknowledge/start continuation from saved state, not emit the continuation preamble at the end of a long multi-phase reply. Diagnose the root cause, make the intelligence general for all agents/providers, ensure prompts/continuations pass through NeuroForge v2 advisory/planning first, add regression tests, rebuild/verify Beta and sync stable where appropriate.",
+    "existing_implementation": [
+      {
+        "file": "AGENTS.md",
+        "symbols": [],
+        "reason": "Directly named or resolved from the requested symbols"
+      },
+      {
+        "file": "backend/studio_backend/__init__.py",
+        "symbols": [],
+        "reason": "Directly named or resolved from the requested symbols"
+      },
+      {
+        "file": "backend/studio_backend/__main__.py",
+        "symbols": [
+          "_configure_utf8_stdio",
+          "_run_mcp",
+          "_run_neuroforge_cli",
+          "main"
+        ],
+        "reason": "Directly named or resolved from the requested symbols"
+      },
+      {
+        "file": "backend/studio_backend/adapters/__init__.py",
+        "symbols": [],
+        "reason": "Directly named or resolved from the requested symbols"
+      },
+      {
+        "file": "backend/studio_backend/adapters/base.py",
+        "symbols": [
+          "AdapterReply",
+          "_clean_process_text",
+          "_kill_process_tree",
+          "_reader",
+          "detect_executable",
+          "locate_executable",
+          "parse_subagent_report",
+          "run_configured_command"
+        ],
+        "reason": "Directly named or resolved from the requested symbols"
+      },
+      {
+        "file": "backend/studio_backend/adapters/cli_agents.py",
+        "symbols": [
+          "_candidate_executables",
+          "_consultant_sandbox",
+          "_error_text",
+          "_explicit_command",
+          "_extract_opencode_stream",
+          "_is_transient_failure",
+          "_json_objects",
+          "_parse_output",
+          "_positive_seconds",
+          "build_invocation",
+          "consultant_review",
+          "detect",
+          "discover_models",
+          "event_lines_look_like_stream",
+          "looks_like_opencode_stream",
+          "neuroforge_mcp_overrides"
+        ],
+        "reason": "Directly named or resolved from the requested symbols"
+      },
+      {
+        "file": "backend/studio_backend/adapters/neuroforge_core.py",
+        "symbols": [
+          "_format_analyze",
+          "_format_assist",
+          "_format_benchmark",
+          "_format_deps",
+          "_format_impact",
+          "_format_plan",
+          "_format_security",
+          "_format_verify",
+          "_pick_action",
+          "respond"
+        ],
+        "reason": "Directly named or resolved from the requested symbols"
+      },
+      {
+        "file": "backend/studio_backend/adapters/openai_compatible.py",
+        "symbols": [
+          "_base_url",
+          "_catalog_entry",
+          "_configured_models",
+          "_http_capabilities",
+          "_session_for",
+          "_verify_chat_endpoint",
+          "chat_completion",
+          "extract_models",
+          "normalize_models_for_display",
+          "test_provider",
+          "transcribe_audio"
+        ],
+        "reason": "Directly named or resolved from the requested symbols"
+      },
+      {
+        "file": "backend/studio_backend/app.py",
+        "symbols": [
+          "_attachment_file_response",
+          "_now_iso",
+          "add_memory",
+          "agent_action",
+          "agent_message",
+          "agent_subagents",
+          "agent_tree",
+          "approvals",
+          "audit",
+          "call_tool",
+          "cancel_run",
+          "connect_provider",
+          "connector_action",
+          "connectors_catalog",
+          "context_usage",
+          "control_stop"
+        ],
+        "reason": "Directly named or resolved from the requested symbols"
+      },
+      {
+        "file": "backend/studio_backend/app_action_catalog.py",
+        "symbols": [
+          "action_spec",
+          "catalog_text",
+          "filter_actions"
+        ],
+        "reason": "Directly named or resolved from the requested symbols"
+      },
+      {
+        "file": "backend/studio_backend/config.py",
+        "symbols": [
+          "Settings",
+          "__post_init__",
+          "db_path",
+          "default_data_dir",
+          "ensure_dirs",
+          "exports_dir",
+          "snapshots_dir"
+        ],
+        "reason": "Directly named or resolved from the requested symbols"
+      },
+      {
+        "file": "backend/studio_backend/context_optimizer.py",
+        "symbols": [
+          "_item_text",
+          "_one_line",
+          "build_neuroforge_prompt_block",
+          "cache_key_for_advisory",
+          "compact_advisory",
+          "compact_plan",
+          "estimate_tokens",
+          "fingerprint",
+          "parse_peer_directives",
+          "select_history",
+          "summarize_messages"
+        ],
+        "reason": "Directly named or resolved from the requested symbols"
+      }
+    ],
+    "directly_required": [
+      "AGENTS.md",
+      "backend/studio_backend/__init__.py",
+      "backend/studio_backend/__main__.py",
+      "backend/studio_backend/adapters/__init__.py",
+      "backend/studio_backend/adapters/base.py",
+      "backend/studio_backend/adapters/cli_agents.py",
+      "backend/studio_backend/adapters/neuroforge_core.py",
+      "backend/studio_backend/adapters/openai_compatible.py",
+      "backend/studio_backend/app.py",
+      "backend/studio_backend/app_action_catalog.py",
+      "backend/studio_backend/config.py",
+      "backend/studio_backend/context_optimizer.py"
+    ],
+    "technically_dependent": [
+      "backend/studio_backend/app.py",
+      "backend/studio_backend/integrations.py",
+      "backend/studio_backend/karen.py",
+      "backend/studio_backend/store.py",
+      "backend/tests/conftest.py",
+      "backend/tests/test_022_regressions.py",
+      "backend/tests/test_023_opencode_consultant.py",
+      "backend/tests/test_024_continuity.py",
+      "backend/tests/test_025_modes.py",
+      "backend/tests/test_026_resilience.py",
+      "backend/tests/test_027_upgrade_features.py",
+      "backend/tests/test_studio_backend.py",
+      "backend/tests/test_v2_features.py",
+      "packaging/runtime_entry.py"
+    ],
+    "indirectly_affected": [
+      "backend/tests/conftest.py",
+      "backend/tests/test_022_regressions.py",
+      "backend/tests/test_023_opencode_consultant.py",
+      "backend/tests/test_024_continuity.py",
+      "backend/tests/test_025_modes.py",
+      "backend/tests/test_026_resilience.py",
+      "backend/tests/test_027_upgrade_features.py",
+      "backend/tests/test_studio_backend.py",
+      "backend/tests/test_v2_features.py"
+    ],
+    "unrelated_observations": [
+      "CHANGELOG.md",
+      "README.md",
+      "THIRD_PARTY_NOTICES.md",
+      "adapters/README.md",
+      "adapters/claude/README.md",
+      "adapters/claude/mcp.example.json",
+      "adapters/codex/README.md",
+      "adapters/codex/config.example.toml",
+      "adapters/local-models/README.md",
+      "adapters/openai-compatible/README.md",
+      "adapters/opencode/README.md",
+      "adapters/opencode/mcp.example.json",
+      "backend/README.md",
+      "backend/requirements-dev.txt",
+      "backend/requirements.txt",
+      "backend/studio_backend/db.py",
+      "backend/studio_backend/events.py",
+      "backend/studio_backend/goal_support.py",
+      "backend/studio_backend/neuroforge_bridge.py",
+      "backend/studio_backend/plugins.py",
+      "backend/studio_backend/progress_plan.py",
+      "backend/studio_backend/prompt_enhance.py",
+      "backend/studio_backend/references.py",
+      "backend/studio_backend/remote.py",
+      "backend/studio_backend/reply_style.py",
+      "backend/studio_backend/retry.py",
+      "backend/studio_backend/scheduling.py",
+      "backend/studio_backend/vault.py",
+      "backend/studio_backend/vision.py",
+      "backend/studio_backend/voice.py",
+      "desktop/electron/main.js",
+      "desktop/electron/preload.js",
+      "desktop/frontend/index.html",
+      "desktop/frontend/package-lock.json",
+      "desktop/frontend/package.json",
+      "desktop/frontend/src/App.tsx",
+      "desktop/frontend/src/components/AgentModelMenu.tsx",
+      "desktop/frontend/src/components/Attachments.tsx",
+      "desktop/frontend/src/components/ChatStream.tsx",
+      "desktop/frontend/src/components/CommandPalette.tsx"
+    ],
+    "unrelated_observations_note": "Observations are read-only context; do not silently change them.",
+    "impacted_tests": [
+      "backend/tests/conftest.py",
+      "backend/tests/test_022_regressions.py",
+      "backend/tests/test_023_opencode_consultant.py",
+      "backend/tests/test_024_continuity.py",
+      "backend/tests/test_025_modes.py",
+      "backend/tests/test_026_resilience.py",
+      "backend/tests/test_027_upgrade_features.py",
+      "backend/tests/test_studio_backend.py",
+      "backend/tests/test_v2_features.py"
+    ],
+    "impact": {
+      "ok": true,
+      "project": "D:\\NeuroForge-Studio-Beta",
+      "changed_files": [
+        "AGENTS.md",
+        "backend/studio_backend/__init__.py",
+        "backend/studio_backend/__main__.py",
+        "backend/studio_backend/adapters/__init__.py",
+        "backend/studio_backend/adapters/base.py",
+        "backend/studio_backend/adapters/cli_agents.py",
+        "backend/studio_backend/adapters/neuroforge_core.py",
+        "backend/studio_backend/adapters/openai_compatible.py",
+        "backend/studio_backend/app.py",
+        "backend/studio_backend/app_action_catalog.py",
+        "backend/studio_backend/config.py",
+        "backend/studio_backend/context_optimizer.py"
+      ],
+      "symbols": [],
+      "unknown_files": [],
+      "depth": 3,
+      "direct_dependents": [
+        "backend/studio_backend/integrations.py",
+        "backend/studio_backend/karen.py",
+        "backend/studio_backend/store.py",
+        "backend/tests/conftest.py",
+        "backend/tests/test_022_regressions.py",
+        "backend/tests/test_023_opencode_consultant.py",
+        "backend/tests/test_024_continuity.py",
+        "backend/tests/test_025_modes.py",
+        "backend/tests/test_026_resilience.py",
+        "backend/tests/test_027_upgrade_features.py",
+        "backend/tests/test_studio_backend.py",
+        "backend/tests/test_v2_features.py",
+        "packaging/runtime_entry.py"
+      ],
+      "transitive_dependents": [],
+      "affected_tests": [
+        "backend/tests/conftest.py",
+        "backend/tests/test_022_regressions.py",
+        "backend/tests/test_023_opencode_consultant.py",
+        "backend/tests/test_024_continuity.py",
+        "backend/tests/test_025_modes.py",
+        "backend/tests/test_026_resilience.py",
+        "backend/tests/test_027_upgrade_features.py",
+        "backend/tests/test_studio_backend.py",
+        "backend/tests/test_v2_features.py"
+      ],
+      "affected_routes": [
+        {
+          "method": "GET",
+          "path": "/api/health",
+          "file": "backend/studio_backend/app.py",
+          "line": 82
+        },
+        {
+          "method": "GET",
+          "path": "/api/dashboard",
+          "file": "backend/studio_backend/app.py",
+          "line": 86
+        },
+        {
+          "method": "GET",
+          "path": "/api/runtime/info",
+          "file": "backend/studio_backend/app.py",
+          "line": 90
+        },
+        {
+          "method": "GET",
+          "path": "/api/plugins",
+          "file": "backend/studio_backend/app.py",
+          "line": 94
+        },
+        {
+          "method": "GET",
+          "path": "/api/tools",
+          "file": "backend/studio_backend/app.py",
+          "line": 98
+        },
+        {
+          "method": "POST",
+          "path": "/api/tools/{name}/call",
+          "file": "backend/studio_backend/app.py",
+          "line": 102
+        },
+        {
+          "method": "GET",
+          "path": "/api/projects",
+          "file": "backend/studio_backend/app.py",
+          "line": 109
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects",
+          "file": "backend/studio_backend/app.py",
+          "line": 113
+        },
+        {
+          "method": "GET",
+          "path": "/api/projects/{project_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 117
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/projects/{project_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 121
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/projects/{project_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 125
+        },
+        {
+          "method": "GET",
+          "path": "/api/projects/{project_id}/files",
+          "file": "backend/studio_backend/app.py",
+          "line": 129
+        },
+        {
+          "method": "GET",
+          "path": "/api/projects/{project_id}/file",
+          "file": "backend/studio_backend/app.py",
+          "line": 135
+        },
+        {
+          "method": "GET",
+          "path": "/api/projects/{project_id}/infinity",
+          "file": "backend/studio_backend/app.py",
+          "line": 145
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects/{project_id}/infinity/start",
+          "file": "backend/studio_backend/app.py",
+          "line": 149
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects/{project_id}/infinity/stop",
+          "file": "backend/studio_backend/app.py",
+          "line": 153
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects/{project_id}/infinity/pause",
+          "file": "backend/studio_backend/app.py",
+          "line": 157
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects/{project_id}/infinity/resume",
+          "file": "backend/studio_backend/app.py",
+          "line": 161
+        },
+        {
+          "method": "GET",
+          "path": "/api/projects/{project_id}/goal",
+          "file": "backend/studio_backend/app.py",
+          "line": 165
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects/{project_id}/goal/start",
+          "file": "backend/studio_backend/app.py",
+          "line": 169
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects/{project_id}/goal/pause",
+          "file": "backend/studio_backend/app.py",
+          "line": 173
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects/{project_id}/goal/resume",
+          "file": "backend/studio_backend/app.py",
+          "line": 177
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects/{project_id}/goal/stop",
+          "file": "backend/studio_backend/app.py",
+          "line": 181
+        },
+        {
+          "method": "GET",
+          "path": "/api/goals",
+          "file": "backend/studio_backend/app.py",
+          "line": 185
+        },
+        {
+          "method": "GET",
+          "path": "/api/schedules",
+          "file": "backend/studio_backend/app.py",
+          "line": 190
+        },
+        {
+          "method": "POST",
+          "path": "/api/schedules",
+          "file": "backend/studio_backend/app.py",
+          "line": 194
+        },
+        {
+          "method": "GET",
+          "path": "/api/schedules/{job_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 198
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/schedules/{job_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 202
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/schedules/{job_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 206
+        },
+        {
+          "method": "POST",
+          "path": "/api/schedules/{job_id}/run",
+          "file": "backend/studio_backend/app.py",
+          "line": 210
+        },
+        {
+          "method": "POST",
+          "path": "/api/schedules/{job_id}/pause",
+          "file": "backend/studio_backend/app.py",
+          "line": 214
+        },
+        {
+          "method": "POST",
+          "path": "/api/schedules/{job_id}/resume",
+          "file": "backend/studio_backend/app.py",
+          "line": 218
+        },
+        {
+          "method": "GET",
+          "path": "/api/projects/{project_id}/rooms",
+          "file": "backend/studio_backend/app.py",
+          "line": 222
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects/{project_id}/rooms",
+          "file": "backend/studio_backend/app.py",
+          "line": 226
+        },
+        {
+          "method": "GET",
+          "path": "/api/projects/{project_id}/timeline",
+          "file": "backend/studio_backend/app.py",
+          "line": 230
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects/{project_id}/impact",
+          "file": "backend/studio_backend/app.py",
+          "line": 235
+        },
+        {
+          "method": "GET",
+          "path": "/api/projects/{project_id}/changes",
+          "file": "backend/studio_backend/app.py",
+          "line": 239
+        },
+        {
+          "method": "GET",
+          "path": "/api/projects/{project_id}/snapshots",
+          "file": "backend/studio_backend/app.py",
+          "line": 243
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects/{project_id}/snapshots",
+          "file": "backend/studio_backend/app.py",
+          "line": 247
+        },
+        {
+          "method": "GET",
+          "path": "/api/projects/{project_id}/approvals",
+          "file": "backend/studio_backend/app.py",
+          "line": 251
+        },
+        {
+          "method": "GET",
+          "path": "/api/projects/{project_id}/benchmarks",
+          "file": "backend/studio_backend/app.py",
+          "line": 256
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects/{project_id}/benchmarks/run",
+          "file": "backend/studio_backend/app.py",
+          "line": 260
+        },
+        {
+          "method": "GET",
+          "path": "/api/projects/{project_id}/memory",
+          "file": "backend/studio_backend/app.py",
+          "line": 264
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects/{project_id}/memory",
+          "file": "backend/studio_backend/app.py",
+          "line": 268
+        },
+        {
+          "method": "GET",
+          "path": "/api/projects/{project_id}/tasks",
+          "file": "backend/studio_backend/app.py",
+          "line": 272
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects/{project_id}/tasks",
+          "file": "backend/studio_backend/app.py",
+          "line": 276
+        },
+        {
+          "method": "GET",
+          "path": "/api/projects/{project_id}/workflows",
+          "file": "backend/studio_backend/app.py",
+          "line": 280
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects/{project_id}/workflows",
+          "file": "backend/studio_backend/app.py",
+          "line": 284
+        },
+        {
+          "method": "GET",
+          "path": "/api/projects/{project_id}/export",
+          "file": "backend/studio_backend/app.py",
+          "line": 288
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects/import",
+          "file": "backend/studio_backend/app.py",
+          "line": 292
+        },
+        {
+          "method": "GET",
+          "path": "/api/rooms/{room_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 297
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/rooms/{room_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 301
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/rooms/{room_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 305
+        },
+        {
+          "method": "POST",
+          "path": "/api/rooms/{room_id}/agents",
+          "file": "backend/studio_backend/app.py",
+          "line": 309
+        },
+        {
+          "method": "POST",
+          "path": "/api/rooms/{room_id}/files",
+          "file": "backend/studio_backend/app.py",
+          "line": 313
+        },
+        {
+          "method": "GET",
+          "path": "/api/rooms/{room_id}/messages",
+          "file": "backend/studio_backend/app.py",
+          "line": 317
+        },
+        {
+          "method": "POST",
+          "path": "/api/rooms/{room_id}/messages",
+          "file": "backend/studio_backend/app.py",
+          "line": 321
+        },
+        {
+          "method": "GET",
+          "path": "/api/rooms/{room_id}/projection",
+          "file": "backend/studio_backend/app.py",
+          "line": 325
+        },
+        {
+          "method": "POST",
+          "path": "/api/rooms/{room_id}/review",
+          "file": "backend/studio_backend/app.py",
+          "line": 329
+        },
+        {
+          "method": "GET",
+          "path": "/api/rooms/{room_id}/outbound-preview",
+          "file": "backend/studio_backend/app.py",
+          "line": 333
+        },
+        {
+          "method": "GET",
+          "path": "/api/agents",
+          "file": "backend/studio_backend/app.py",
+          "line": 338
+        },
+        {
+          "method": "GET",
+          "path": "/api/agents/tree",
+          "file": "backend/studio_backend/app.py",
+          "line": 342
+        },
+        {
+          "method": "POST",
+          "path": "/api/agents",
+          "file": "backend/studio_backend/app.py",
+          "line": 346
+        },
+        {
+          "method": "GET",
+          "path": "/api/agents/{agent_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 350
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/agents/{agent_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 354
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/agents/{agent_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 358
+        },
+        {
+          "method": "POST",
+          "path": "/api/agents/{agent_id}/action",
+          "file": "backend/studio_backend/app.py",
+          "line": 362
+        },
+        {
+          "method": "POST",
+          "path": "/api/agents/{agent_id}/message",
+          "file": "backend/studio_backend/app.py",
+          "line": 366
+        },
+        {
+          "method": "POST",
+          "path": "/api/agents/{agent_id}/room",
+          "file": "backend/studio_backend/app.py",
+          "line": 370
+        },
+        {
+          "method": "GET",
+          "path": "/api/agents/{agent_id}/subagents",
+          "file": "backend/studio_backend/app.py",
+          "line": 374
+        },
+        {
+          "method": "POST",
+          "path": "/api/agents/{agent_id}/subagents",
+          "file": "backend/studio_backend/app.py",
+          "line": 378
+        },
+        {
+          "method": "GET",
+          "path": "/api/providers",
+          "file": "backend/studio_backend/app.py",
+          "line": 383
+        },
+        {
+          "method": "POST",
+          "path": "/api/providers",
+          "file": "backend/studio_backend/app.py",
+          "line": 387
+        },
+        {
+          "method": "GET",
+          "path": "/api/providers/{provider_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 391
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/providers/{provider_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 395
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/providers/{provider_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 399
+        },
+        {
+          "method": "POST",
+          "path": "/api/providers/{provider_id}/test",
+          "file": "backend/studio_backend/app.py",
+          "line": 403
+        },
+        {
+          "method": "POST",
+          "path": "/api/providers/{provider_id}/key",
+          "file": "backend/studio_backend/app.py",
+          "line": 407
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/providers/{provider_id}/key",
+          "file": "backend/studio_backend/app.py",
+          "line": 411
+        },
+        {
+          "method": "GET",
+          "path": "/api/integrations",
+          "file": "backend/studio_backend/app.py",
+          "line": 415
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/tasks/{task_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 420
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/tasks/{task_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 424
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/memory/{entry_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 428
+        },
+        {
+          "method": "GET",
+          "path": "/api/workflows/{workflow_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 433
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/workflows/{workflow_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 440
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/workflows/{workflow_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 444
+        },
+        {
+          "method": "POST",
+          "path": "/api/workflows/{workflow_id}/run",
+          "file": "backend/studio_backend/app.py",
+          "line": 448
+        },
+        {
+          "method": "GET",
+          "path": "/api/timeline",
+          "file": "backend/studio_backend/app.py",
+          "line": 453
+        },
+        {
+          "method": "GET",
+          "path": "/api/approvals",
+          "file": "backend/studio_backend/app.py",
+          "line": 457
+        },
+        {
+          "method": "POST",
+          "path": "/api/approvals",
+          "file": "backend/studio_backend/app.py",
+          "line": 461
+        },
+        {
+          "method": "POST",
+          "path": "/api/approvals/{approval_id}/decide",
+          "file": "backend/studio_backend/app.py",
+          "line": 465
+        },
+        {
+          "method": "POST",
+          "path": "/api/snapshots/{snapshot_id}/restore-request",
+          "file": "backend/studio_backend/app.py",
+          "line": 469
+        },
+        {
+          "method": "POST",
+          "path": "/api/snapshots/{snapshot_id}/restore",
+          "file": "backend/studio_backend/app.py",
+          "line": 473
+        },
+        {
+          "method": "GET",
+          "path": "/api/audit",
+          "file": "backend/studio_backend/app.py",
+          "line": 477
+        },
+        {
+          "method": "GET",
+          "path": "/api/privacy",
+          "file": "backend/studio_backend/app.py",
+          "line": 481
+        },
+        {
+          "method": "GET",
+          "path": "/api/voice/status",
+          "file": "backend/studio_backend/app.py",
+          "line": 485
+        },
+        {
+          "method": "POST",
+          "path": "/api/voice/transcribe",
+          "file": "backend/studio_backend/app.py",
+          "line": 489
+        },
+        {
+          "method": "POST",
+          "path": "/api/voice/tts",
+          "file": "backend/studio_backend/app.py",
+          "line": 553
+        },
+        {
+          "method": "POST",
+          "path": "/api/voice/prepare",
+          "file": "backend/studio_backend/app.py",
+          "line": 568
+        },
+        {
+          "method": "GET",
+          "path": "/api/voice/voices",
+          "file": "backend/studio_backend/app.py",
+          "line": 576
+        },
+        {
+          "method": "GET",
+          "path": "/api/runs",
+          "file": "backend/studio_backend/app.py",
+          "line": 581
+        },
+        {
+          "method": "GET",
+          "path": "/api/runs/{run_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 585
+        },
+        {
+          "method": "POST",
+          "path": "/api/runs/{run_id}/cancel",
+          "file": "backend/studio_backend/app.py",
+          "line": 589
+        },
+        {
+          "method": "POST",
+          "path": "/api/control/stop",
+          "file": "backend/studio_backend/app.py",
+          "line": 593
+        },
+        {
+          "method": "GET",
+          "path": "/api/doctor",
+          "file": "backend/studio_backend/app.py",
+          "line": 597
+        },
+        {
+          "method": "GET",
+          "path": "/api/interactions",
+          "file": "backend/studio_backend/app.py",
+          "line": 601
+        },
+        {
+          "method": "GET",
+          "path": "/api/interactions/{interaction_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 605
+        },
+        {
+          "method": "POST",
+          "path": "/api/interactions/{interaction_id}/respond",
+          "file": "backend/studio_backend/app.py",
+          "line": 609
+        },
+        {
+          "method": "POST",
+          "path": "/api/rooms/{room_id}/attachments",
+          "file": "backend/studio_backend/app.py",
+          "line": 614
+        },
+        {
+          "method": "GET",
+          "path": "/api/attachments/{attachment_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 632
+        },
+        {
+          "method": "GET",
+          "path": "/api/attachments/{attachment_id}/download",
+          "file": "backend/studio_backend/app.py",
+          "line": 636
+        },
+        {
+          "method": "POST",
+          "path": "/api/providers/connect",
+          "file": "backend/studio_backend/app.py",
+          "line": 641
+        },
+        {
+          "method": "POST",
+          "path": "/api/providers/{provider_id}/set-karen",
+          "file": "backend/studio_backend/app.py",
+          "line": 645
+        },
+        {
+          "method": "GET",
+          "path": "/api/karen",
+          "file": "backend/studio_backend/app.py",
+          "line": 649
+        },
+        {
+          "method": "POST",
+          "path": "/api/karen/brain",
+          "file": "backend/studio_backend/app.py",
+          "line": 654
+        },
+        {
+          "method": "GET",
+          "path": "/api/usage",
+          "file": "backend/studio_backend/app.py",
+          "line": 658
+        },
+        {
+          "method": "GET",
+          "path": "/api/context/usage",
+          "file": "backend/studio_backend/app.py",
+          "line": 662
+        },
+        {
+          "method": "GET",
+          "path": "/api/connectors",
+          "file": "backend/studio_backend/app.py",
+          "line": 667
+        },
+        {
+          "method": "POST",
+          "path": "/api/connectors",
+          "file": "backend/studio_backend/app.py",
+          "line": 671
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/connectors/{integration_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 675
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/connectors/{integration_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 679
+        },
+        {
+          "method": "POST",
+          "path": "/api/connectors/{integration_id}/test",
+          "file": "backend/studio_backend/app.py",
+          "line": 683
+        },
+        {
+          "method": "POST",
+          "path": "/api/connectors/{integration_id}/action",
+          "file": "backend/studio_backend/app.py",
+          "line": 687
+        },
+        {
+          "method": "GET",
+          "path": "/api/references",
+          "file": "backend/studio_backend/app.py",
+          "line": 692
+        },
+        {
+          "method": "POST",
+          "path": "/api/references",
+          "file": "backend/studio_backend/app.py",
+          "line": 696
+        },
+        {
+          "method": "POST",
+          "path": "/api/references/folder",
+          "file": "backend/studio_backend/app.py",
+          "line": 703
+        },
+        {
+          "method": "GET",
+          "path": "/api/references/{source_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 712
+        },
+        {
+          "method": "POST",
+          "path": "/api/references/{source_id}/reindex",
+          "file": "backend/studio_backend/app.py",
+          "line": 716
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/references/{source_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 720
+        },
+        {
+          "method": "POST",
+          "path": "/api/references/{source_id}/search",
+          "file": "backend/studio_backend/app.py",
+          "line": 724
+        },
+        {
+          "method": "GET",
+          "path": "/api/mobile",
+          "file": "backend/studio_backend/app.py",
+          "line": 729
+        },
+        {
+          "method": "POST",
+          "path": "/api/mobile/pairing",
+          "file": "backend/studio_backend/app.py",
+          "line": 733
+        },
+        {
+          "method": "POST",
+          "path": "/api/mobile/reset",
+          "file": "backend/studio_backend/app.py",
+          "line": 737
+        },
+        {
+          "method": "PUT",
+          "path": "/api/mobile/public-url",
+          "file": "backend/studio_backend/app.py",
+          "line": 741
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/mobile/devices/{device_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 745
+        },
+        {
+          "method": "GET",
+          "path": "/api/settings",
+          "file": "backend/studio_backend/app.py",
+          "line": 750
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/settings",
+          "file": "backend/studio_backend/app.py",
+          "line": 758
+        },
+        {
+          "method": "POST",
+          "path": "/api/browser/screenshots",
+          "file": "backend/studio_backend/app.py",
+          "line": 771
+        },
+        {
+          "method": "GET",
+          "path": "/{full_path:path}",
+          "file": "backend/studio_backend/app.py",
+          "line": 817
+        },
+        {
+          "method": "GET",
+          "path": "/",
+          "file": "backend/studio_backend/app.py",
+          "line": 840
+        }
+      ],
+      "affected_models": [],
+      "migration_required": true,
+      "risk": "high",
+      "risk_reasons": [
+        "140 route(s) touch changed or dependent files",
+        "13 direct dependents increase blast radius",
+        "9 test file(s) related to the change"
+      ],
+      "evolution_impact": {
+        "relevant": false,
+        "risk": "LOW",
+        "reasons": [],
+        "advisory": "No API/schema/migration/deployment evolution surface in changed files.",
+        "requires_release_plan": false
+      },
+      "note": "Static import graph only; dynamic imports/reflection/external consumers remain unknowns. Evolution impact is advisory and requires contract/migration evidence."
+    },
+    "affected_routes": [
+      {
+        "method": "GET",
+        "path": "/api/health",
+        "file": "backend/studio_backend/app.py",
+        "line": 82
+      },
+      {
+        "method": "GET",
+        "path": "/api/dashboard",
+        "file": "backend/studio_backend/app.py",
+        "line": 86
+      },
+      {
+        "method": "GET",
+        "path": "/api/runtime/info",
+        "file": "backend/studio_backend/app.py",
+        "line": 90
+      },
+      {
+        "method": "GET",
+        "path": "/api/plugins",
+        "file": "backend/studio_backend/app.py",
+        "line": 94
+      },
+      {
+        "method": "GET",
+        "path": "/api/tools",
+        "file": "backend/studio_backend/app.py",
+        "line": 98
+      },
+      {
+        "method": "POST",
+        "path": "/api/tools/{name}/call",
+        "file": "backend/studio_backend/app.py",
+        "line": 102
+      },
+      {
+        "method": "GET",
+        "path": "/api/projects",
+        "file": "backend/studio_backend/app.py",
+        "line": 109
+      },
+      {
+        "method": "POST",
+        "path": "/api/projects",
+        "file": "backend/studio_backend/app.py",
+        "line": 113
+      },
+      {
+        "method": "GET",
+        "path": "/api/projects/{project_id}",
+        "file": "backend/studio_backend/app.py",
+        "line": 117
+      },
+      {
+        "method": "PATCH",
+        "path": "/api/projects/{project_id}",
+        "file": "backend/studio_backend/app.py",
+        "line": 121
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/projects/{project_id}",
+        "file": "backend/studio_backend/app.py",
+        "line": 125
+      },
+      {
+        "method": "GET",
+        "path": "/api/projects/{project_id}/files",
+        "file": "backend/studio_backend/app.py",
+        "line": 129
+      },
+      {
+        "method": "GET",
+        "path": "/api/projects/{project_id}/file",
+        "file": "backend/studio_backend/app.py",
+        "line": 135
+      },
+      {
+        "method": "GET",
+        "path": "/api/projects/{project_id}/infinity",
+        "file": "backend/studio_backend/app.py",
+        "line": 145
+      },
+      {
+        "method": "POST",
+        "path": "/api/projects/{project_id}/infinity/start",
+        "file": "backend/studio_backend/app.py",
+        "line": 149
+      },
+      {
+        "method": "POST",
+        "path": "/api/projects/{project_id}/infinity/stop",
+        "file": "backend/studio_backend/app.py",
+        "line": 153
+      },
+      {
+        "method": "POST",
+        "path": "/api/projects/{project_id}/infinity/pause",
+        "file": "backend/studio_backend/app.py",
+        "line": 157
+      },
+      {
+        "method": "POST",
+        "path": "/api/projects/{project_id}/infinity/resume",
+        "file": "backend/studio_backend/app.py",
+        "line": 161
+      },
+      {
+        "method": "GET",
+        "path": "/api/projects/{project_id}/goal",
+        "file": "backend/studio_backend/app.py",
+        "line": 165
+      },
+      {
+        "method": "POST",
+        "path": "/api/projects/{project_id}/goal/start",
+        "file": "backend/studio_backend/app.py",
+        "line": 169
+      },
+      {
+        "method": "POST",
+        "path": "/api/projects/{project_id}/goal/pause",
+        "file": "backend/studio_backend/app.py",
+        "line": 173
+      },
+      {
+        "method": "POST",
+        "path": "/api/projects/{project_id}/goal/resume",
+        "file": "backend/studio_backend/app.py",
+        "line": 177
+      },
+      {
+        "method": "POST",
+        "path": "/api/projects/{project_id}/goal/stop",
+        "file": "backend/studio_backend/app.py",
+        "line": 181
+      },
+      {
+        "method": "GET",
+        "path": "/api/goals",
+        "file": "backend/studio_backend/app.py",
+        "line": 185
+      },
+      {
+        "method": "GET",
+        "path": "/api/schedules",
+        "file": "backend/studio_backend/app.py",
+        "line": 190
+      },
+      {
+        "method": "POST",
+        "path": "/api/schedules",
+        "file": "backend/studio_backend/app.py",
+        "line": 194
+      },
+      {
+        "method": "GET",
+        "path": "/api/schedules/{job_id}",
+        "file": "backend/studio_backend/app.py",
+        "line": 198
+      },
+      {
+        "method": "PATCH",
+        "path": "/api/schedules/{job_id}",
+        "file": "backend/studio_backend/app.py",
+        "line": 202
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/schedules/{job_id}",
+        "file": "backend/studio_backend/app.py",
+        "line": 206
+      },
+      {
+        "method": "POST",
+        "path": "/api/schedules/{job_id}/run",
+        "file": "backend/studio_backend/app.py",
+        "line": 210
+      },
+      {
+        "method": "POST",
+        "path": "/api/schedules/{job_id}/pause",
+        "file": "backend/studio_backend/app.py",
+        "line": 214
+      },
+      {
+        "method": "POST",
+        "path": "/api/schedules/{job_id}/resume",
+        "file": "backend/studio_backend/app.py",
+        "line": 218
+      },
+      {
+        "method": "GET",
+        "path": "/api/projects/{project_id}/rooms",
+        "file": "backend/studio_backend/app.py",
+        "line": 222
+      },
+      {
+        "method": "POST",
+        "path": "/api/projects/{project_id}/rooms",
+        "file": "backend/studio_backend/app.py",
+        "line": 226
+      },
+      {
+        "method": "GET",
+        "path": "/api/projects/{project_id}/timeline",
+        "file": "backend/studio_backend/app.py",
+        "line": 230
+      },
+      {
+        "method": "POST",
+        "path": "/api/projects/{project_id}/impact",
+        "file": "backend/studio_backend/app.py",
+        "line": 235
+      },
+      {
+        "method": "GET",
+        "path": "/api/projects/{project_id}/changes",
+        "file": "backend/studio_backend/app.py",
+        "line": 239
+      },
+      {
+        "method": "GET",
+        "path": "/api/projects/{project_id}/snapshots",
+        "file": "backend/studio_backend/app.py",
+        "line": 243
+      },
+      {
+        "method": "POST",
+        "path": "/api/projects/{project_id}/snapshots",
+        "file": "backend/studio_backend/app.py",
+        "line": 247
+      },
+      {
+        "method": "GET",
+        "path": "/api/projects/{project_id}/approvals",
+        "file": "backend/studio_backend/app.py",
+        "line": 251
+      },
+      {
+        "method": "GET",
+        "path": "/api/projects/{project_id}/benchmarks",
+        "file": "backend/studio_backend/app.py",
+        "line": 256
+      },
+      {
+        "method": "POST",
+        "path": "/api/projects/{project_id}/benchmarks/run",
+        "file": "backend/studio_backend/app.py",
+        "line": 260
+      },
+      {
+        "method": "GET",
+        "path": "/api/projects/{project_id}/memory",
+        "file": "backend/studio_backend/app.py",
+        "line": 264
+      },
+      {
+        "method": "POST",
+        "path": "/api/projects/{project_id}/memory",
+        "file": "backend/studio_backend/app.py",
+        "line": 268
+      },
+      {
+        "method": "GET",
+        "path": "/api/projects/{project_id}/tasks",
+        "file": "backend/studio_backend/app.py",
+        "line": 272
+      },
+      {
+        "method": "POST",
+        "path": "/api/projects/{project_id}/tasks",
+        "file": "backend/studio_backend/app.py",
+        "line": 276
+      },
+      {
+        "method": "GET",
+        "path": "/api/projects/{project_id}/workflows",
+        "file": "backend/studio_backend/app.py",
+        "line": 280
+      },
+      {
+        "method": "POST",
+        "path": "/api/projects/{project_id}/workflows",
+        "file": "backend/studio_backend/app.py",
+        "line": 284
+      },
+      {
+        "method": "GET",
+        "path": "/api/projects/{project_id}/export",
+        "file": "backend/studio_backend/app.py",
+        "line": 288
+      },
+      {
+        "method": "POST",
+        "path": "/api/projects/import",
+        "file": "backend/studio_backend/app.py",
+        "line": 292
+      },
+      {
+        "method": "GET",
+        "path": "/api/rooms/{room_id}",
+        "file": "backend/studio_backend/app.py",
+        "line": 297
+      },
+      {
+        "method": "PATCH",
+        "path": "/api/rooms/{room_id}",
+        "file": "backend/studio_backend/app.py",
+        "line": 301
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/rooms/{room_id}",
+        "file": "backend/studio_backend/app.py",
+        "line": 305
+      },
+      {
+        "method": "POST",
+        "path": "/api/rooms/{room_id}/agents",
+        "file": "backend/studio_backend/app.py",
+        "line": 309
+      },
+      {
+        "method": "POST",
+        "path": "/api/rooms/{room_id}/files",
+        "file": "backend/studio_backend/app.py",
+        "line": 313
+      },
+      {
+        "method": "GET",
+        "path": "/api/rooms/{room_id}/messages",
+        "file": "backend/studio_backend/app.py",
+        "line": 317
+      },
+      {
+        "method": "POST",
+        "path": "/api/rooms/{room_id}/messages",
+        "file": "backend/studio_backend/app.py",
+        "line": 321
+      },
+      {
+        "method": "GET",
+        "path": "/api/rooms/{room_id}/projection",
+        "file": "backend/studio_backend/app.py",
+        "line": 325
+      },
+      {
+        "method": "POST",
+        "path": "/api/rooms/{room_id}/review",
+        "file": "backend/studio_backend/app.py",
+        "line": 329
+      },
+      {
+        "method": "GET",
+        "path": "/api/rooms/{room_id}/outbound-preview",
+        "file": "backend/studio_backend/app.py",
+        "line": 333
+      },
+      {
+        "method": "GET",
+        "path": "/api/agents",
+        "file": "backend/studio_backend/app.py",
+        "line": 338
+      },
+      {
+        "method": "GET",
+        "path": "/api/agents/tree",
+        "file": "backend/studio_backend/app.py",
+        "line": 342
+      },
+      {
+        "method": "POST",
+        "path": "/api/agents",
+        "file": "backend/studio_backend/app.py",
+        "line": 346
+      },
+      {
+        "method": "GET",
+        "path": "/api/agents/{agent_id}",
+        "file": "backend/studio_backend/app.py",
+        "line": 350
+      },
+      {
+        "method": "PATCH",
+        "path": "/api/agents/{agent_id}",
+        "file": "backend/studio_backend/app.py",
+        "line": 354
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/agents/{agent_id}",
+        "file": "backend/studio_backend/app.py",
+        "line": 358
+      },
+      {
+        "method": "POST",
+        "path": "/api/agents/{agent_id}/action",
+        "file": "backend/studio_backend/app.py",
+        "line": 362
+      },
+      {
+        "method": "POST",
+        "path": "/api/agents/{agent_id}/message",
+        "file": "backend/studio_backend/app.py",
+        "line": 366
+      },
+      {
+        "method": "POST",
+        "path": "/api/agents/{agent_id}/room",
+        "file": "backend/studio_backend/app.py",
+        "line": 370
+      },
+      {
+        "method": "GET",
+        "path": "/api/agents/{agent_id}/subagents",
+        "file": "backend/studio_backend/app.py",
+        "line": 374
+      },
+      {
+        "method": "POST",
+        "path": "/api/agents/{agent_id}/subagents",
+        "file": "backend/studio_backend/app.py",
+        "line": 378
+      },
+      {
+        "method": "GET",
+        "path": "/api/providers",
+        "file": "backend/studio_backend/app.py",
+        "line": 383
+      },
+      {
+        "method": "POST",
+        "path": "/api/providers",
+        "file": "backend/studio_backend/app.py",
+        "line": 387
+      },
+      {
+        "method": "GET",
+        "path": "/api/providers/{provider_id}",
+        "file": "backend/studio_backend/app.py",
+        "line": 391
+      },
+      {
+        "method": "PATCH",
+        "path": "/api/providers/{provider_id}",
+        "file": "backend/studio_backend/app.py",
+        "line": 395
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/providers/{provider_id}",
+        "file": "backend/studio_backend/app.py",
+        "line": 399
+      },
+      {
+        "method": "POST",
+        "path": "/api/providers/{provider_id}/test",
+        "file": "backend/studio_backend/app.py",
+        "line": 403
+      },
+      {
+        "method": "POST",
+        "path": "/api/providers/{provider_id}/key",
+        "file": "backend/studio_backend/app.py",
+        "line": 407
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/providers/{provider_id}/key",
+        "file": "backend/studio_backend/app.py",
+        "line": 411
+      },
+      {
+        "method": "GET",
+        "path": "/api/integrations",
+        "file": "backend/studio_backend/app.py",
+        "line": 415
+      },
+      {
+        "method": "PATCH",
+        "path": "/api/tasks/{task_id}",
+        "file": "backend/studio_backend/app.py",
+        "line": 420
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/tasks/{task_id}",
+        "file": "backend/studio_backend/app.py",
+        "line": 424
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/memory/{entry_id}",
+        "file": "backend/studio_backend/app.py",
+        "line": 428
+      },
+      {
+        "method": "GET",
+        "path": "/api/workflows/{workflow_id}",
+        "file": "backend/studio_backend/app.py",
+        "line": 433
+      },
+      {
+        "method": "PATCH",
+        "path": "/api/workflows/{workflow_id}",
+        "file": "backend/studio_backend/app.py",
+        "line": 440
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/workflows/{workflow_id}",
+        "file": "backend/studio_backend/app.py",
+        "line": 444
+      },
+      {
+        "method": "POST",
+        "path": "/api/workflows/{workflow_id}/run",
+        "file": "backend/studio_backend/app.py",
+        "line": 448
+      },
+      {
+        "method": "GET",
+        "path": "/api/timeline",
+        "file": "backend/studio_backend/app.py",
+        "line": 453
+      },
+      {
+        "method": "GET",
+        "path": "/api/approvals",
+        "file": "backend/studio_backend/app.py",
+        "line": 457
+      },
+      {
+        "method": "POST",
+        "path": "/api/approvals",
+        "file": "backend/studio_backend/app.py",
+        "line": 461
+      },
+      {
+        "method": "POST",
+        "path": "/api/approvals/{approval_id}/decide",
+        "file": "backend/studio_backend/app.py",
+        "line": 465
+      },
+      {
+        "method": "POST",
+        "path": "/api/snapshots/{snapshot_id}/restore-request",
+        "file": "backend/studio_backend/app.py",
+        "line": 469
+      },
+      {
+        "method": "POST",
+        "path": "/api/snapshots/{snapshot_id}/restore",
+        "file": "backend/studio_backend/app.py",
+        "line": 473
+      },
+      {
+        "method": "GET",
+        "path": "/api/audit",
+        "file": "backend/studio_backend/app.py",
+        "line": 477
+      },
+      {
+        "method": "GET",
+        "path": "/api/privacy",
+        "file": "backend/studio_backend/app.py",
+        "line": 481
+      },
+      {
+        "method": "GET",
+        "path": "/api/voice/status",
+        "file": "backend/studio_backend/app.py",
+        "line": 485
+      },
+      {
+        "method": "POST",
+        "path": "/api/voice/transcribe",
+        "file": "backend/studio_backend/app.py",
+        "line": 489
+      },
+      {
+        "method": "POST",
+        "path": "/api/voice/tts",
+        "file": "backend/studio_backend/app.py",
+        "line": 553
+      },
+      {
+        "method": "POST",
+        "path": "/api/voice/prepare",
+        "file": "backend/studio_backend/app.py",
+        "line": 568
+      },
+      {
+        "method": "GET",
+        "path": "/api/voice/voices",
+        "file": "backend/studio_backend/app.py",
+        "line": 576
+      },
+      {
+        "method": "GET",
+        "path": "/api/runs",
+        "file": "backend/studio_backend/app.py",
+        "line": 581
+      },
+      {
+        "method": "GET",
+        "path": "/api/runs/{run_id}",
+        "file": "backend/studio_backend/app.py",
+        "line": 585
+      },
+      {
+        "method": "POST",
+        "path": "/api/runs/{run_id}/cancel",
+        "file": "backend/studio_backend/app.py",
+        "line": 589
+      },
+      {
+        "method": "POST",
+        "path": "/api/control/stop",
+        "file": "backend/studio_backend/app.py",
+        "line": 593
+      },
+      {
+        "method": "GET",
+        "path": "/api/doctor",
+        "file": "backend/studio_backend/app.py",
+        "line": 597
+      },
+      {
+        "method": "GET",
+        "path": "/api/interactions",
+        "file": "backend/studio_backend/app.py",
+        "line": 601
+      },
+      {
+        "method": "GET",
+        "path": "/api/interactions/{interaction_id}",
+        "file": "backend/studio_backend/app.py",
+        "line": 605
+      },
+      {
+        "method": "POST",
+        "path": "/api/interactions/{interaction_id}/respond",
+        "file": "backend/studio_backend/app.py",
+        "line": 609
+      },
+      {
+        "method": "POST",
+        "path": "/api/rooms/{room_id}/attachments",
+        "file": "backend/studio_backend/app.py",
+        "line": 614
+      },
+      {
+        "method": "GET",
+        "path": "/api/attachments/{attachment_id}",
+        "file": "backend/studio_backend/app.py",
+        "line": 632
+      },
+      {
+        "method": "GET",
+        "path": "/api/attachments/{attachment_id}/download",
+        "file": "backend/studio_backend/app.py",
+        "line": 636
+      },
+      {
+        "method": "POST",
+        "path": "/api/providers/connect",
+        "file": "backend/studio_backend/app.py",
+        "line": 641
+      },
+      {
+        "method": "POST",
+        "path": "/api/providers/{provider_id}/set-karen",
+        "file": "backend/studio_backend/app.py",
+        "line": 645
+      },
+      {
+        "method": "GET",
+        "path": "/api/karen",
+        "file": "backend/studio_backend/app.py",
+        "line": 649
+      },
+      {
+        "method": "POST",
+        "path": "/api/karen/brain",
+        "file": "backend/studio_backend/app.py",
+        "line": 654
+      },
+      {
+        "method": "GET",
+        "path": "/api/usage",
+        "file": "backend/studio_backend/app.py",
+        "line": 658
+      },
+      {
+        "method": "GET",
+        "path": "/api/context/usage",
+        "file": "backend/studio_backend/app.py",
+        "line": 662
+      },
+      {
+        "method": "GET",
+        "path": "/api/connectors",
+        "file": "backend/studio_backend/app.py",
+        "line": 667
+      },
+      {
+        "method": "POST",
+        "path": "/api/connectors",
+        "file": "backend/studio_backend/app.py",
+        "line": 671
+      },
+      {
+        "method": "PATCH",
+        "path": "/api/connectors/{integration_id}",
+        "file": "backend/studio_backend/app.py",
+        "line": 675
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/connectors/{integration_id}",
+        "file": "backend/studio_backend/app.py",
+        "line": 679
+      },
+      {
+        "method": "POST",
+        "path": "/api/connectors/{integration_id}/test",
+        "file": "backend/studio_backend/app.py",
+        "line": 683
+      },
+      {
+        "method": "POST",
+        "path": "/api/connectors/{integration_id}/action",
+        "file": "backend/studio_backend/app.py",
+        "line": 687
+      },
+      {
+        "method": "GET",
+        "path": "/api/references",
+        "file": "backend/studio_backend/app.py",
+        "line": 692
+      },
+      {
+        "method": "POST",
+        "path": "/api/references",
+        "file": "backend/studio_backend/app.py",
+        "line": 696
+      },
+      {
+        "method": "POST",
+        "path": "/api/references/folder",
+        "file": "backend/studio_backend/app.py",
+        "line": 703
+      },
+      {
+        "method": "GET",
+        "path": "/api/references/{source_id}",
+        "file": "backend/studio_backend/app.py",
+        "line": 712
+      },
+      {
+        "method": "POST",
+        "path": "/api/references/{source_id}/reindex",
+        "file": "backend/studio_backend/app.py",
+        "line": 716
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/references/{source_id}",
+        "file": "backend/studio_backend/app.py",
+        "line": 720
+      },
+      {
+        "method": "POST",
+        "path": "/api/references/{source_id}/search",
+        "file": "backend/studio_backend/app.py",
+        "line": 724
+      },
+      {
+        "method": "GET",
+        "path": "/api/mobile",
+        "file": "backend/studio_backend/app.py",
+        "line": 729
+      },
+      {
+        "method": "POST",
+        "path": "/api/mobile/pairing",
+        "file": "backend/studio_backend/app.py",
+        "line": 733
+      },
+      {
+        "method": "POST",
+        "path": "/api/mobile/reset",
+        "file": "backend/studio_backend/app.py",
+        "line": 737
+      },
+      {
+        "method": "PUT",
+        "path": "/api/mobile/public-url",
+        "file": "backend/studio_backend/app.py",
+        "line": 741
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/mobile/devices/{device_id}",
+        "file": "backend/studio_backend/app.py",
+        "line": 745
+      },
+      {
+        "method": "GET",
+        "path": "/api/settings",
+        "file": "backend/studio_backend/app.py",
+        "line": 750
+      },
+      {
+        "method": "PATCH",
+        "path": "/api/settings",
+        "file": "backend/studio_backend/app.py",
+        "line": 758
+      },
+      {
+        "method": "POST",
+        "path": "/api/browser/screenshots",
+        "file": "backend/studio_backend/app.py",
+        "line": 771
+      },
+      {
+        "method": "GET",
+        "path": "/{full_path:path}",
+        "file": "backend/studio_backend/app.py",
+        "line": 817
+      },
+      {
+        "method": "GET",
+        "path": "/",
+        "file": "backend/studio_backend/app.py",
+        "line": 840
+      }
+    ],
+    "affected_models": [],
+    "migration_required": true,
+    "risk": "high",
+    "risk_reasons": [
+      "140 route(s) touch changed or dependent files",
+      "13 direct dependents increase blast radius",
+      "9 test file(s) related to the change"
+    ],
+    "allowed_scope": [
+      "AGENTS.md",
+      "backend/studio_backend/__init__.py",
+      "backend/studio_backend/__main__.py",
+      "backend/studio_backend/adapters/__init__.py",
+      "backend/studio_backend/adapters/base.py",
+      "backend/studio_backend/adapters/cli_agents.py",
+      "backend/studio_backend/adapters/neuroforge_core.py",
+      "backend/studio_backend/adapters/openai_compatible.py",
+      "backend/studio_backend/app.py",
+      "backend/studio_backend/app_action_catalog.py",
+      "backend/studio_backend/config.py",
+      "backend/studio_backend/context_optimizer.py",
+      "backend/tests/conftest.py",
+      "backend/tests/test_022_regressions.py",
+      "backend/tests/test_023_opencode_consultant.py",
+      "backend/tests/test_024_continuity.py",
+      "backend/tests/test_025_modes.py",
+      "backend/tests/test_026_resilience.py",
+      "backend/tests/test_027_upgrade_features.py",
+      "backend/tests/test_studio_backend.py",
+      "backend/tests/test_v2_features.py"
+    ],
+    "must_preserve": [
+      "Existing behavior covered by 9 indexed test file(s); preserve and extend tests.",
+      "Existing public API routes and response shapes unless the request explicitly changes them.",
+      "Existing data records, migrations and model constraints unless explicitly part of the request.",
+      "Existing UI design language, navigation, accessibility and user settings on touched surfaces.",
+      "Unrelated modules and user workflows: understand them, but do not modify them."
+    ],
+    "verification_requirements": [
+      "Capture a PESM baseline before editing and audit the final change scope against it.",
+      "Run directly relevant tests and add/update regression tests for the requested behavior.",
+      "Run affected integration tests and the broader project test suite where practical.",
+      "Run NeuroForge verify Quality Gate; a local test pass is necessary but not proof of production safety.",
+      "Review the complete diff and classify every changed file; document unrelated findings instead of fixing them.",
+      "Test data preservation, migration safety and rollback plan for existing records.",
+      "Check API compatibility against existing clients/tests before merging."
+    ],
+    "production_impacts": {
+      "database": {
+        "review_required": true,
+        "migration_review_required": true,
+        "notes": [
+          "Inspect models, migrations, constraints, indexes, nullable/defaults and existing records; avoid destructive migrations.",
+          "Prepare an explicit rollback and data-preservation check before applying a schema change."
+        ]
+      },
+      "api": {
+        "review_required": true,
+        "notes": [
+          "Preserve existing request/response contracts, status codes, auth and validation; consider external consumers and versioning."
+        ]
+      },
+      "ui": {
+        "review_required": false,
+        "notes": [
+          "No frontend/template file identified in scope."
+        ]
+      },
+      "background_jobs": {
+        "review_required": true,
+        "notes": [
+          "Check retries, idempotency, ordering, failure recovery and shutdown behavior."
+        ]
+      },
+      "security": {
+        "review_required": true,
+        "notes": [
+          "Review authentication/authorization boundaries, validation and secret handling; run the security scan."
+        ]
+      },
+      "concurrency": {
+        "review_required": true,
+        "notes": [
+          "Check race conditions, lock ordering, transaction boundaries and idempotency under concurrent use."
+        ]
+      },
+      "deployment": {
+        "review_required": false,
+        "notes": [
+          "No deployment/build manifest directly changed."
+        ]
+      }
+    },
+    "production_safety": {
+      "claims_production_safe": false,
+      "note": "Treat the target as production-critical: real users, data and external contracts. Local tests passing never proves a production system is safe by itself.",
+      "review_risk": "high",
+      "risk_reasons": [
+        "140 route(s) touch changed or dependent files",
+        "13 direct dependents increase blast radius",
+        "9 test file(s) related to the change"
+      ]
+    },
+    "conventions": {
+      "stack": [
+        "Python",
+        "FastAPI",
+        "Node.js",
+        "JavaScript",
+        "TypeScript"
+      ],
+      "python": {
+        "indentation": "4 spaces",
+        "quote_style": "double",
+        "function_naming": "snake_case",
+        "class_naming": "PascalCase",
+        "type_annotations": true,
+        "annotated_function_ratio": 0.97,
+        "docstring_ratio": 0.22,
+        "import_style": "absolute",
+        "test_framework": "pytest"
+      },
+      "frontend": {
+        "component_style": "React/TSX function components",
+        "css_tokens": [
+          "--bg",
+          "--surface",
+          "--surface-2",
+          "--ink",
+          "--muted",
+          "--line",
+          "--line-strong",
+          "--sidebar",
+          "--sidebar-2",
+          "--sidebar-text",
+          "--sidebar-muted",
+          "--accent",
+          "--accent-2",
+          "--accent-soft",
+          "--amber",
+          "--amber-soft",
+          "--danger",
+          "--danger-soft",
+          "--ok",
+          "--ok-soft",
+          "--info",
+          "--info-soft",
+          "--radius",
+          "--mono",
+          "--sans",
+          "--nf-shadow",
+          "--nf-shadow-pop",
+          "----------",
+          "--p",
+          "--i",
+          "----------------------------------------------------",
+          "-------------------------------------------------------------",
+          "------------------------------------------------------------",
+          "-------------------------------------------------------",
+          "-----------------------------------------------------",
+          "-------------------------------------------",
+          "--panel",
+          "--panel-2",
+          "--panel-3",
+          "--line-2",
+          "--ink-2",
+          "--muted-2",
+          "--cyan",
+          "--green",
+          "--violet",
+          "--font"
+        ],
+        "ui_file_count": 50
+      },
+      "evidence": [
+        {
+          "area": "python_style",
+          "file": "backend/studio_backend/__main__.py",
+          "line": 71,
+          "sample": "main"
+        },
+        {
+          "area": "python_style",
+          "file": "backend/studio_backend/app.py",
+          "line": 841,
+          "sample": "root"
+        },
+        {
+          "area": "python_style",
+          "file": "backend/studio_backend/app_action_catalog.py",
+          "line": 81,
+          "sample": "filter_actions"
+        },
+        {
+          "area": "python_style",
+          "file": "backend/studio_backend/config.py",
+          "line": 55,
+          "sample": "ensure_dirs"
+        },
+        {
+          "area": "python_style",
+          "file": "backend/studio_backend/context_optimizer.py",
+          "line": 272,
+          "sample": "build_neuroforge_prompt_block"
+        },
+        {
+          "area": "python_style",
+          "file": "backend/studio_backend/db.py",
+          "line": 460,
+          "sample": "execute_many"
+        },
+        {
+          "area": "frontend_tokens",
+          "file": "desktop/frontend/src/index.css",
+          "line": 1,
+          "sample": "--accent, --accent-2, --accent-soft, --amber, --amber-soft, --bg, --danger, --danger-soft"
+        },
+        {
+          "area": "frontend_tokens",
+          "file": "desktop/frontend/src/theme.css",
+          "line": 1,
+          "sample": "----------, --accent, --accent-2, --accent-soft, --amber, --amber-soft, --bg, --danger"
+        },
+        {
+          "area": "frontend_tokens",
+          "file": "desktop/frontend/src/v2.css",
+          "line": 1,
+          "sample": "----------, --accent, --accent-2, --accent-soft, --amber, --amber-soft, --bg, --danger"
+        },
+        {
+          "area": "frontend_tokens",
+          "file": "desktop/frontend/src/v3.css",
+          "line": 1,
+          "sample": "-------------------------------------------, ----------------------------------------------------, -----------------------------------------------------, -------------------------------------------------------, ------------------------------------------------------------, -------------------------------------------------------------, --accent, --accent-2"
+        }
+      ],
+      "note": "Observed from the current source tree only; follow these conventions unless the requested change requires a justified, reviewed update."
+    },
+    "strict_boundaries": [
+      "Do not rewrite working modules unnecessarily.",
+      "Do not redesign unrelated components or rename unrelated symbols.",
+      "Do not reformat unrelated files or perform opportunistic cleanup.",
+      "Do not introduce unnecessary abstractions, dependencies or duplicate functionality.",
+      "Do not change public interfaces without a justified requirement.",
+      "Document unrelated problems; do not silently fix them.",
+      "Scale analysis depth to task risk, complexity and impact."
+    ],
+    "additional_change_conditions": [
+      "The requested change cannot function correctly without the additional modification.",
+      "An existing component is incompatible with the requested change.",
+      "The new modification would otherwise break existing functionality.",
+      "A required architectural invariant would be violated.",
+      "A security or data-integrity issue is directly introduced or exposed by the requested change.",
+      "A necessary integration point requires adjustment.",
+      "A necessary dependent adjustment has been identified, minimized and verified; report it explicitly."
+    ],
+    "change_classification": [
+      "requested",
+      "necessary_dependent",
+      "required_compatibility",
+      "required_safety",
+      "unrelated_observed"
+    ],
+    "rollback": "Keep the change isolated; capture a baseline before editing and revert/rework any edit that fails required checks or exceeds justified scope.",
+    "unknown_files": []
+  },
+  "aeaf": {
+    "available": true,
+    "state_loaded": false,
+    "mode": "DIVERGENT",
+    "fixation_detected": false,
+    "signals": [],
+    "recommended_actions": [
+      "Generate genuinely different strategy families before another attempt.",
+      "Reassess assumptions and record hypotheses/experiments with AEAF."
+    ],
+    "apply": true,
+    "reason": "Request language signals stagnation or repeated attempts; broaden strategy families instead of repeating one approach."
+  },
+  "pxi": {
+    "available": true,
+    "domain": "PXI",
+    "principle": "Requested Features != Complete Product",
+    "product": {
+      "category": "chat_messaging",
+      "category_label": "Chat / messaging product",
+      "platform": "desktop",
+      "lifecycle": "development",
+      "existing_users": false,
+      "multi_actor": false,
+      "concurrency_sensitive": false,
+      "adaptive_framework": false,
+      "research_performed": false
+    },
+    "evaluation_dimensions": [
+      "correctness",
+      "product_completeness",
+      "ux_interaction",
+      "reliability_security",
+      "conversation_history",
+      "multi_message_concurrency",
+      "workflow_task_linkage",
+      "accessibility",
+      "startup_render_performance"
+    ],
+    "opportunities": [
+      {
+        "id": "opp_conversation_to_task_lifecycle_linkage",
+        "title": "Conversation-to-task lifecycle linkage",
+        "dimension": "workflow",
+        "category": "chat_messaging",
+        "essentiality": "essential",
+        "status": "ready_for_implementation",
+        "execution": "recommended_now",
+        "requires_authorization": false,
+        "preserved": true,
+        "priority_score": 95
+      },
+      {
+        "id": "opp_cursor_paginated_conversation_history_with_i",
+        "title": "Cursor-paginated conversation history with infinite older-message loading",
+        "dimension": "product_completeness",
+        "category": "chat_messaging",
+        "essentiality": "essential",
+        "status": "ready_for_implementation",
+        "execution": "recommended_now",
+        "requires_authorization": false,
+        "preserved": true,
+        "priority_score": 95
+      },
+      {
+        "id": "opp_loading_empty_error_pending_and_retry_states",
+        "title": "Loading, empty, error, pending and retry states for chat UI",
+        "dimension": "ux",
+        "category": "chat_messaging",
+        "essentiality": "essential",
+        "status": "ready_for_implementation",
+        "execution": "recommended_now",
+        "requires_authorization": false,
+        "preserved": true,
+        "priority_score": 93
+      },
+      {
+        "id": "opp_keyboard_and_screen_reader_accessibility_for",
+        "title": "Keyboard and screen-reader accessibility for messages and composer",
+        "dimension": "accessibility",
+        "category": "chat_messaging",
+        "essentiality": "essential",
+        "status": "ready_for_implementation",
+        "execution": "recommended_now",
+        "requires_authorization": false,
+        "preserved": true,
+        "priority_score": 91
+      },
+      {
+        "id": "opp_concurrent_multi_message_ordering_queueing_d",
+        "title": "Concurrent multi-message ordering, queueing, duplicate/idempotency protection and per-sender attribution",
+        "dimension": "concurrency",
+        "category": "chat_messaging",
+        "essentiality": "high_value",
+        "status": "ready_for_implementation",
+        "execution": "recommended_now",
+        "requires_authorization": false,
+        "preserved": true,
+        "priority_score": 85
+      },
+      {
+        "id": "opp_message_metadata_per_sender_attribution_time",
+        "title": "Message metadata: per-sender attribution, timestamps and delivery state",
+        "dimension": "ux",
+        "category": "chat_messaging",
+        "essentiality": "high_value",
+        "status": "deferred",
+        "execution": "deferred",
+        "requires_authorization": false,
+        "preserved": true,
+        "priority_score": 81
+      },
+      {
+        "id": "opp_startup_and_long_conversation_rendering_perf",
+        "title": "Startup and long-conversation rendering performance",
+        "dimension": "performance",
+        "category": "chat_messaging",
+        "essentiality": "high_value",
+        "status": "ready_for_implementation",
+        "execution": "recommended_now",
+        "requires_authorization": false,
+        "preserved": true,
+        "priority_score": 81
+      },
+      {
+        "id": "opp_conversation_search_and_filters",
+        "title": "Conversation search and filters",
+        "dimension": "ux",
+        "category": "chat_messaging",
+        "essentiality": "high_value",
+        "status": "deferred",
+        "execution": "deferred",
+        "requires_authorization": false,
+        "preserved": true,
+        "priority_score": 78
+      },
+      {
+        "id": "opp_error_latency_observability_for_chat_request",
+        "title": "Error/latency observability for chat requests",
+        "dimension": "reliability",
+        "category": "chat_messaging",
+        "essentiality": "high_value",
+        "status": "deferred",
+        "execution": "deferred",
+        "requires_authorization": false,
+        "preserved": true,
+        "priority_score": 78
+      },
+      {
+        "id": "opp_message_attachments_and_in_app_file_preview",
+        "title": "Message attachments and in-app file preview",
+        "dimension": "product_completeness",
+        "category": "chat_messaging",
+        "essentiality": "high_value",
+        "status": "deferred",
+        "execution": "deferred",
+        "requires_authorization": false,
+        "preserved": true,
+        "priority_score": 78
+      },
+      {
+        "id": "opp_responsive_and_accessible_interface_states",
+        "title": "Responsive and accessible interface states",
+        "dimension": "accessibility",
+        "category": "chat_messaging",
+        "essentiality": "high_value",
+        "status": "deferred",
+        "execution": "deferred",
+        "requires_authorization": false,
+        "preserved": true,
+        "priority_score": 78
+      },
+      {
+        "id": "opp_responsive_mobile_chat_layout",
+        "title": "Responsive mobile chat layout",
+        "dimension": "ux",
+        "category": "chat_messaging",
+        "essentiality": "high_value",
+        "status": "deferred",
+        "execution": "deferred",
+        "requires_authorization": false,
+        "preserved": true,
+        "priority_score": 78
+      },
+      {
+        "id": "opp_session_recovery_retry_and_offline_failed_se",
+        "title": "Session recovery, retry and offline/failed-send queue",
+        "dimension": "reliability",
+        "category": "chat_messaging",
+        "essentiality": "high_value",
+        "status": "deferred",
+        "execution": "deferred",
+        "requires_authorization": false,
+        "preserved": true,
+        "priority_score": 78
+      },
+      {
+        "id": "opp_documentation_onboarding_and_product_feedbac",
+        "title": "Documentation, onboarding and product feedback",
+        "dimension": "developer_experience",
+        "category": "chat_messaging",
+        "essentiality": "useful",
+        "status": "deferred",
+        "execution": "deferred",
+        "requires_authorization": false,
+        "preserved": true,
+        "priority_score": 69
+      },
+      {
+        "id": "opp_export_archive_conversation",
+        "title": "Export/archive conversation",
+        "dimension": "product_completeness",
+        "category": "chat_messaging",
+        "essentiality": "useful",
+        "status": "deferred",
+        "execution": "deferred",
+        "requires_authorization": false,
+        "preserved": true,
+        "priority_score": 69
+      },
+      {
+        "id": "opp_localization_internationalization_readiness",
+        "title": "Localization/internationalization readiness",
+        "dimension": "ux",
+        "category": "chat_messaging",
+        "essentiality": "useful",
+        "status": "deferred",
+        "execution": "deferred",
+        "requires_authorization": false,
+        "preserved": true,
+        "priority_score": 69
+      },
+      {
+        "id": "opp_read_receipts_and_typing_indicators",
+        "title": "Read receipts and typing indicators",
+        "dimension": "ux",
+        "category": "chat_messaging",
+        "essentiality": "uncertain",
+        "status": "under_investigation",
+        "execution": "deferred",
+        "requires_authorization": false,
+        "preserved": true,
+        "priority_score": 69
+      },
+      {
+        "id": "opp_localization_rtl_and_persian_typography_read",
+        "title": "Localization, RTL and Persian typography readiness",
+        "dimension": "accessibility",
+        "category": "chat_messaging",
+        "essentiality": "uncertain",
+        "status": "under_investigation",
+        "execution": "deferred",
+        "requires_authorization": false,
+        "preserved": true,
+        "priority_score": 66
+      }
+    ],
+    "total_opportunities": 18,
+    "deferred_opportunities": [
+      "opp_message_metadata_per_sender_attribution_time",
+      "opp_conversation_search_and_filters",
+      "opp_error_latency_observability_for_chat_request",
+      "opp_message_attachments_and_in_app_file_preview",
+      "opp_responsive_and_accessible_interface_states",
+      "opp_responsive_mobile_chat_layout",
+      "opp_session_recovery_retry_and_offline_failed_se",
+      "opp_documentation_onboarding_and_product_feedbac",
+      "opp_export_archive_conversation",
+      "opp_localization_internationalization_readiness",
+      "opp_read_receipts_and_typing_indicators",
+      "opp_localization_rtl_and_persian_typography_read"
+    ],
+    "requires_authorization": [],
+    "validation_methods": [
+      "unit_tests",
+      "integration_tests",
+      "browser_e2e",
+      "accessibility_audit",
+      "performance_benchmark",
+      "concurrency_testing",
+      "end_to_end_workflow",
+      "exploratory_testing"
+    ],
+    "validation_plan": {
+      "methods": [
+        {
+          "method": "unit_tests",
+          "executed": false,
+          "status": "planned"
+        },
+        {
+          "method": "integration_tests",
+          "executed": false,
+          "status": "planned"
+        },
+        {
+          "method": "browser_e2e",
+          "executed": false,
+          "status": "planned"
+        },
+        {
+          "method": "accessibility_audit",
+          "executed": false,
+          "status": "planned"
+        },
+        {
+          "method": "performance_benchmark",
+          "executed": false,
+          "status": "planned"
+        },
+        {
+          "method": "concurrency_testing",
+          "executed": false,
+          "status": "planned"
+        },
+        {
+          "method": "end_to_end_workflow",
+          "executed": false,
+          "status": "planned"
+        },
+        {
+          "method": "exploratory_testing",
+          "executed": false,
+          "status": "planned"
+        }
+      ],
+      "claims_experience_verified": false,
+      "note": "Category-appropriate validation plan; real browser/runtime/domain validation must be executed separately."
+    },
+    "execution_rule": "Discover broadly and preserve all opportunities; implement only authorized, evidence-backed scope under PESM; defer/preserve the rest.",
+    "note": "PXI adds implicit product requirements and experience opportunities to planning; it does not auto-execute deferred or authorization-gated work."
+  },
+  "ere": {
+    "available": true,
+    "domain": "ERE",
+    "apply": false,
+    "workflow_required": false,
+    "risk": "LOW",
+    "triggers": [],
+    "why_not": "No API/schema/client/release compatibility impact was evidenced; avoid unnecessary release workflow.",
+    "route_card": "17_evolution_release_engineering/CONTEXT.md",
+    "command": "neuroforge ere inventory|contracts|schema|plan|run --project <path> --json"
+  },
+  "findings": [],
+  "evidence": [],
+  "gate": {
+    "status": "INCOMPLETE",
+    "summary": "No verification evidence has been executed for this plan. Run the route checks and `neuroforge verify` before calling work complete.",
+    "checks": []
+  }
+}

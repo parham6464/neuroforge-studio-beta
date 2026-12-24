@@ -1,0 +1,82 @@
+{
+  "edition": "beta",
+  "checked_at": "2026-12-24T19:03:18Z",
+  "backend": {
+    "command": "pytest backend/tests -q",
+    "passed": 99,
+    "total": 99,
+    "exit_code": 0
+  },
+  "ruff": {
+    "command": "ruff check backend scripts packaging",
+    "clean": true
+  },
+  "runtime_verify": {
+    "ok": true,
+    "passed": 14,
+    "total": 14
+  },
+  "voice_verify": {
+    "ok": true,
+    "passed": 9,
+    "total": 9
+  },
+  "frozen_continuation_e2e": {
+    "ok": true,
+    "passed": 19,
+    "total": 19
+  },
+  "ui_main": {
+    "ok": true,
+    "passed": 68,
+    "total": 68
+  },
+  "ui_v3": {
+    "ok": true,
+    "passed": 19,
+    "total": 19
+  },
+  "ui_upgrade": {
+    "ok": true,
+    "passed": 21,
+    "total": 21
+  },
+  "mobile_live": {
+    "ok": true,
+    "passed": 18,
+    "total": 18
+  },
+  "electron_browser": {
+    "ok": true,
+    "passed": 10,
+    "total": 10
+  },
+  "installed_live": {
+    "ok": true,
+    "passed": 18,
+    "total": 18,
+    "db_unchanged": true,
+    "db_sha256": "cf297a30e8e02f150ef28e20f8287cdb777b9f58947ff5d61f76cc0b60f2acab"
+  },
+  "impact": {
+    "ok": true
+  },
+  "quality_gate": {
+    "status": "PASS",
+    "gate": "PASS",
+    "label": "continuation-fix-beta"
+  },
+  "artifacts": {
+    "installer": {
+      "file": "NeuroForge-Studio-Beta-Setup-2.0.0-beta.1.exe",
+      "size": 158858854,
+      "sha256": "c4ed7a82d4bc556691086d38bef7aa6a42ffd7c0a10bc75bdbd18a3269281f12"
+    },
+    "runtime": {
+      "size": 57124221,
+      "sha256": "036769fd1437f469a7b9b41cf3a744d7b3d46beff81a20584724ae03e202523e"
+    },
+    "installed_runtime_sha256": "036769fd1437f469a7b9b41cf3a744d7b3d46beff81a20584724ae03e202523e",
+    "installed_runtime_matches": true
+  }
+}

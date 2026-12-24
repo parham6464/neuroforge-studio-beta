@@ -26,6 +26,8 @@ from studio_backend.config import Settings  # noqa: E402
 from studio_backend.store import StudioStore  # noqa: E402
 
 NEUROFORGE_SOURCE = Path(os.environ.get("NEUROFORGE_SOURCE", r"D:\NeuroForge-v2"))
+if (NEUROFORGE_SOURCE / "MAP.md").is_file():
+    os.environ.setdefault("NEUROFORGE_HOME", str(NEUROFORGE_SOURCE))
 
 
 @pytest.fixture(autouse=True)

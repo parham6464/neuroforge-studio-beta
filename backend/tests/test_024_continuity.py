@@ -445,3 +445,251 @@ def test_resume_failed_run_continues_original_request_with_friendly_error(client
             except Exception:
                 pass
         server.close()
+
+
+def test_strip_leading_continuation_preamble_is_general_and_safe() -> None:
+    from studio_backend import reply_style
+
+    fa_text = (
+        "از بررسی وضعیت فعلی پروژه و تست‌ها ادامه می‌دهم تا ببینم کار قبلی دقیقاً کجا متوقف شده است."
+        "پروژه کامل شد و همهٔ تست‌ها سبز شدند."
+    )
+    fa_clean, fa_preamble = reply_style.strip_leading_continuation_preamble(fa_text)
+    assert fa_clean == "پروژه کامل شد و همهٔ تست‌ها سبز شدند."
+    assert "ادامه می‌دهم" in fa_preamble
+
+    en_text = "I'll continue by checking the current state and tests to see where the previous work stopped.\n\nThe site is fixed."
+    en_clean, en_preamble = reply_style.strip_leading_continuation_preamble(en_text)
+    assert en_clean == "The site is fixed."
+    assert "continue" in en_preamble.lower()
+
+    plain = "همه تست‌ها پاس شدند و پروژه کامل است."
+    clean_plain, preamble_plain = reply_style.strip_leading_continuation_preamble(plain)
+    assert clean_plain == plain and preamble_plain == ""
+
+
+def test_continue_posts_immediate_ack_and_routes_prompt_through_neuroforge_before_model(store, sample_project: Path, monkeypatch) -> None:
+    project = store.create_project({"name": "Continue Project", "path": str(sample_project)})
+    room = store.create_room(project["id"], {"name": "Continue room", "kind": "team", "category": "General", "agent_ids": ["agt_karen"]})
+    trigger = store.post_message(room["id"], {"content": "پروژهٔ تستی را کامل کن و تست‌ها را اجرا کن", "recipient_id": "agt_karen", "dispatch": False})
+    old_run = store._create_run(kind="karen", title="پروژهٔ تستی را کامل کن و تست‌ها را اجرا کن", project_id=project["id"], room_id=room["id"], trigger_message_id=trigger["id"])
+    store._add_run_task(old_run["id"], "اجرای تست‌ها و بررسی نهایی", status="failed", detail="تست‌ها هنوز کامل نشده‌اند")
+    store._finish_run(old_run["id"], status="failed", summary="All replies failed.")
+
+    order: list[str] = []
+    advisory_calls: list[str] = []
+    advisory_saw_ack: list[bool] = []
+    model_calls: list[dict[str, Any]] = []
+    model_started = threading.Event()
+    release_model = threading.Event()
+
+    def fake_advisory(project_arg, request_text, **kwargs):
+        order.append("neuroforge")
+        advisory_calls.append(request_text)
+        advisory_saw_ack.append(any((item.get("artifact") or {}).get("action") == "continuation-ack" for item in store.list_messages(room["id"], limit=30)))
+        return {"ok": True, "compact": "NF-CONTINUATION-PLAN", "mode": "full_engineering", "gate": "INCOMPLETE", "checks": {"plan": True, "analyze": True}, "errors": []}
+
+    def fake_model(agent, room_arg, project_arg, message_arg, *, run_id=None, run_task_id=None, advisory=None, prompt_override=None):
+        order.append("model")
+        model_calls.append({"prompt": prompt_override or "", "advisory": advisory or {}, "message": message_arg.get("content") or ""})
+        model_started.set()
+        assert release_model.wait(8)
+        return adapters_base.AdapterReply(
+            text="از بررسی وضعیت فعلی پروژه و تست‌ها ادامه می‌دهم تا ببینم کار قبلی دقیقاً کجا متوقف شده است.پروژه کامل شد و همهٔ تست‌ها سبز شدند.",
+            ok=True,
+            action="super-agent",
+            evidence={},
+        )
+
+    monkeypatch.setattr(store, "_neuroforge_advisory_for", fake_advisory)
+    monkeypatch.setattr(store, "_karen_model_reply", fake_model)
+    resume = store.post_message(room["id"], {"content": "ادامه بده کارتو", "recipient_id": "agt_karen", "dispatch": False})
+    results: list[list[dict[str, Any]]] = []
+    errors: list[Exception] = []
+
+    def worker() -> None:
+        try:
+            results.append(store.dispatch_message(resume["id"]))
+        except Exception as exc:  # pragma: no cover - surfaced in assertion below
+            errors.append(exc)
+
+    thread = threading.Thread(target=worker, daemon=True)
+    thread.start()
+    assert model_started.wait(8), "continuation did not reach the model"
+    live_messages = store.list_messages(room["id"], limit=100)
+    acks = [m for m in live_messages if (m.get("artifact") or {}).get("action") == "continuation-ack" and ((m.get("artifact") or {}).get("evidence") or {}).get("message_id") == resume["id"]]
+    assert len(acks) == 1, "an immediate continuation acknowledgement must be posted before the model runs"
+    ack = acks[0]
+    assert ack["sender_name"] == "Karen" and ack["kind"] == "message"
+    assert "وضعیت فعلی پروژه" in ack["content"] and "تست" in ack["content"] and "متوقف" in ack["content"]
+    assert advisory_calls, "NeuroForge v2 advisory was not called for continuation"
+    assert any("پروژهٔ تستی را کامل کن" in text and "تست‌ها" in text and "ادامه" in text for text in advisory_calls), advisory_calls
+    assert advisory_saw_ack and all(advisory_saw_ack), "ack must be visible before NeuroForge advisory work starts"
+    assert order[:2] == ["neuroforge", "model"], f"NeuroForge must run before the model, got {order}"
+    assert "NF-CONTINUATION-PLAN" in str(model_calls[0]["advisory"].get("compact") or "")
+    prompt = model_calls[0]["prompt"]
+    assert "پروژهٔ تستی را کامل کن" in prompt and "ادامه" in prompt
+    assert "تکرار نکن" in prompt or "شروع نکن" in prompt
+    release_model.set()
+    thread.join(8)
+    assert not thread.is_alive() and not errors, errors
+    final = results[0][0]
+    assert final["content"] == "پروژه کامل شد و همهٔ تست‌ها سبز شدند."
+    assert "از بررسی وضعیت فعلی" not in final["content"]
+    final_evidence = final["artifact"]["evidence"]
+    assert final_evidence.get("intent") == "work.resume"
+    assert final_evidence.get("stripped_continuation_preamble")
+    assert final_evidence.get("resume", {}).get("target_run_id") == old_run["id"]
+    messages_after = store.list_messages(room["id"], limit=100)
+    ids = [m["id"] for m in messages_after]
+    assert ids.index(ack["id"]) < ids.index(final["id"])
+    assert len([m for m in messages_after if (m.get("artifact") or {}).get("action") == "continuation-ack"]) == 1
+    assert store.get_run(old_run["id"])["meta"].get("resumed_by_run_id")
+
+
+def test_continue_works_for_regular_agents_with_ack_advisory_and_clean_final(store, sample_project: Path, monkeypatch) -> None:
+    provider = store.create_provider({"name": "Deterministic Model", "kind": "openai-compatible", "base_url": "http://127.0.0.1:9/v1", "models": ["coder-model"], "config": {"default_model": "coder-model"}})
+    agent = store.create_agent({"name": "Coder", "provider_id": provider["id"], "engine": "openai-compatible", "model": "coder-model", "role": "Developer"})
+    project = store.create_project({"name": "Generic Continue", "path": str(sample_project)})
+    room = store.create_room(project["id"], {"name": "Coder Room", "kind": "personal", "category": "Direct", "agent_ids": [agent["id"]]})
+    trigger = store.post_message(room["id"], {"content": "Fix the checkout page and run the tests", "recipient_id": agent["id"], "dispatch": False})
+    old_run = store._create_run(kind="chat", title="Fix the checkout page", project_id=project["id"], room_id=room["id"], trigger_message_id=trigger["id"])
+    store._finish_run(old_run["id"], status="failed", summary="stopped before tests")
+
+    advisory_calls: list[str] = []
+    invoke_calls: list[dict[str, Any]] = []
+    monkeypatch.setattr(store, "_neuroforge_advisory_for", lambda proj, req, **kw: (advisory_calls.append(req), {"ok": True, "compact": "NF-GENERIC-CONT", "mode": "debug", "gate": "INCOMPLETE", "checks": {"plan": True, "analyze": True}, "errors": []})[1])
+
+    def fake_invoke(agent_arg, room_arg, project_arg, message_arg, *, run_id=None, run_task_id=None, advisory=None, prompt_override=None, peer_context=None):
+        invoke_calls.append({"agent": agent_arg["id"], "prompt_override": prompt_override or "", "advisory": advisory or {}})
+        return adapters_base.AdapterReply(
+            text="I'll continue by checking the current project state and tests to see where the previous work stopped.\n\nThe checkout fix is complete and tests pass.",
+            ok=True,
+            action="chat",
+            evidence={},
+        )
+
+    monkeypatch.setattr(store, "_invoke_agent", fake_invoke)
+    resume = store.post_message(room["id"], {"content": "continue", "recipient_id": agent["id"], "dispatch": False})
+    replies = store.dispatch_message(resume["id"])
+    messages = store.list_messages(room["id"], limit=50)
+    acks = [m for m in messages if (m.get("artifact") or {}).get("action") == "continuation-ack" and ((m.get("artifact") or {}).get("evidence") or {}).get("message_id") == resume["id"]]
+    assert len(acks) == 1 and acks[0]["sender_id"] == agent["id"]
+    assert advisory_calls and any("Fix the checkout page" in text and "continue" in text.lower() for text in advisory_calls)
+    assert invoke_calls and "Fix the checkout page" in invoke_calls[0]["prompt_override"] and "continue" in invoke_calls[0]["prompt_override"].lower()
+    assert "NF-GENERIC-CONT" in str(invoke_calls[0]["advisory"].get("compact") or "")
+    final = replies[0]
+    assert final["content"] == "The checkout fix is complete and tests pass."
+    assert final["artifact"]["evidence"].get("continuation") is True
+    ids = [m["id"] for m in messages]
+    assert ids.index(acks[0]["id"]) < ids.index(final["id"])
+
+
+def test_chained_continue_recovers_original_task_and_tests_for_ack_and_neuroforge(store, sample_project: Path, monkeypatch) -> None:
+    project = store.create_project({"name": "Chained Continue", "path": str(sample_project)})
+    room = store.create_room(project["id"], {"name": "Chained room", "kind": "team", "category": "General", "agent_ids": ["agt_karen"]})
+    trigger1 = store.post_message(room["id"], {"content": "Fix the checkout page and run the Django tests", "recipient_id": "agt_karen", "dispatch": False})
+    failed1 = store._create_run(kind="karen", title="Fix the checkout page", project_id=project["id"], room_id=room["id"], trigger_message_id=trigger1["id"])
+    store._add_run_task(failed1["id"], "Finish checkout tests", status="failed", detail="tests not passing yet")
+    store._finish_run(failed1["id"], status="failed", summary="failed before tests passed")
+    trigger2 = store.post_message(room["id"], {"content": "ادامه بده", "recipient_id": "agt_karen", "dispatch": False})
+    failed2 = store._create_run(kind="karen", title="ادامه بده", project_id=project["id"], room_id=room["id"], trigger_message_id=trigger2["id"])
+    store._finish_run(failed2["id"], status="failed", summary="interrupted")
+
+    advisory_calls: list[str] = []
+    monkeypatch.setattr(store, "_neuroforge_advisory_for", lambda proj, req, **kw: (advisory_calls.append(req), {"ok": True, "compact": "NF-CHAINED", "mode": "debug", "gate": "INCOMPLETE", "checks": {"plan": True, "analyze": True}, "errors": []})[1])
+    model_prompts: list[str] = []
+
+    def fake_model(agent, room_arg, project_arg, message_arg, *, run_id=None, run_task_id=None, advisory=None, prompt_override=None):
+        model_prompts.append(prompt_override or "")
+        return adapters_base.AdapterReply(
+            text="از بررسی وضعیت فعلی پروژه و تست‌ها ادامه می‌دهم تا ببینم کار قبلی دقیقاً کجا متوقف شده است.\n\nCheckout is fixed and all Django tests pass.",
+            ok=True,
+            action="super-agent",
+            evidence={},
+        )
+
+    monkeypatch.setattr(store, "_karen_model_reply", fake_model)
+    resume = store.post_message(room["id"], {"content": "ادامه بده", "recipient_id": "agt_karen", "dispatch": False})
+    replies = store.dispatch_message(resume["id"])
+    messages = store.list_messages(room["id"], limit=80)
+    acks = [m for m in messages if (m.get("artifact") or {}).get("action") == "continuation-ack" and ((m.get("artifact") or {}).get("evidence") or {}).get("message_id") == resume["id"]]
+    assert len(acks) == 1
+    ack = acks[0]
+    assert "وضعیت فعلی پروژه و تست‌ها" in ack["content"] and "متوقف" in ack["content"]
+    assert "Fix the checkout page" in ack["content"]
+    assert advisory_calls and any("Fix the checkout page" in text and "Finish checkout tests" in text for text in advisory_calls), advisory_calls
+    assert model_prompts and "Fix the checkout page" in model_prompts[0] and "Finish checkout tests" in model_prompts[0]
+    final = replies[0]
+    assert final["content"] == "Checkout is fixed and all Django tests pass."
+    ids = [m["id"] for m in messages]
+    assert ids.index(ack["id"]) < ids.index(final["id"])
+
+
+def test_direct_resume_invocation_runs_neuroforge_and_posts_ack_without_dispatch_preflight(store, sample_project: Path, monkeypatch) -> None:
+    project = store.create_project({"name": "Direct Continue", "path": str(sample_project)})
+    room = store.create_room(project["id"], {"name": "Direct Continue Room", "kind": "team", "category": "General", "agent_ids": ["agt_karen"]})
+    trigger = store.post_message(room["id"], {"content": "Run the migration and verify tests", "recipient_id": "agt_karen", "dispatch": False})
+    old_run = store._create_run(kind="karen", title="Run the migration", project_id=project["id"], room_id=room["id"], trigger_message_id=trigger["id"])
+    store._finish_run(old_run["id"], status="failed", summary="interrupted")
+    calls: list[str] = []
+    monkeypatch.setattr(store, "_neuroforge_advisory_for", lambda proj, req, **kw: (calls.append("neuroforge:" + req), {"ok": True, "compact": "NF-DIRECT-CONT", "mode": "debug", "gate": "INCOMPLETE", "checks": {"plan": True, "analyze": True}, "errors": []})[1])
+    seen: dict[str, Any] = {}
+
+    def fake_model(agent, room_arg, project_arg, message_arg, *, run_id=None, run_task_id=None, advisory=None, prompt_override=None):
+        calls.append("model")
+        seen["advisory"] = advisory or {}
+        seen["prompt"] = prompt_override or ""
+        return adapters_base.AdapterReply(text="از بررسی وضعیت فعلی پروژه ادامه می‌دهم تا ببینم کار قبلی کجا متوقف شده است.\n\nMigration is done and tests pass.", ok=True, action="super-agent", evidence={})
+
+    monkeypatch.setattr(store, "_karen_model_reply", fake_model)
+    resume = store.post_message(room["id"], {"content": "continue", "recipient_id": "agt_karen", "dispatch": False})
+    reply = store._invoke_karen(store._get_agent("agt_karen"), room, project, resume, run_id=None, run_task_id=None, advisory=None)
+    assert calls and calls[0].startswith("neuroforge:") and any("Run the migration" in item for item in calls if item.startswith("neuroforge:"))
+    assert "model" in calls and calls.index("model") > next(i for i, item in enumerate(calls) if item.startswith("neuroforge:"))
+    assert "NF-DIRECT-CONT" in str(seen["advisory"].get("compact") or "")
+    assert reply.text == "Migration is done and tests pass."
+    acks = [m for m in store.list_messages(room["id"], limit=50) if (m.get("artifact") or {}).get("action") == "continuation-ack"]
+    assert len(acks) == 1 and ((acks[0].get("artifact") or {}).get("evidence") or {}).get("message_id") == resume["id"]
+
+
+def test_karen_continuation_phrase_variants_use_same_ack_advisory_and_clean_final(store, sample_project: Path, monkeypatch) -> None:
+    advisory_calls: list[str] = []
+    model_prompts: list[str] = []
+    monkeypatch.setattr(
+        store,
+        "_neuroforge_advisory_for",
+        lambda proj, req, **kw: (
+            advisory_calls.append(req),
+            {"ok": True, "compact": "NF-PHRASE", "mode": "debug", "gate": "INCOMPLETE", "checks": {"plan": True, "analyze": True}, "errors": []},
+        )[1],
+    )
+
+    def fake_model(agent, room_arg, project_arg, message_arg, *, run_id=None, run_task_id=None, advisory=None, prompt_override=None):
+        model_prompts.append(prompt_override or "")
+        return adapters_base.AdapterReply(
+            text="I'll continue by checking the current project state to see where the previous work stopped.\n\nEnglish reply is clean.",
+            ok=True,
+            action="super-agent",
+            evidence={},
+        )
+
+    monkeypatch.setattr(store, "_karen_model_reply", fake_model)
+    for index, phrase in enumerate(("carry on", "pick up where we left off")):
+        project = store.create_project({"name": f"Phrase Continue {index}", "path": str(sample_project)})
+        room = store.create_room(project["id"], {"name": f"Phrase room {index}", "kind": "team", "category": "General", "agent_ids": ["agt_karen"]})
+        trigger = store.post_message(room["id"], {"content": "Finish the parser refactor and verify tests", "recipient_id": "agt_karen", "dispatch": False})
+        old_run = store._create_run(kind="karen", title="Parser refactor", project_id=project["id"], room_id=room["id"], trigger_message_id=trigger["id"])
+        store._finish_run(old_run["id"], status="failed", summary="interrupted")
+        advisory_calls.clear()
+        model_prompts.clear()
+        resume = store.post_message(room["id"], {"content": phrase, "recipient_id": "agt_karen", "dispatch": False})
+        replies = store.dispatch_message(resume["id"])
+        messages = store.list_messages(room["id"], limit=80)
+        acks = [m for m in messages if (m.get("artifact") or {}).get("action") == "continuation-ack"]
+        assert len(acks) == 1 and ((acks[0].get("artifact") or {}).get("evidence") or {}).get("message_id") == resume["id"]
+        assert advisory_calls and any("Finish the parser refactor" in text for text in advisory_calls)
+        assert model_prompts and "Finish the parser refactor" in model_prompts[0]
+        assert replies[0]["content"] == "English reply is clean."
+        ids = [m["id"] for m in messages]
+        assert ids.index(acks[0]["id"]) < ids.index(replies[0]["id"])

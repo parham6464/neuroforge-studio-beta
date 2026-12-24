@@ -1,0 +1,122 @@
+{
+  "edition": "beta",
+  "install_dir": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio Beta",
+  "app_pid": 26888,
+  "runtime_pid": 18184,
+  "port": 62416,
+  "runtime_data_dir": "C:\\Users\\10\\AppData\\Roaming\\NeuroForgeStudioBeta\\data",
+  "health": {
+    "status": "ok",
+    "version": "2.0.0-beta.1",
+    "neuroforge_version": "2.0.0-beta.1",
+    "service": "neuroforge-studio-beta"
+  },
+  "runtime": {
+    "frozen": true,
+    "executable": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio Beta\\resources\\runtime\\neuroforge-studio-runtime.exe",
+    "data_dir": "C:\\Users\\10\\AppData\\Roaming\\NeuroForgeStudioBeta\\data",
+    "static_dir": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio Beta\\resources\\renderer",
+    "neuroforge_source": null
+  },
+  "installed_runtime_sha256": "036769fd1437f469a7b9b41cf3a744d7b3d46beff81a20584724ae03e202523e",
+  "repo_runtime_sha256": "036769fd1437f469a7b9b41cf3a744d7b3d46beff81a20584724ae03e202523e",
+  "runtime_hash_matches": true,
+  "installed_renderer_hash": "401850045c50aab76b81e3a11999fa998eef87cc99b3037dfade67696d4056c4",
+  "repo_renderer_hash": "401850045c50aab76b81e3a11999fa998eef87cc99b3037dfade67696d4056c4",
+  "renderer_hash_matches": true,
+  "doctor": {
+    "ok": true,
+    "engine_check": {
+      "ok": true,
+      "required": true,
+      "detail": "NeuroForge 2.0.0-beta.1 bundled"
+    }
+  },
+  "projects_count": 3,
+  "project_names": [
+    "Portfolio",
+    "trading-bot",
+    "Karen Home"
+  ],
+  "mcp_tools": 0,
+  "ui": {
+    "errors": [],
+    "console_errors": [],
+    "url": "http://127.0.0.1:62416/?token=5581a81838e5b0eabe326fbaf4a625ecd18946398ff335c3",
+    "title": "NeuroForge Studio Beta",
+    "theme": "dark",
+    "body_bg": "rgba(0, 0, 0, 0)",
+    "body_chars": 2081,
+    "rail_toggle_count": 1,
+    "has_rail": true,
+    "md_style": null,
+    "screenshot": "docs/evidence/continuation-live-beta.png"
+  },
+  "registry": {
+    "DisplayName": "NeuroForge Studio Beta",
+    "DisplayVersion": "2.0.0-beta.1",
+    "DisplayIcon": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio Beta\\NeuroForge Studio Beta.exe,0",
+    "InstallLocation": ""
+  },
+  "db": {
+    "path": "C:\\Users\\10\\AppData\\Roaming\\NeuroForgeStudioBeta\\data\\studio.db",
+    "sha256_before": "cf297a30e8e02f150ef28e20f8287cdb777b9f58947ff5d61f76cc0b60f2acab",
+    "sha256_after": "cf297a30e8e02f150ef28e20f8287cdb777b9f58947ff5d61f76cc0b60f2acab",
+    "unchanged": true,
+    "stats_before": {
+      "projects": 3,
+      "projects_rooms": 8,
+      "messages": 78,
+      "providers": 7,
+      "agents": 13,
+      "goal_runs": 2,
+      "reference_sources": 4,
+      "schedules": null,
+      "message_content_len": 37105,
+      "project_paths": [
+        "C:\\Users\\10\\NeuroForgeProjects\\Karen Home",
+        "C:\\Users\\10\\AppData\\Roaming\\NeuroForgeStudioBeta\\Portfolio",
+        "E:\\neuroForge-[projects]\\trading-bot"
+      ]
+    },
+    "stats_after": {
+      "projects": 3,
+      "projects_rooms": 8,
+      "messages": 78,
+      "providers": 7,
+      "agents": 13,
+      "goal_runs": 2,
+      "reference_sources": 4,
+      "schedules": null,
+      "message_content_len": 37105,
+      "project_paths": [
+        "C:\\Users\\10\\NeuroForgeProjects\\Karen Home",
+        "C:\\Users\\10\\AppData\\Roaming\\NeuroForgeStudioBeta\\Portfolio",
+        "E:\\neuroForge-[projects]\\trading-bot"
+      ]
+    },
+    "stats_unchanged": true
+  },
+  "checked_at": "2026-12-24T18:48:48Z",
+  "checks": {
+    "health_ok": true,
+    "studio_version_matches": true,
+    "neuroforge_version_matches": true,
+    "runtime_frozen": true,
+    "runtime_hash_matches": true,
+    "renderer_hash_matches": true,
+    "runtime_executable_installed": true,
+    "runtime_data_dir_live": true,
+    "doctor_ok": true,
+    "doctor_engine_ok": true,
+    "registry_version_matches": true,
+    "registry_icon_installed": true,
+    "ui_dark_theme": true,
+    "ui_not_blank": true,
+    "ui_theme_toggle_present": true,
+    "ui_no_errors": true,
+    "db_stats_unchanged": true,
+    "db_hash_unchanged": true
+  },
+  "ok": true
+}

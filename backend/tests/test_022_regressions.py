@@ -61,6 +61,24 @@ def test_opencode_stream_parser_returns_final_text_not_raw_json() -> None:
     assert cli_agents.sanitize_message_content(raw) == "خط اول\nخط دوم"
 
 
+def test_opencode_stream_parser_joins_separate_text_parts_as_readable_paragraphs() -> None:
+    raw = _stream(
+        _event("step_start", {"type": "step-start"}),
+        {"type": "text", "sessionID": "ses_multi", "part": {"id": "prt_1", "type": "text", "text": "پاراگراف اول"}},
+        {"type": "text", "sessionID": "ses_multi", "part": {"id": "prt_1", "type": "text", "text": "پاراگراف اول کامل"}},
+        {"type": "text", "sessionID": "ses_multi", "part": {"id": "prt_2", "type": "text", "text": "پاراگراف دوم"}},
+        _event("step_finish", {"type": "step-finish"}),
+    )
+    info = cli_agents._extract_opencode_stream(raw)
+    assert info["text"] == "پاراگراف اول کامل\n\nپاراگراف دوم"
+
+    no_ids = _stream(
+        {"type": "text", "sessionID": "ses_multi2", "part": {"type": "text", "text": "خط اول"}},
+        {"type": "text", "sessionID": "ses_multi2", "part": {"type": "text", "text": "خط دوم"}},
+    )
+    assert cli_agents._extract_opencode_stream(no_ids)["text"] == "خط اول\n\nخط دوم"
+
+
 def test_truncated_legacy_stream_is_sanitized_to_friendly_notice() -> None:
     raw = _stream(
         _event("step_start", {"type": "step-start"}),

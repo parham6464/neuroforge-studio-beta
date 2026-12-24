@@ -1,0 +1,88 @@
+{
+  "label": "beta",
+  "exe": "D:\\NeuroForge-Studio-Beta\\runtime-dist\\neuroforge-studio-runtime.exe",
+  "exe_sha256": "036769fd1437f469a7b9b41cf3a744d7b3d46beff81a20584724ae03e202523e",
+  "ok": true,
+  "checks": {
+    "runtime_frozen": true,
+    "first_run_failed": true,
+    "model_failed_once": true,
+    "ack_posted_before_model_finishes": true,
+    "ack_is_karen_message": true,
+    "ack_mentions_project_tests_and_stop": true,
+    "ack_includes_previous_work_title": true,
+    "final_not_posted_yet": true,
+    "final_reply_is_clean_result": true,
+    "final_evidence_work_resume": true,
+    "final_evidence_stripped_preamble": true,
+    "final_evidence_targets_failed_run": true,
+    "ack_ordered_before_final": true,
+    "continuation_request_count": true,
+    "model_prompt_has_original_request": true,
+    "model_prompt_has_continuation_instruction": true,
+    "model_prompt_has_neuroforge_advisory": true,
+    "real_neuroforge_advisory_ran": true,
+    "continuation_run_completed": true
+  },
+  "errors": [],
+  "started_at": "2026-12-24T18:53:30Z",
+  "runtime": {
+    "studio_version": "2.0.0-beta.1",
+    "neuroforge_version": "2.0.0-beta.1",
+    "frozen": true,
+    "neuroforge_source": "bundled-runtime"
+  },
+  "karen_before": {
+    "id": "agt_karen",
+    "brain": "prv_ef2d38017f00"
+  },
+  "first_run": {
+    "id": "run_86f4285cf53a",
+    "status": "failed",
+    "title": "The checkout total in calc.py is wrong. Fix it and run the tests."
+  },
+  "first_run_reply": {
+    "id": "msg_4d449a1f450d",
+    "created_at": "2026-12-24T18:53:40+00:00"
+  },
+  "ack_while_model_blocked": {
+    "count": 1,
+    "content": "I'm continuing by checking the current project state and tests to see exactly where the previous work stopped.\nPrevious work: “The checkout total in calc.py is wrong. Fix it and run the tests.”",
+    "sender_name": "Karen"
+  },
+  "ack_message_id": "msg_bd5fa0630243",
+  "ack_created_at": "2026-12-24T18:53:41+00:00",
+  "continue_message_created_at": "2026-12-24T18:53:40+00:00",
+  "final": {
+    "id": "msg_839369205475",
+    "content": "پروژه اصلاح شد و همهٔ تست‌ها سبز هستند.",
+    "created_at": "2026-12-24T18:53:44+00:00",
+    "evidence": {
+      "intent": "work.resume",
+      "continuation": true,
+      "stripped_continuation_preamble": "از بررسی وضعیت فعلی پروژه و تست‌ها ادامه می‌دهم تا ببینم کار قبلی دقیقاً کجا متوقف شده است.",
+      "resume": {
+        "kind": "run",
+        "target_run_id": "run_86f4285cf53a",
+        "target_title": "The checkout total in calc.py is wrong. Fix it and run the tests.",
+        "target_status": "failed",
+        "previous_error": "All replies failed. See task details for the recorded error.",
+        "advisory_request_preview": "Original user request: The checkout total in calc.py is wrong. Fix it and run the tests.\nThe user says “continue”; this continues earlier work and is not a new request.\nPrevious work: The checkout total in calc.py is wrong. Fix it and run the tests. | Previous status: failed | Last stop/error: Failed · attempts=1\nFailed or unfinished parts: Inspect relevant code and files, Make the needed changes, Test and verify the result, Summarize the outcome\nBuild the plan and next steps for continuing this same work from the stopped point: inspect the current project state and tests, do not start over, a"
+      }
+    }
+  },
+  "prompt_stats": {
+    "chars": 6528,
+    "has_original_request": true,
+    "has_neuroforge_block": true,
+    "has_continuation_block": true
+  },
+  "continuation_run": {
+    "id": "run_20894f1b92cb",
+    "status": "completed",
+    "advisory_tasks": 1,
+    "advisory_detail": "مرور درخواست و بررسی اولیه انجام شد · NeuroForge real plan+analyze",
+    "advisory_result_preview": "NeuroForge real runs for this prompt: sources=plan+analyze; full evidence report below.\nmode=debug; intent=debug; gate=INCOMPLETE\ngoal=Original user request: The checkout total in calc.py is wrong. Fix it and run the tests. The user says “continue”; this continues earlier work and is not a new request. Previous work: The checkout total in calc.py is wr…\nsteps: 1. NF-02 · Project intelligence — Open `02_project_intelligence/CONTEXT.md`. produce fresh, evidence-backed facts about the target project without editing it. | 2. NF-16 · Adaptive Exploration & Anti-Fixation (AEAF) — Open `15_adaptive_exploration/CONTEXT.md`. keep the user's objective stable while making the agent's interpretations, assumptions, strategies and experiments revisable, … | 3. NF-15 · Precision Engineering & Safe Modification (PESM) — Open `14_precision_engineering/CONTEXT.md`. make every change to an existing or live"
+  },
+  "finished_at": "2026-12-24T18:53:45Z"
+}
