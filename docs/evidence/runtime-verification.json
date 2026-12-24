@@ -4,8 +4,11 @@
     "version": true,
     "engine_identity": true,
     "cli_plan_persian_json": true,
-    "mcp_stdio_14_tools": true,
+    "mcp_stdio_19_tools": true,
     "mcp_real_tool_call": true,
+    "mcp_ere_tool_call": true,
+    "frozen_ere_cli": true,
+    "frozen_ere_planner_block": true,
     "frozen_serve_health": true,
     "frozen_runtime_mode": true,
     "frozen_mcp_command": true,
@@ -21,14 +24,19 @@
   },
   "mcp": {
     "tools": [
+      "aeaf",
       "analyze",
+      "dsi",
+      "ere",
       "impact",
       "improve",
       "inspect",
       "maturity",
       "memory_search",
       "mission_status",
+      "pesm",
       "plan",
+      "pxi",
       "record_decision",
       "repair",
       "research_latest",
@@ -36,7 +44,8 @@
       "tech_recommend",
       "verify"
     ],
-    "analyze_json_chars": 1103
+    "analyze_json_chars": 1092,
+    "ere_json_chars": 2931
   },
   "voice": {
     "stt_engine": "vosk-local",
@@ -47,6 +56,6 @@
   "runtime_info": {
     "version": "2.0.0-beta.1",
     "source": "bundled-runtime",
-    "tools": 14
+    "tools": 19
   }
 }

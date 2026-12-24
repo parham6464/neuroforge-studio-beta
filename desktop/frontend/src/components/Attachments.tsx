@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, Download, FileText, Film, Loader2, Music, Paperclip, X } from 'lucide-react';
+import { AlertTriangle, Download, FileText, Film, Loader2, Music, Paperclip, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { downloadFile, fetchBlobUrl, fetchTextFile, formatError, withToken } from '../lib/api';
 import type { Attachment } from '../lib/types';
 import { MarkdownView } from './MarkdownView';
@@ -28,7 +28,7 @@ function isTextAttachment(att: Attachment): boolean {
 }
 
 function attachmentDownloadPath(att: Attachment): string {
-  return att.download_url || `${att.url}${att.url.includes('?') ? '&' : '?'}download=1`;
+  return att.download_url || `${att.url.replace(/\/$/, '')}/download`;
 }
 
 interface PreviewState {
@@ -37,6 +37,7 @@ interface PreviewState {
   error?: string;
   text?: string;
   blobUrl?: string;
+  zoomed?: boolean;
 }
 
 export function AttachmentList({ attachments, tone = 'light' }: { attachments?: Attachment[]; tone?: 'light' | 'dark' }) {
@@ -75,7 +76,7 @@ export function AttachmentList({ attachments, tone = 'light' }: { attachments?: 
 
   const openPreview = async (att: Attachment) => {
     setActionError('');
-    setPreview({ att, loading: true });
+    setPreview({ att, loading: true, zoomed: false });
     try {
       if (isTextAttachment(att)) {
         const text = await fetchTextFile(att.url);
@@ -125,7 +126,17 @@ export function AttachmentList({ attachments, tone = 'light' }: { attachments?: 
       );
     }
     if (preview.blobUrl && preview.att.kind === 'image') {
-      return <img className="nf-att-preview-image" src={preview.blobUrl} alt={preview.att.name} />;
+      return (
+        <button
+          type="button"
+          className={`nf-att-preview-image-btn ${preview.zoomed ? 'zoomed' : ''}`}
+          onClick={() => setPreview((current) => (current ? { ...current, zoomed: !current.zoomed } : current))}
+          title={preview.zoomed ? 'برای کوچک‌کردن دوباره کلیک کن' : 'برای بزرگ‌نمایی کلیک کن'}
+          aria-label={preview.zoomed ? 'کوچک‌کردن تصویر' : 'بزرگ‌نمایی تصویر'}
+        >
+          <img className="nf-att-preview-image" src={preview.blobUrl} alt={preview.att.name} />
+        </button>
+      );
     }
     if (preview.blobUrl && preview.att.kind === 'pdf') {
       return <iframe className="nf-att-preview-frame" src={preview.blobUrl} title={preview.att.name} />;
@@ -208,12 +219,17 @@ export function AttachmentList({ attachments, tone = 'light' }: { attachments?: 
       {actionError && <div className="nf-attachment-error" role="alert">{actionError}</div>}
       {preview && createPortal(
         <div className="nf-att-preview-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closePreview(); }}>
-          <div className="nf-att-preview-panel" role="dialog" aria-modal="true" aria-label={`پیش‌نمایش ${preview.att.name}`}>
+          <div className={`nf-att-preview-panel ${preview.zoomed ? 'zoomed' : ''}`} role="dialog" aria-modal="true" aria-label={`پیش‌نمایش ${preview.att.name}`}>
             <header className="nf-att-preview-head">
               <div className="grow">
                 <strong>{preview.att.name}</strong>
                 <small>{preview.att.kind === 'pdf' ? 'PDF' : (preview.att.mime || 'file')} · {formatBytes(preview.att.size)}</small>
               </div>
+              {preview.att.kind === 'image' && preview.blobUrl && (
+                <button type="button" className="btn btn-sm" onClick={() => setPreview((current) => (current ? { ...current, zoomed: !current.zoomed } : current))} aria-label={preview.zoomed ? 'کوچک‌کردن تصویر' : 'بزرگ‌نمایی تصویر'}>
+                  {preview.zoomed ? <ZoomOut size={13} /> : <ZoomIn size={13} />} {preview.zoomed ? 'کوچک‌تر' : 'بزرگ‌تر'}
+                </button>
+              )}
               <button type="button" className="btn btn-sm btn-accent" onClick={() => void download(preview.att)} disabled={downloadingId === preview.att.id}>
                 {downloadingId === preview.att.id ? <Loader2 size={13} className="spin" /> : <Download size={13} />} دانلود
               </button>

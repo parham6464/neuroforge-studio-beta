@@ -8,6 +8,7 @@ NeuroForgeBridge and execute the real NeuroForge package.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import mimetypes
@@ -21,6 +22,7 @@ import threading
 import time
 import uuid
 from collections import OrderedDict, deque
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -620,11 +622,34 @@ class StudioStore:
 
     def delete_room(self, room_id: str) -> dict[str, Any]:
         room = self.get_room(room_id)
-        # keep messages soft? Studio owns this data; explicit deletion removes the room.
-        for table in ("messages", "session_events", "sessions", "room_agents"):
+        active_goal = self.db.query_one(
+            "SELECT id FROM goal_runs WHERE room_id = ? AND status IN ('running','pausing','stopping') LIMIT 1",
+            (room_id,),
+        )
+        if active_goal:
+            raise ValueError("این اتاق به یک حالت هدف در حال اجرا وصل است؛ اول Goal Mode را متوقف یا متوقف موقت کن.")
+        active_run = self.db.query_one(
+            "SELECT id FROM runs WHERE room_id = ? AND status IN ('running','queued','waiting_input') LIMIT 1",
+            (room_id,),
+        )
+        if active_run:
+            raise ValueError("این اتاق یک اجرای فعال دارد؛ اول آن را متوقف کن و بعد اتاق را حذف کن.")
+        run_ids = [row["id"] for row in self.db.query("SELECT id FROM runs WHERE room_id = ?", (room_id,))]
+        for run_id in run_ids:
+            self.db.execute("DELETE FROM run_todos WHERE run_id = ?", (run_id,))
+            self.db.execute("DELETE FROM run_tasks WHERE run_id = ?", (run_id,))
+        self.db.execute("DELETE FROM runs WHERE room_id = ?", (room_id,))
+        self.db.execute("DELETE FROM interactions WHERE room_id = ?", (room_id,))
+        for table in ("messages", "session_events", "sessions", "room_agents", "attachments", "cli_sessions", "room_summaries"):
             self.db.execute(f"DELETE FROM {table} WHERE room_id = ?", (room_id,))
+        for table in ("tasks", "goal_runs", "scheduled_jobs", "infinity_runs", "timeline_events"):
+            self.db.execute(f"UPDATE {table} SET room_id = NULL WHERE room_id = ?", (room_id,))
         self.db.execute("DELETE FROM projects_rooms WHERE id = ?", (room_id,))
-        self.add_timeline(project_id=room["project_id"], type="room.deleted", title=f"Room deleted: {room['name']}", payload={"room_id": room_id})
+        try:
+            shutil.rmtree(self.settings.data_dir / "attachments" / room_id, ignore_errors=True)
+        except OSError:
+            pass
+        self.add_timeline(project_id=room["project_id"], type="room.deleted", title=f"Room deleted: {room['name']}", payload={"room_id": room_id, "name": room["name"]})
         self.emit("rooms.changed", {"project_id": room["project_id"], "room_id": room_id})
         return {"deleted": room_id}
 
@@ -670,14 +695,26 @@ class StudioStore:
         item["attachments"] = self.list_attachments(item["id"])
         return item
 
-    def list_messages(self, room_id: str, limit: int = 300, *, include_internal: bool = True) -> list[dict[str, Any]]:
+    def list_messages(self, room_id: str, limit: int = 300, *, before: str | None = None, include_internal: bool = True, include_subagent: bool = False) -> list[dict[str, Any]]:
         self.get_room(room_id)
-        rows = self.db.query(
-            "SELECT * FROM (SELECT rowid AS rid, * FROM messages WHERE room_id = ? ORDER BY rowid DESC LIMIT ?) ORDER BY rid ASC",
-            (room_id, max(1, min(int(limit), 1000))),
-        )
+        capped = max(1, min(int(limit), 1000))
+        if before:
+            anchor = self.db.query_one("SELECT rowid AS rid FROM messages WHERE id = ? AND room_id = ?", (before, room_id))
+            if not anchor:
+                return []
+            rows = self.db.query(
+                "SELECT * FROM (SELECT rowid AS rid, * FROM messages WHERE room_id = ? AND rowid < ? ORDER BY rowid DESC LIMIT ?) ORDER BY rid ASC",
+                (room_id, int(anchor["rid"]), capped),
+            )
+        else:
+            rows = self.db.query(
+                "SELECT * FROM (SELECT rowid AS rid, * FROM messages WHERE room_id = ? ORDER BY rowid DESC LIMIT ?) ORDER BY rid ASC",
+                (room_id, capped),
+            )
         for row in rows:
             row.pop("rid", None)
+        if not include_subagent:
+            rows = [row for row in rows if str(row.get("kind") or "") not in {"subagent_message", "subagent_cleanup"}]
         if not include_internal:
             internal_ids = self._internal_agent_ids()
             if internal_ids:
@@ -775,6 +812,26 @@ class StudioStore:
         except Exception as exc:
             self.emit("dispatch.error", {"message_id": message_id, "error": f"{type(exc).__name__}: {exc}"})
 
+    def _mentioned_agents(self, message: dict[str, Any]) -> list[dict[str, Any]]:
+        content = str(message.get("content") or "")
+        if not content:
+            return []
+        found: list[dict[str, Any]] = []
+        for agent in self.list_agents():
+            if agent.get("internal") or agent.get("id") == KAREN_ID:
+                continue
+            if agent.get("status") in {"paused", "disabled", "offline"}:
+                continue
+            name = str(agent.get("name") or "").strip()
+            if len(name) < 2:
+                continue
+            escaped = re.escape(name)
+            explicit = re.search(rf"@{escaped}(?![\w\u0600-\u06FF])", content, re.IGNORECASE)
+            word = re.search(rf"(?<![\w\u0600-\u06FF]){escaped}(?![\w\u0600-\u06FF])", content, re.IGNORECASE)
+            if explicit or word:
+                found.append(agent)
+        return found
+
     def _select_recipients(self, message: dict[str, Any]) -> list[dict[str, Any]]:
         room = self.get_room(message["room_id"])
         member_ids = {agent["id"] for agent in room.get("agents") or []}
@@ -782,8 +839,25 @@ class StudioStore:
             agent = self._get_agent(message["recipient_id"])
             # Karen is the central Super Agent with access to every room; every
             # other agent only answers in rooms/projects it was added to.
-            return [agent] if agent["id"] == KAREN_ID or agent["id"] in member_ids else []
+            if not (agent["id"] == KAREN_ID or agent["id"] in member_ids):
+                return []
+            selected = [agent]
+            seen_ids = {agent["id"]}
+            # Even in a direct Karen chat, @mentions pull teammates into this run
+            # (run-scoped collaboration) without requiring a shared room first.
+            for extra in self._mentioned_agents(message):
+                if extra["id"] not in seen_ids:
+                    selected.append(extra)
+                    seen_ids.add(extra["id"])
+            return selected
         agents = [agent for agent in room["agents"] if agent["status"] not in {"paused", "disabled", "offline"}]
+        seen = {agent["id"] for agent in agents}
+        # @Agent mentions (or an exact agent name) create a run-scoped collaboration
+        # group even when that agent is not a member of this room; no shared room is required.
+        for extra in self._mentioned_agents(message):
+            if extra["id"] not in seen:
+                agents.append(extra)
+                seen.add(extra["id"])
         return agents
 
     def _get_agent(self, agent_id: str) -> dict[str, Any]:
@@ -845,7 +919,7 @@ class StudioStore:
         try:
             default_timeout = 60 if is_cli else 20
             timeout_high = 120 if is_cli else 60
-            max_tokens = max(64, min(600, int(raw.get("max_tokens") or 220)))
+            max_tokens = max(64, min(10000, int(raw.get("max_tokens") or 220)))
             timeout = max(5, min(timeout_high, int(raw.get("timeout_seconds") or default_timeout)))
             context_chars = max(800, min(8000, int(raw.get("context_chars") or 3500)))
         except (TypeError, ValueError):
@@ -926,7 +1000,7 @@ class StudioStore:
         model: str,
         system: str,
         user: str,
-        max_tokens: int = 600,
+        max_tokens: int = 10000,
         timeout: int = 45,
         purpose: str = "studio_aux",
         session_id: str = "",
@@ -950,7 +1024,7 @@ class StudioStore:
                 timeout_int = max(5, int(timeout))
                 max_tokens_int = max(32, int(max_tokens))
             except (TypeError, ValueError):
-                timeout_int, max_tokens_int = 45, 600
+                timeout_int, max_tokens_int = 45, 10000
             started = time.perf_counter()
             if is_cli:
                 prompt = f"{system}\n\n{user}"
@@ -1342,11 +1416,20 @@ class StudioStore:
                     reply = AdapterReply(text="This agent has no CLI provider configured.", ok=False, action="external-cli", evidence={"status": "not_executed", "retryable": False})
                 else:
                     model = str(agent.get("model") or (provider.get("config") or {}).get("default_model") or "")
+                    concurrent_turn = False
+                    if run_id:
+                        try:
+                            busy_row = self.db.query_one("SELECT COUNT(*) AS n FROM runs WHERE room_id = ? AND id != ? AND status IN ('running','waiting_input')", (room["id"], run_id))
+                            concurrent_turn = int((busy_row or {}).get("n") or 0) > 0
+                        except Exception:
+                            concurrent_turn = False
                     stored_session = self._get_cli_session(provider["id"], agent["id"], room["id"])
-                    session_reused = bool(stored_session and provider.get("kind") == "opencode")
+                    session_reused = bool(stored_session and provider.get("kind") == "opencode" and not concurrent_turn)
                     prompt = context["cli_session_prompt"] if session_reused else context["cli_prompt"]
                     attempts = {"count": 0}
-                    current_session = stored_session
+                    # Parallel turns for the same room/agent must not share one resumable
+                    # CLI session concurrently; only the normal single turn reuses/saves it.
+                    current_session = "" if concurrent_turn else stored_session
                     opencode = str(provider.get("kind") or "") == "opencode"
 
                     cli_visual_attachments = [path for path in ((context.get("visuals") or {}).get("image_paths") or []) if Path(path).is_file()][:4] if provider.get("kind") == "opencode" else []
@@ -1406,7 +1489,7 @@ class StudioStore:
                             on_retry=on_retry_cli,
                         )
                         new_session = str(reply.evidence.get("session_id") or "")
-                        if new_session and opencode:
+                        if new_session and opencode and not concurrent_turn:
                             current_session = new_session
                             try:
                                 self._save_cli_session(provider["id"], agent["id"], room["id"], new_session)
@@ -1531,7 +1614,18 @@ class StudioStore:
                 evidence={"status": "failed", "retryable": False, "raw_error": raw_error, "friendly_error": True},
             )
         finally:
-            self._set_agent_status(agent["id"], "idle", "")
+            still_busy = False
+            if run_id:
+                try:
+                    rows_busy = self.db.query(
+                        "SELECT meta_json FROM runs WHERE status IN ('running','waiting_input') AND room_id = ? AND id != ?",
+                        (room["id"], run_id),
+                    )
+                    still_busy = any(agent["id"] in ((_loads(item.get("meta_json"), {}) or {}).get("target_agent_ids") or []) for item in rows_busy)
+                except Exception:
+                    still_busy = False
+            if not still_busy:
+                self._set_agent_status(agent["id"], "idle", "")
         if consultant_meta is not None:
             reply.evidence["consultant"] = consultant_meta
         if enhancer_meta is not None:
@@ -1549,6 +1643,189 @@ class StudioStore:
                 except Exception:
                     pass
         return reply
+
+    def _active_subagents(self, parent_agent_id: str) -> list[dict[str, Any]]:
+        rows = self.db.query("SELECT * FROM agents WHERE parent_agent_id = ? ORDER BY created_at ASC, rowid ASC", (parent_agent_id,))
+        result = []
+        for row in rows:
+            child = self._agent_from_row(row)
+            if child.get("status") not in {"paused", "disabled", "offline"}:
+                result.append(child)
+        return result
+
+    def _start_subagent_huddle(self, parent: dict[str, Any], children: list[dict[str, Any]], room: dict[str, Any], project: dict[str, Any] | None, message: dict[str, Any], run_id: str | None, advisory: dict[str, Any] | None, cancel_event: threading.Event | None, language: str) -> dict[str, Any]:
+        job: dict[str, Any] = {"parent": parent, "children": children, "done": threading.Event(), "result": None, "error": ""}
+
+        def worker() -> None:
+            try:
+                job["result"] = self._run_subagent_huddle(parent, children, room, project, message, run_id, advisory, cancel_event, language)
+            except Exception as exc:
+                job["error"] = f"{type(exc).__name__}: {exc}"[:400]
+            finally:
+                job["done"].set()
+
+        threading.Thread(target=worker, daemon=True, name=f"subagent-huddle-{parent['id']}").start()
+        return job
+
+    def _run_subagent_huddle(self, parent: dict[str, Any], children: list[dict[str, Any]], room: dict[str, Any], project: dict[str, Any] | None, message: dict[str, Any], run_id: str | None, advisory: dict[str, Any] | None, cancel_event: threading.Event | None, language: str) -> dict[str, Any]:
+        fa = language == "fa"
+        brief = str(message.get("content") or "")[:1800]
+        siblings = ", ".join(f"{child['name']} ({child.get('role') or 'Subagent'})" for child in children)
+        notes: list[dict[str, Any]] = []
+        round_summaries: list[dict[str, Any]] = []
+        for round_no in (1, 2):
+            if cancel_event is not None and cancel_event.is_set():
+                break
+            prior = ""
+            if round_no == 2:
+                prior = "\n".join(f"- {item['name']}: {item['text'][:600]}" for item in notes if item["round"] == 1 and item.get("text"))
+            def call(child: dict[str, Any], _round: int = round_no, _prior: str = prior) -> dict[str, Any]:
+                if cancel_event is not None and cancel_event.is_set():
+                    return {"id": child["id"], "name": child["name"], "role": child.get("role") or "Subagent", "round": _round, "ok": False, "text": "", "cancelled": True}
+                if _round == 1:
+                    prompt = (
+                        f"[Background subagent sync - round 1]\n"
+                        f"You are subagent {child['name']} ({child.get('role') or 'Subagent'}) under lead Agent {parent['name']}. "
+                        f"Sibling subagents in this background huddle: {siblings}.\n"
+                        f"User request being worked on: {brief}\n"
+                        "Send 2-4 concise lines to your sibling subagents: what you will check/do, which files or modules you own, main risks, and what the lead/peers should know. "
+                        "Do not address the user and do not write a final answer. This message is an internal background progress sync."
+                    )
+                else:
+                    prompt = (
+                        f"[Background subagent sync - round 2]\n"
+                        f"You are subagent {child['name']} ({child.get('role') or 'Subagent'}) under lead Agent {parent['name']}. "
+                        f"Sibling notes from round 1:\n{_prior}\n\n"
+                        f"Original user request: {brief}\n"
+                        "Respond to your siblings' progress: confirm overlap/ownership, resolve conflicts, state your synced next step and any temporary artifact you will clean up. "
+                        "Keep it to 2-4 concise lines. Do not address the user; remain a background subagent."
+                    )
+                try:
+                    reply = self._invoke_agent(child, room, project, message, run_id=run_id, run_task_id=None, advisory=advisory, prompt_override=prompt)
+                    text = re.sub(r"\s+", " ", str(reply.text or "")).strip()[:1200]
+                    ok = bool(reply.ok and text)
+                    if ok:
+                        self._insert_message(
+                            room["id"],
+                            sender_type="agent",
+                            sender_id=child["id"],
+                            sender_name=child["name"],
+                            recipient_id=parent["id"],
+                            kind="subagent_message",
+                            content=text,
+                            artifact={"background": True, "subagent_sync": True, "round": _round, "parent_agent_id": parent["id"], "subagent_id": child["id"], "ok": True},
+                            requires_response=False,
+                            timeline=False,
+                        )
+                    return {"id": child["id"], "name": child["name"], "role": child.get("role") or "Subagent", "round": _round, "ok": ok, "text": text, "cancelled": bool((reply.evidence or {}).get("cancelled"))}
+                except Exception as exc:
+                    return {"id": child["id"], "name": child["name"], "role": child.get("role") or "Subagent", "round": _round, "ok": False, "text": "", "error": f"{type(exc).__name__}: {exc}"[:200]}
+
+            with ThreadPoolExecutor(max_workers=max(1, min(4, len(children)))) as pool:
+                results = list(pool.map(call, children))
+            notes.extend(results)
+            round_summaries.append({"round": round_no, "ok": sum(1 for item in results if item.get("ok")), "total": len(results)})
+        transcript = "\n".join(
+            f"- [{item['round']}] {item['name']} ({item['role']}): {item['text']}" if item.get("ok") else f"- [{item['round']}] {item['name']} ({item['role']}): (no usable sync note)"
+            for item in notes
+        )[:5000]
+        return {"status": "completed", "subagent_count": len(children), "rounds": round_summaries, "notes": notes, "transcript": transcript, "language": "fa" if fa else "en"}
+
+    def _finish_subagent_huddles(self, jobs: list[dict[str, Any]], room: dict[str, Any], project: dict[str, Any] | None, message: dict[str, Any], run_id: str | None, advisory: dict[str, Any] | None, cancel_event: threading.Event | None, language: str) -> None:
+        if not jobs or run_id is None:
+            return
+        fa = language == "fa"
+        summaries: list[dict[str, Any]] = []
+        for job in jobs:
+            parent = job["parent"]
+            children = job["children"]
+            done = job["done"]
+            timed_out = not done.wait(timeout=60)
+            result = job.get("result") or {}
+            entry: dict[str, Any] = {
+                "parent_agent_id": parent["id"],
+                "parent_name": parent["name"],
+                "subagent_ids": [child["id"] for child in children],
+                "subagent_names": [child["name"] for child in children],
+                "status": "timed_out" if timed_out else ("error" if job.get("error") else "completed"),
+                "rounds": result.get("rounds") or [],
+                "error": job.get("error") or "",
+            }
+            if cancel_event is not None and cancel_event.is_set():
+                entry["status"] = "cancelled"
+                summaries.append(entry)
+                continue
+            if timed_out or job.get("error"):
+                summaries.append(entry)
+                continue
+            notes_text = str(result.get("transcript") or "")
+            entry["notes_count"] = len(result.get("notes") or [])
+            if not notes_text:
+                summaries.append(entry)
+                continue
+            cleanup_title = "Lead Agent: همگام‌سازی و پاک‌سازی نهایی" if fa else "Lead Agent: final sync & cleanup"
+            cleanup_task = self._add_run_task(
+                run_id,
+                cleanup_title,
+                detail=("جمع‌بندی چت پس‌زمینهٔ subagentها، رفع تداخل و پاک‌سازی امن آثار موقت" if fa else "Summarize background subagent chat, resolve overlap and safely clean run-created temporary artifacts"),
+                owner_agent_id=parent["id"],
+                status="in_progress",
+                progress=25,
+            )
+            cleanup_prompt = (
+                f"[Lead Agent final sync & cleanup]\n"
+                f"You are the lead Agent {parent['name']} ({parent.get('role') or 'Agent'}). Your subagents ({', '.join(child['name'] for child in children)}) talked in the background to sync their progress on the user's request.\n"
+                f"Original user request: {str(message.get('content') or '')[:1600]}\n\n"
+                f"Background subagent sync transcript:\n{notes_text}\n\n"
+                "As the lead, review and reconcile their progress, resolve overlaps/conflicts, and perform a final safe cleanup: remove only temporary/debug artifacts created by this run or its subagents inside the project, keep all real deliverables, tests and user files intact. "
+                "Do not delete unrelated files, installed artifacts, user data or anything outside the project. Summarize in 2-4 concise lines what was synced, any conflicts resolved, and exactly what was cleaned (or say no cleanup was needed). Do not address the user as a separate final answer; this is internal lead cleanup evidence."
+            )
+            try:
+                cleanup_reply = self._invoke_agent(parent, room, project, message, run_id=run_id, run_task_id=None, advisory=advisory, prompt_override=cleanup_prompt)
+                cleanup_text = re.sub(r"\s+", " ", str(cleanup_reply.text or "")).strip()[:1600]
+                cleanup_ok = bool(cleanup_reply.ok and cleanup_text)
+            except Exception as exc:
+                cleanup_text = ""
+                cleanup_ok = False
+                entry["cleanup_error"] = f"{type(exc).__name__}: {exc}"[:240]
+            cleanup_message = None
+            if cleanup_text:
+                try:
+                    cleanup_message = self._insert_message(
+                        room["id"],
+                        sender_type="agent",
+                        sender_id=parent["id"],
+                        sender_name=parent["name"],
+                        recipient_id="all",
+                        kind="subagent_cleanup",
+                        content=cleanup_text,
+                        artifact={"background": True, "subagent_sync": True, "cleanup": True, "parent_agent_id": parent["id"], "subagent_count": len(children), "ok": cleanup_ok},
+                        requires_response=False,
+                        timeline=False,
+                    )
+                except Exception:
+                    cleanup_message = None
+            if self._run_task_exists(cleanup_task["id"]):
+                self._update_run_task(
+                    cleanup_task["id"],
+                    status="done" if cleanup_ok else "failed",
+                    progress=100 if cleanup_ok else 85,
+                    detail=("لید ایجنت چت پس‌زمینه را جمع‌بندی و پاک‌سازی امن را انجام داد" if fa else "Lead reviewed the background sync and completed safe cleanup"),
+                    result=(cleanup_text or entry.get("cleanup_error") or "No cleanup summary")[:1200],
+                )
+            entry.update({"cleanup_status": "completed" if cleanup_ok else "failed", "cleanup_summary": cleanup_text[:1200], "cleanup_message_id": (cleanup_message or {}).get("id") or "", "cleanup_task_id": cleanup_task["id"]})
+            self.add_timeline(
+                project_id=room.get("project_id"),
+                room_id=room["id"],
+                agent_id=parent["id"],
+                type="subagent.synced",
+                title=f"Subagent background sync + lead cleanup: {parent['name']}",
+                detail=f"{len(children)} subagent(s), {len(result.get('notes') or [])} sync note(s); cleanup={'done' if cleanup_ok else 'failed'}",
+                payload={"run_id": run_id, "parent_agent_id": parent["id"], "subagent_ids": entry["subagent_ids"], "cleanup_status": entry["cleanup_status"], "cleanup_message_id": entry["cleanup_message_id"]},
+            )
+            summaries.append(entry)
+        if summaries:
+            self._merge_run_meta(run_id, {"subagent_sync": summaries})
 
     def _post_agent_reply(self, room: dict[str, Any], agent: dict[str, Any], reply: AdapterReply, *, recipient_id: str = "all", kind: str | None = None) -> dict[str, Any]:
         if kind is not None:
@@ -1733,7 +2010,7 @@ class StudioStore:
         language = reply_style.detect_language(message.get("content") or "")
         if kind is None:
             kind = "karen" if len(targets) == 1 and targets[0].get("id") == KAREN_ID else "chat"
-        meta: dict[str, Any] = {"retries": 0, "context": {}, "queue_key": self._dispatch_key(room["id"], targets)}
+        meta: dict[str, Any] = {"retries": 0, "context": {}, "queue_key": self._dispatch_key(room["id"], targets), "target_agent_ids": [agent["id"] for agent in targets], "collaborator_ids": [agent["id"] for agent in targets if agent["id"] not in {item["id"] for item in room.get("agents") or []}]}
         artifact = message.get("artifact") if isinstance(message.get("artifact"), dict) else {}
         if artifact.get("origin"):
             meta["origin"] = artifact.get("origin")
@@ -1899,23 +2176,15 @@ class StudioStore:
                 if run.get("trigger_message_id") != message_id and run.get("status") in {"running", "waiting_input"}:
                     active = run
                     break
-        key = self._dispatch_key(room["id"], targets)
         extra_meta: dict[str, Any] = {}
         if active is not None:
             extra_meta.update({"side_added_to": active["id"], "parent_run_id": active["id"]})
-        run, _specs = self._create_run_with_todos(message, room, project, targets, status="queued", extra_meta=extra_meta)
-        with self._dispatch_cv:
-            if key in self._dispatch_busy:
-                self._dispatch_queues.setdefault(key, deque()).append(message_id)
-                queued = True
-            else:
-                self._dispatch_busy.add(key)
-                queued = False
+        # Do not serialize messages through a queue: every new user message runs
+        # immediately in its own run/thread so quick questions answer now and
+        # side additions can update project tasks concurrently.
+        run, _specs = self._create_run_with_todos(message, room, project, targets, status="running", extra_meta=extra_meta)
         self.emit("run.updated", {"run": self.get_run(run["id"])})
-        if queued:
-            self._post_queue_ack(room, targets[0], message, run, active if side_add else None)
-            return
-        threading.Thread(target=self._dispatch_key_worker, args=(key, message_id), daemon=True, name=f"dispatch-{key[:24]}").start()
+        threading.Thread(target=self._dispatch_key_worker, args=(f"{room['id']}|{message_id}", message_id), daemon=True, name=f"dispatch-{message_id[:16]}").start()
 
     def _dispatch_key_worker(self, key: str, first_message_id: str) -> None:
         next_message_id: str | None = first_message_id
@@ -1943,6 +2212,12 @@ class StudioStore:
         if not targets:
             self._session_event(room["active_session_id"], room["id"], "dispatch.empty", {"message_id": message_id})
             return []
+        member_ids_now = {agent["id"] for agent in room.get("agents") or []}
+        extra_collaborators = [agent for agent in targets if agent["id"] not in member_ids_now]
+        if extra_collaborators:
+            # Run-scoped collaboration: mentioned teammates take part in this run's
+            # context and peer handoffs without mutating room membership.
+            room = {**room, "agents": [*(room.get("agents") or []), *extra_collaborators]}
         try:
             self._maybe_ingest_chat_references(room, project, message, targets)
         except Exception:
@@ -1959,7 +2234,8 @@ class StudioStore:
             else:
                 run = self._emit_run(run_id)
         else:
-            run, _specs = self._create_run_with_todos(message, room, project, targets, status="running")
+            extra_meta = {"collaborator_ids": [agent["id"] for agent in extra_collaborators]} if extra_collaborators else None
+            run, _specs = self._create_run_with_todos(message, room, project, targets, status="running", extra_meta=extra_meta)
             run_id = run["id"]
         cancel_event = self._run_cancel_events.get(run_id)
         if cancel_event is None:
@@ -2015,10 +2291,14 @@ class StudioStore:
         initial_replies: list[dict[str, Any]] = []
         pending_peers: list[dict[str, Any]] = []
         waiting_interactions: list[dict[str, Any]] = []
+        huddle_jobs: list[dict[str, Any]] = []
         todo_cursor = 1
         for agent in targets:
             if cancel_event.is_set():
                 break
+            subagent_children = self._active_subagents(agent["id"])
+            if len(subagent_children) >= 2:
+                huddle_jobs.append(self._start_subagent_huddle(agent, subagent_children, room, project, message, run_id, advisory, cancel_event, language))
             turn_todo: dict[str, Any] | None = None
             if todo_cursor < len(todo_rows):
                 turn_todo = todo_rows[todo_cursor]
@@ -2098,6 +2378,9 @@ class StudioStore:
             self._update_run_task(peer_task["id"], status="done" if peer_reply.ok else "failed", progress=100, result=peer_reply.text[:500], detail=(("پاسخ داده شد" if peer_reply.ok else "انجام نشد") if fa else f"Peer reply from {target['name']} to {sender['name']}"))
             for target_name, content in peers:
                 pending_peers.append({"sender": target, "target_name": target_name, "content": content, "depth": int(item.get("depth") or 0) + 1, "source": posted_reply})
+
+        if huddle_jobs and not cancel_event.is_set():
+            self._finish_subagent_huddles(huddle_jobs, room, project, message, run_id, advisory, cancel_event, language)
 
         failed_initial = [item for item in initial_replies if not (item.get("artifact") or {}).get("ok")]
         if cancel_event.is_set():
@@ -2278,7 +2561,7 @@ class StudioStore:
             "enabled": True,
             "provider_id": provider_id,
             "model": model[:200],
-            "max_tokens": bounded("max_tokens", 220, 64, 600),
+            "max_tokens": bounded("max_tokens", 220, 64, 10000),
             "timeout_seconds": bounded("timeout_seconds", timeout_default, timeout_low, timeout_high),
             "context_chars": bounded("context_chars", 3500, 800, 8000),
         }
@@ -2326,6 +2609,13 @@ class StudioStore:
         name = str(data.get("name") or "").strip()
         if not name:
             raise ValueError("Agent name is required.")
+        parent_agent_id: str | None = None
+        raw_parent = data.get("parent_agent_id")
+        if raw_parent:
+            parent = self._get_agent(str(raw_parent))
+            if parent.get("internal"):
+                raise ValueError("Internal NeuroForge backend roles cannot be a subagent parent.")
+            parent_agent_id = parent["id"]
         provider_id = data.get("provider_id")
         provider = None
         if provider_id:
@@ -2346,10 +2636,13 @@ class StudioStore:
             model = config_default or next((str(item) for item in (provider.get("models") or []) if str(item).startswith(("opencode-go/", "opencode/"))), "")
         if not model and engine in {"openai-compatible", "ollama-local"}:
             raise ValueError("Model name is required for HTTP model providers. Test the provider first to discover its models.")
-        visibility = str(data.get("subagent_visibility") or "unavailable")
+        visibility = str(data.get("subagent_visibility") or ("full" if parent_agent_id else "unavailable"))
         if visibility not in {"full", "partial", "unavailable"}:
             raise ValueError("subagent_visibility must be full, partial or unavailable.")
         config = dict(data.get("config") or {})
+        if parent_agent_id:
+            config["subagent"] = True
+            config["parent_agent_id"] = parent_agent_id
         if "consultant" in config:
             normalized_consultant = self._normalize_consultant_config(config.get("consultant"))
             if normalized_consultant is None:
@@ -2379,10 +2672,14 @@ class StudioStore:
         ts = now()
         self.db.execute(
             "INSERT INTO agents (id,name,engine,provider_id,model,role,status,current_task,parent_agent_id,subagent_visibility,config_json,capabilities_json,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (agent_id, name[:120], engine, provider_id, model, str(data.get("role") or "Engineer")[:60], "idle", "", None, visibility, _dumps(config), _dumps(capabilities), ts),
+            (agent_id, name[:120], engine, provider_id, model, str(data.get("role") or "Engineer")[:60], "idle", "", parent_agent_id, visibility, _dumps(config), _dumps(capabilities), ts),
         )
-        self.add_timeline(type="agent.created", title=f"Agent added: {name}", detail=f"{engine} / {model or 'n/a'} / {data.get('role') or 'Engineer'}", payload={"agent_id": agent_id, "engine": engine})
-        self.emit("agents.changed", {"agent_id": agent_id})
+        if parent_agent_id:
+            parent_row = self.db.query_one("SELECT subagent_visibility FROM agents WHERE id = ?", (parent_agent_id,))
+            if parent_row and parent_row.get("subagent_visibility") == "unavailable":
+                self.db.execute("UPDATE agents SET subagent_visibility = 'full' WHERE id = ?", (parent_agent_id,))
+        self.add_timeline(type="agent.created", title=f"Agent added: {name}", detail=f"{engine} / {model or 'n/a'} / {data.get('role') or 'Engineer'}" + (f" / subagent of {parent_agent_id}" if parent_agent_id else ""), payload={"agent_id": agent_id, "engine": engine, "parent_agent_id": parent_agent_id})
+        self.emit("agents.changed", {"agent_id": agent_id, "parent_agent_id": parent_agent_id})
         return self._get_agent(agent_id)
 
     def update_agent(self, agent_id: str, data: dict[str, Any]) -> dict[str, Any]:
@@ -2394,8 +2691,10 @@ class StudioStore:
         config_patch: dict[str, Any] = {}
         remove_consultant = False
         remove_enhancer = False
+        if "instruction" in data and data["instruction"] is not None:
+            config_patch["instruction"] = str(data["instruction"])[:4000]
         if "config" in data:
-            config_patch = dict(data["config"] or {})
+            config_patch = {**config_patch, **dict(data["config"] or {})}
             if "consultant" in config_patch:
                 normalized_cfg = self._normalize_consultant_config(config_patch.get("consultant"))
                 if normalized_cfg is None:
@@ -2582,14 +2881,16 @@ class StudioStore:
 
     def register_subagent(self, parent_agent_id: str, data: dict[str, Any], project_id: str | None = None) -> dict[str, Any]:
         parent = self._get_agent(parent_agent_id)
-        if parent.get("subagent_visibility") == "unavailable":
-            raise ValueError("Parent agent reports subagent_visibility=unavailable; Studio will not fabricate children.")
+        if parent.get("internal"):
+            raise ValueError("Parent agent reports subagent_visibility=unavailable; Studio will not fabricate children for internal backend roles.")
         name = str(data.get("name") or "").strip()
         if not name:
             raise ValueError("Subagent name is required.")
-        visibility = str(data.get("visibility") or ("full" if parent.get("subagent_visibility") == "full" else "partial"))
+        visibility = str(data.get("visibility") or data.get("subagent_visibility") or ("full" if parent.get("subagent_visibility") == "full" else "partial"))
         if visibility not in {"full", "partial", "unavailable"}:
             raise ValueError("visibility must be full, partial or unavailable.")
+        if parent.get("subagent_visibility") == "unavailable":
+            self.db.execute("UPDATE agents SET subagent_visibility = ? WHERE id = ?", (visibility, parent_agent_id))
         child_id = _id("agt")
         ts = now()
         status = str(data.get("status") or "done")
@@ -4512,22 +4813,59 @@ class StudioStore:
             if not agent_name:
                 interaction = self._create_interaction(run_id=run_id, room_id=room["id"], agent_id=KAREN_ID, kind="question", title="Agent name and role?", prompt="اسم ایجنت جدید و نقشش را بگو (مثلاً: Tester برای تست).", action={"type": "clarify_resume", "original": original_message})
                 return {"ok": True, "waiting": True, "text": "اسم ایجنت جدید را بگو تا بسازمش.", "interaction": interaction}
-            provider = None
-            model = str(args.get("model") or "").strip()
+            parent = self._get_agent(str(args["parent_agent_id"])) if args.get("parent_agent_id") else None
+            requested_model = str(args.get("model") or "").strip()
+            provider: dict[str, Any] | None = None
+            if args.get("provider_id"):
+                provider = self.get_provider(str(args["provider_id"]))
+            if provider is None and requested_model:
+                provider = next((p for p in self.list_providers() if p.get("kind") != "neuroforge" and (requested_model in (p.get("models") or []) or requested_model == str((p.get("config") or {}).get("default_model") or ""))), None)
             brain_provider, brain_model, brain_reason = self._karen_brain(self._get_agent(KAREN_ID))
-            if brain_provider and not brain_reason and not model:
-                provider, model = brain_provider, brain_model
-            elif model:
-                brain_provider, brain_model, brain_reason = self._karen_brain(self._get_agent(KAREN_ID))
-                if brain_provider and not brain_reason:
-                    provider = brain_provider
-            if provider:
-                created = self.create_agent({"name": agent_name, "provider_id": provider["id"], "engine": provider["kind"], "model": model, "role": args.get("role") or "Engineer", "subagent_visibility": "unavailable", "config": {"created_by": "karen", "instruction": str(args.get("instruction") or "")}})
+            if provider is None and parent is not None:
+                parent_pid = str(parent.get("provider_id") or (parent.get("config") or {}).get("brain_provider_id") or "")
+                if parent_pid:
+                    row = self.db.query_one("SELECT * FROM providers WHERE id = ?", (parent_pid,))
+                    if row:
+                        candidate = self._provider_from_row(row)
+                        if candidate.get("kind") != "neuroforge":
+                            provider = candidate
+            if provider is None and brain_provider is not None and not brain_reason:
+                provider = brain_provider
+            model = requested_model
+            if not model and provider is not None:
+                if parent is not None and str(parent.get("provider_id") or "") == str(provider.get("id") or ""):
+                    model = str(parent.get("model") or "")
+                if not model and provider.get("id") == (brain_provider or {}).get("id"):
+                    model = brain_model
+                model = model or str((provider.get("config") or {}).get("default_model") or "") or next((str(item) for item in (provider.get("models") or []) if str(item)), "")
+            subagent = bool(parent is not None and (args.get("subagent") is not False))
+            if provider is not None:
+                created = self.create_agent({
+                    "name": agent_name,
+                    "provider_id": provider["id"],
+                    "engine": provider["kind"],
+                    "model": model,
+                    "role": args.get("role") or "Engineer",
+                    "parent_agent_id": parent["id"] if subagent and parent is not None else None,
+                    "subagent_visibility": "full" if subagent and parent is not None else "unavailable",
+                    "config": {"created_by": "karen", "instruction": str(args.get("instruction") or ""), "independent_model": True, "subagent": subagent},
+                })
                 brain_note = f"با مدل `{model}` از {provider['name']}"
             else:
-                created = self.create_agent({"name": agent_name, "provider_id": "prov-neuroforge", "engine": "neuroforge", "model": f"neuroforge-{self.bridge.version()}", "role": args.get("role") or "Engineer", "subagent_visibility": "unavailable", "config": {"created_by": "karen"}})
+                created = self.create_agent({
+                    "name": agent_name,
+                    "provider_id": "prov-neuroforge",
+                    "engine": "neuroforge",
+                    "model": f"neuroforge-{self.bridge.version()}",
+                    "role": args.get("role") or "Engineer",
+                    "parent_agent_id": parent["id"] if subagent and parent is not None else None,
+                    "subagent_visibility": "full" if subagent and parent is not None else "unavailable",
+                    "config": {"created_by": "karen", "subagent": subagent},
+                })
                 brain_note = "با موتور داخلی NeuroForge"
-            return {"ok": True, "text": f"ایجنت **{created['name']}** ({created['role']}) {brain_note} ساخته شد. همهٔ ایجنت‌ها به‌صورت خودکار از NeuroForge استفاده می‌کنند.", "agent_id": created["id"]}
+            kind_label = "ساب‌ایجنت" if subagent else "ایجنت"
+            parent_note = f" زیر نظر **{parent['name']}**" if subagent and parent is not None else ""
+            return {"ok": True, "text": f"{kind_label} **{created['name']}** ({created['role']}) {brain_note} ساخته شد{parent_note}. مدل و پرووایدرش مستقل ذخیره شد و بعداً قابل ویرایش است. همهٔ ایجنت‌ها به‌صورت خودکار از NeuroForge استفاده می‌کنند.", "agent_id": created["id"], "parent_agent_id": created.get("parent_agent_id")}
         if name == "provider.connect":
             kind = str(args.get("kind") or "openai-compatible")
             provider_name = str(args.get("name") or kind)
@@ -4778,15 +5116,20 @@ class StudioStore:
             if not agent_id:
                 raise ValueError("agent_id مشخص نیست.")
             payload: dict[str, Any] = {}
-            for key in ("name", "role", "provider_id", "model", "config"):
+            for key in ("name", "role", "provider_id", "model", "config", "instruction"):
                 if key in args and args[key] is not None:
                     payload[key] = args[key]
             if "config" in payload and isinstance(payload["config"], dict):
                 payload["config"] = _loads(_dumps(payload["config"]), {})
+            if payload.get("provider_id") and not str(payload.get("model") or "").strip():
+                provider = self.get_provider(str(payload["provider_id"]))
+                default_model = str((provider.get("config") or {}).get("default_model") or "") or next((str(item) for item in (provider.get("models") or []) if str(item)), "")
+                if default_model:
+                    payload["model"] = default_model
             if not payload:
                 return {"ok": False, "text": "فیلدی برای تغییر ایجنت مشخص نشده است."}
             updated = self.update_agent(agent_id, payload)
-            return {"ok": True, "text": f"ایجنت **{updated['name']}** به‌روزرسانی شد (مدل `{updated.get('model') or ''}`)."}
+            return {"ok": True, "text": f"ایجنت **{updated['name']}** ({updated.get('role')}) به‌روزرسانی شد؛ پرووایدر `{updated.get('provider_name') or updated.get('provider_id') or '—'}` و مدل `{updated.get('model') or '—'}`.", "agent": updated}
         if name == "agent.configure":
             agent_id = str(args.get("agent_id") or KAREN_ID)
             feature = str(args.get("feature") or "")
@@ -4961,7 +5304,8 @@ class StudioStore:
                 "room_id": str(args.get("room_id") or room.get("id") or ""),
             })
             if run.get("status") in {"running", "pausing", "stopping"}:
-                return {"ok": True, "text": f"حالت هدف برای پروژهٔ **{resolved_project['name']}** فعال است (تلاش {run.get('iteration', 0)}). تا رسیدن واقعی به هدف، یا گزارش مانع بیرونی، یا توقف تو ادامه می‌دهم و تا آن موقع پاسخ نهایی نمی‌دهم.\n**هدف:** {run.get('goal', '')[:400]}", "goal_id": run.get("id")}
+                progress_line = f"پیشرفت حدود {run.get('progress_percent', 0)}% — {run.get('stage_label') or 'در حال اجرا'}."
+                return {"ok": True, "text": f"حالت هدف برای پروژهٔ **{resolved_project['name']}** از قبل فعال است؛ درخواست جدید را به‌عنوان هدف تازه شروع نکردم.\n{progress_line}\n**هدف:** {run.get('goal', '')[:400]}", "goal_id": run.get("id")}
             return {"ok": True, "text": f"وضعیت حالت هدف: `{run.get('status')}` — تلاش {run.get('iteration', 0)}.", "goal_id": run.get("id")}
         if name == "goal.pause":
             resolved_project = self._resolve_karen_project(args.get("project_id"), room)
@@ -4987,14 +5331,7 @@ class StudioStore:
             run = self.get_goal(resolved_project["id"])
             if not run:
                 return {"ok": True, "text": f"برای پروژهٔ **{resolved_project['name']}** هنوز حالت هدفی شروع نشده است."}
-            lines = [f"حالت هدف پروژهٔ **{resolved_project['name']}**: وضعیت `{run.get('status')}`، تلاش‌ها **{run.get('iteration', 0)}**", f"**هدف:** {str(run.get('goal') or '')[:500]}"]
-            for item in (run.get("attempts") or [])[-4:]:
-                lines.append(f"- تلاش {item.get('iteration')} [{item.get('status')}]: {str(item.get('summary') or '')[:220]}" + (f" | شاهد: {str(item.get('evidence') or '')[:180]}" if item.get("evidence") else ""))
-            if run.get("last_error"):
-                lines.append(f"آخرین پیام/خطا: {str(run.get('last_error'))[:260]}")
-            if run.get("output_path"):
-                lines.append(f"گزارش: `{run.get('output_path')}`")
-            return {"ok": True, "text": "\n".join(lines)}
+            return {"ok": True, "text": self._goal_status_text(run, resolved_project), "goal": {k: run.get(k) for k in ("id", "status", "iteration", "attempts_count", "progress_percent", "stage_label", "stage")}}
         if name == "schedule.create":
             resolved_project = self._resolve_karen_project(args.get("project_id"), room)
             payload = {**args, "project_id": resolved_project["id"]}
@@ -5072,7 +5409,7 @@ class StudioStore:
         path = Path(str(item.get("path") or ""))
         item["exists"] = path.is_file()
         item["url"] = f"/api/attachments/{item['id']}"
-        item["download_url"] = f"/api/attachments/{item['id']}?download=1"
+        item["download_url"] = f"/api/attachments/{item['id']}/download"
         item["kind"] = item.get("kind") or self._attachment_kind(str(item.get("mime") or ""), str(item.get("name") or ""))
         return item
 
@@ -5508,8 +5845,15 @@ class StudioStore:
 
     def remote_snapshot(self, pairing_id: str) -> dict[str, Any]:
         projects = self.list_projects()
-        agents = [agent for agent in self.list_agents() if not agent.get("parent_agent_id")]
+        agents = [agent for agent in self.list_agents() if not agent.get("internal")]
         rooms_snapshot: list[dict[str, Any]] = []
+        tasks_snapshot: list[dict[str, Any]] = []
+        files_by_project: dict[str, list[dict[str, Any]]] = {}
+        goals_snapshot: list[dict[str, Any]] = []
+        memory_snapshot: list[dict[str, Any]] = []
+        workflows_snapshot: list[dict[str, Any]] = []
+        benchmarks_snapshot: list[dict[str, Any]] = []
+        infinity_snapshot: dict[str, Any] = {}
         for project in projects:
             for room in self.list_rooms(project["id"]):
                 messages = self.list_messages(room["id"], limit=16, include_internal=False)
@@ -5524,7 +5868,10 @@ class StudioStore:
                         "kind": item["kind"],
                         "content": str(item.get("content") or "")[:2500],
                         "artifact": item.get("artifact"),
-                        "attachments": item.get("attachments") or [],
+                        "attachments": [
+                            {"id": att.get("id"), "name": att.get("name"), "mime": att.get("mime"), "size": att.get("size", 0), "kind": att.get("kind"), "exists": bool(att.get("exists", True))}
+                            for att in (item.get("attachments") or [])
+                        ],
                         "created_at": item["created_at"],
                     })
                 rooms_snapshot.append({
@@ -5534,31 +5881,103 @@ class StudioStore:
                     "name": room["name"],
                     "kind": room["kind"],
                     "category": room["category"],
+                    "description": room.get("description") or "",
                     "agent_ids": [agent["id"] for agent in room.get("agents") or [] if not agent.get("internal")],
                     "messages": compact_messages,
                     "message_count": room.get("message_count", 0),
                     "last_message_at": room.get("last_message_at"),
+                    "created_at": room.get("created_at"),
                 })
+            tasks_snapshot.extend(self._task_from_row(row) for row in self.db.query("SELECT * FROM tasks WHERE project_id = ? ORDER BY created_at DESC LIMIT 60", (project["id"],)))
+            files_by_project[project["id"]] = self._list_project_files(project, limit=220)
+            goal = self.get_goal(project["id"])
+            if goal:
+                goal["project_name"] = project["name"]
+                goal.pop("context", None)
+                goals_snapshot.append(goal)
+            memory_snapshot.extend(self.list_memory(project["id"], include_shared=False)[:24])
+            for workflow in self.list_workflows(project["id"])[:12]:
+                workflows_snapshot.append({
+                    "id": workflow["id"], "project_id": project["id"], "project_name": project["name"],
+                    "name": workflow["name"], "description": workflow.get("description") or "",
+                    "nodes": [{"title": node.get("title"), "agent_id": node.get("agent_id")} for node in (workflow.get("nodes") or [])[:12]],
+                    "created_at": workflow.get("created_at"),
+                    "recent_runs": [{"id": run.get("id"), "status": run.get("status"), "created_at": run.get("created_at")} for run in (workflow.get("recent_runs") or [])[:3]],
+                })
+            for bench in self.list_benchmarks(project["id"])[:6]:
+                benchmarks_snapshot.append({"id": bench["id"], "project_id": project["id"], "project_name": project["name"], "label": bench.get("label"), "runs": bench.get("runs"), "measured_improvement": bench.get("measured_improvement"), "created_at": bench.get("created_at")})
+            inf = self.get_infinity(project["id"])
+            if inf:
+                ideas = inf.get("ideas") or []
+                infinity_snapshot[project["id"]] = {"id": inf["id"], "status": inf["status"], "iteration": inf.get("iteration", 0), "idea_count": len(ideas), "latest_idea": (ideas[-1] if ideas else None), "output_path": inf.get("output_path") or "", "last_error": inf.get("last_error") or "", "updated_at": inf.get("updated_at")}
+            else:
+                infinity_snapshot[project["id"]] = None
+        providers_snapshot = [
+            {
+                "id": provider["id"], "name": provider["name"], "kind": provider["kind"], "status": provider.get("status"),
+                "base_url": provider.get("base_url") or "", "models": (provider.get("models") or [])[:24],
+                "has_key": bool(provider.get("has_key")), "default_model": (provider.get("config") or {}).get("default_model") or "",
+                "action_url": (provider.get("config") or {}).get("base_url") or "",
+            }
+            for provider in self.list_providers()
+        ]
+        references_snapshot = [
+            {key: ref.get(key) for key in ("id", "project_id", "agent_id", "title", "filename", "kind", "status", "chunks_count", "summary", "error", "agent_name", "project_name", "created_at")}
+            for ref in self.list_references()[:60]
+        ]
+        catalog = self.integration_catalog()
+        integrations_snapshot = []
+        for item in catalog.get("integrations") or []:
+            meta = (catalog.get("kinds") or {}).get(item.get("kind") or "", {})
+            secret_keys = {str(f.get("key")) for f in (meta.get("fields") or []) if f.get("secret")}
+            integrations_snapshot.append({
+                "id": item.get("id"), "name": item.get("name"), "kind": item.get("kind"), "label": item.get("label"),
+                "status": item.get("status"), "configured": bool(item.get("configured")), "has_secret": item.get("has_secret") or {},
+                "config": {key: value for key, value in (item.get("config") or {}).items() if key not in secret_keys},
+                "fields": meta.get("fields") or [], "actions": meta.get("actions") or [],
+            })
+        approvals_snapshot = [item for item in self.list_approvals() if item.get("status") == "pending"][:25]
+        settings_snapshot = {
+            key: self.get_setting(key, default)
+            for key, default in (("memory_mode", True), ("faith_love_layer", True), ("infinity_interval", 45), ("infinity_use_model", True), ("mobile_public_url", ""))
+        }
         return {
             "generated_at": now(),
             "studio": {"version": __version__, "neuroforge_version": self.bridge.version(), "neuroforge_mandatory": True, "memory_mode": bool(self.get_setting("memory_mode", True))},
-            "projects": [{"id": p["id"], "name": p["name"], "path": p["path"], "description": p.get("description") or ""} for p in projects],
+            "projects": [{"id": p["id"], "name": p["name"], "path": p["path"], "description": p.get("description") or "", "category": p.get("category") or "General", "created_at": p.get("created_at")} for p in projects],
             "agents": [
                 {
-                    "id": agent["id"],
-                    "name": agent["name"],
-                    "role": agent["role"],
-                    "engine": agent["engine"],
-                    "model": agent.get("model") or "",
-                    "status": agent["status"],
-                    "super_agent": bool(agent.get("super_agent")),
-                    "brain_model": agent.get("brain_model") or "",
-                    "brain_provider_name": agent.get("brain_provider_name") or "",
+                    "id": agent["id"], "name": agent["name"], "role": agent["role"], "engine": agent["engine"],
+                    "provider_id": agent.get("provider_id") or "", "provider_name": agent.get("provider_name") or "",
+                    "provider_kind": agent.get("provider_kind") or "", "model": agent.get("model") or "",
+                    "status": agent["status"], "super_agent": bool(agent.get("super_agent")),
+                    "brain_model": agent.get("brain_model") or "", "brain_provider_name": agent.get("brain_provider_name") or "",
+                    "brain_provider_id": agent.get("brain_provider_id") or "",
+                    "parent_agent_id": agent.get("parent_agent_id"), "subagent_visibility": agent.get("subagent_visibility") or "unavailable",
+                    "instruction": str((agent.get("config") or {}).get("instruction") or ""),
+                    "subagent": bool(agent.get("parent_agent_id")), "internal": False,
+                    "room_ids": agent.get("room_ids") or [], "last_active_at": agent.get("last_active_at"),
+                    "current_task": agent.get("current_task") or "",
                 }
                 for agent in agents
             ],
             "rooms": rooms_snapshot,
-            "runs": [self._compact_run(run) for run in self.list_runs(limit=6)],
+            "tasks": tasks_snapshot,
+            "files_by_project": files_by_project,
+            "runs": [self._compact_run(run) for run in self.list_runs(limit=14)],
+            "goals": goals_snapshot,
+            "schedules": self.list_schedules()[:40],
+            "memory": memory_snapshot[:70],
+            "timeline": self.list_timeline(limit=50),
+            "providers": providers_snapshot,
+            "references": references_snapshot,
+            "integrations": {"kinds": catalog.get("kinds") or {}, "items": integrations_snapshot},
+            "approvals": approvals_snapshot,
+            "audit": self.audit_log(limit=30),
+            "workflows": workflows_snapshot,
+            "benchmarks": benchmarks_snapshot,
+            "infinity": infinity_snapshot,
+            "settings": settings_snapshot,
             "interactions": [self._compact_interaction(item) for item in self.list_interactions(status="waiting", limit=10)],
             "voice": {"languages": ["fa", "en"], "tts_default": voice_mod.TTS_DEFAULT, "stt_ready": (self._voice.status().get("stt") or {}).get("ready_languages") if self._voice else []},
         }
@@ -5570,9 +5989,16 @@ class StudioStore:
             "room_id": run.get("room_id"),
             "project_id": run.get("project_id"),
             "title": run["title"],
+            "kind": run.get("kind") or "chat",
             "status": run["status"],
             "progress": run["progress"],
             "summary": run.get("summary") or "",
+            "trigger_message_id": run.get("trigger_message_id"),
+            "meta": {
+                key: (run.get("meta") or {}).get(key)
+                for key in ("origin", "goal_id", "goal_attempt_status", "target_agent_ids", "collaborator_ids", "side_added_to")
+                if (run.get("meta") or {}).get(key) is not None
+            },
             "tasks": [
                 {"id": task["id"], "title": task["title"], "status": task["status"], "progress": task["progress"], "detail": task.get("detail") or "", "owner_agent_id": task.get("owner_agent_id")}
                 for task in run.get("tasks") or []
@@ -5590,19 +6016,44 @@ class StudioStore:
     def _compact_interaction(cls, item: dict[str, Any]) -> dict[str, Any]:
         return {key: item.get(key) for key in ("id", "run_id", "room_id", "agent_id", "kind", "title", "prompt", "url", "status", "response", "created_at", "resolved_at")}
 
+    @staticmethod
+    def _remote_agent_dict(agent: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "id": agent["id"], "name": agent["name"], "role": agent["role"], "engine": agent["engine"],
+            "provider_id": agent.get("provider_id") or "", "provider_name": agent.get("provider_name") or "",
+            "model": agent.get("model") or "", "status": agent["status"], "super_agent": bool(agent.get("super_agent")),
+            "brain_model": agent.get("brain_model") or "", "brain_provider_name": agent.get("brain_provider_name") or "",
+            "brain_provider_id": agent.get("brain_provider_id") or "",
+            "parent_agent_id": agent.get("parent_agent_id"), "subagent_visibility": agent.get("subagent_visibility") or "unavailable",
+            "instruction": str((agent.get("config") or {}).get("instruction") or ""), "subagent": bool(agent.get("parent_agent_id")),
+            "room_ids": agent.get("room_ids") or [], "last_active_at": agent.get("last_active_at"),
+        }
+
+    @staticmethod
+    def _remote_provider_dict(provider: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "id": provider["id"], "name": provider["name"], "kind": provider["kind"], "status": provider.get("status"),
+            "base_url": provider.get("base_url") or "", "models": (provider.get("models") or [])[:24],
+            "has_key": bool(provider.get("has_key")), "default_model": (provider.get("config") or {}).get("default_model") or "",
+        }
+
     def remote_command(self, pairing_id: str, device_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         self.remote_touch_device(pairing_id, device_id)
         action = str(payload.get("action") or "chat").strip().lower()
         if action == "chat":
+            attachment_ids = [str(item) for item in (payload.get("attachment_ids") or []) if item]
             content = str(payload.get("content") or "").strip()
-            if not content:
-                raise ValueError("Message content is required.")
+            if not content and not attachment_ids:
+                raise ValueError("Message content or an attachment is required.")
+            if not content and attachment_ids:
+                content = f"Shared {len(attachment_ids)} attachment(s)."
             agent_id = str(payload.get("agent_id") or KAREN_ID)
             self._get_agent(agent_id)
             project_id = str(payload.get("project_id") or "") or self._ensure_default_project()["id"]
             room_id = str(payload.get("room_id") or "")
+            recipient_id = str(payload.get("recipient_id") or agent_id)
             if room_id:
-                message = self.post_message(room_id, {"content": content, "recipient_id": agent_id})
+                message = self.post_message(room_id, {"content": content, "recipient_id": recipient_id, "attachment_ids": attachment_ids})
                 return {"accepted": True, "action": "chat", "room_id": room_id, "message_id": message["id"], "agent_id": agent_id}
             sent = self.agent_message(agent_id, content, project_id)
             return {"accepted": True, "action": "chat", "room_id": sent["room"]["id"], "message_id": sent["message"]["id"], "agent_id": agent_id, "project_id": project_id}
@@ -5610,13 +6061,258 @@ class StudioStore:
             room_id = str(payload.get("room_id") or "")
             if not room_id:
                 raise ValueError("room_id is required.")
-            return {"accepted": True, "action": action, "messages": self.list_messages(room_id, limit=60)}
+            try:
+                limit = max(1, min(int(payload.get("limit") or 30), 100))
+            except (TypeError, ValueError):
+                limit = 30
+            before = str(payload.get("before") or "") or None
+            messages = self.list_messages(room_id, limit=limit, before=before, include_internal=False)
+            return {"accepted": True, "action": action, "messages": messages, "has_more": len(messages) >= limit, "room_id": room_id}
         if action == "get_snapshot":
             return {"accepted": True, "action": action, "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "upload_attachment":
+            room_id = str(payload.get("room_id") or "")
+            if not room_id:
+                raise ValueError("room_id is required.")
+            raw = base64.b64decode(str(payload.get("data_base64") or ""), validate=True)
+            if len(raw) > 10 * 1024 * 1024:
+                raise ValueError("Mobile attachment upload is limited to 10 MB.")
+            record = self.save_upload(room_id, str(payload.get("filename") or "mobile-file"), str(payload.get("mime") or ""), raw)
+            return {"accepted": True, "action": action, "attachment": {"id": record["id"], "name": record["name"], "mime": record["mime"], "size": record["size"], "kind": record["kind"]}}
+        if action == "get_attachment":
+            attachment_id = str(payload.get("attachment_id") or "")
+            record = self.get_attachment(attachment_id)
+            path = Path(record["path"])
+            if not path.is_file():
+                raise ValueError("Attachment file is missing on desktop.")
+            if path.stat().st_size > 8 * 1024 * 1024:
+                raise ValueError("Attachment is larger than the 8 MB mobile relay preview/download limit.")
+            data = path.read_bytes()
+            return {"accepted": True, "action": action, "attachment": {"id": record["id"], "name": record["name"], "mime": record["mime"], "size": record["size"], "kind": record["kind"]}, "data_base64": base64.b64encode(data).decode("ascii")}
         if action == "create_room":
             project_id = str(payload.get("project_id") or "") or self._ensure_default_project()["id"]
-            room = self.create_room(project_id, {"name": str(payload.get("name") or "Mobile room"), "kind": "team", "category": "General", "agent_ids": payload.get("agent_ids") or [KAREN_ID]})
-            return {"accepted": True, "action": action, "room": {"id": room["id"], "name": room["name"], "project_id": project_id}}
+            room = self.create_room(project_id, {
+                "name": str(payload.get("name") or "Mobile room"), "kind": str(payload.get("kind") or "team"),
+                "category": str(payload.get("category") or "General"), "description": str(payload.get("description") or "Created from mobile"),
+                "agent_ids": payload.get("agent_ids") or [KAREN_ID],
+            })
+            return {"accepted": True, "action": action, "room": {"id": room["id"], "name": room["name"], "project_id": project_id}, "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "update_room":
+            room = self.update_room(str(payload.get("room_id") or ""), {key: payload[key] for key in ("name", "category", "description", "kind", "auto_dispatch") if key in payload})
+            return {"accepted": True, "action": action, "room": room, "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "delete_room":
+            room_id = str(payload.get("room_id") or "")
+            room = self.get_room(room_id)
+            if payload.get("confirm_name") and str(payload.get("confirm_name")) != room["name"]:
+                raise ValueError("confirm_name does not match the room name.")
+            self.delete_room(room_id)
+            return {"accepted": True, "action": action, "deleted": room_id, "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "assign_room_agents":
+            room = self.assign_room_agents(str(payload.get("room_id") or ""), [str(item) for item in (payload.get("agent_ids") or []) if item])
+            return {"accepted": True, "action": action, "room": room, "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "create_project":
+            project = self.create_project({"name": str(payload.get("name") or ""), "path": str(payload.get("path") or ""), "description": str(payload.get("description") or ""), "category": str(payload.get("category") or "General")})
+            return {"accepted": True, "action": action, "project": project, "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "update_project":
+            project = self.update_project(str(payload.get("project_id") or ""), {key: payload[key] for key in ("name", "description", "category") if key in payload})
+            return {"accepted": True, "action": action, "project": project, "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "create_agent":
+            name = str(payload.get("name") or "").strip()
+            if not name:
+                raise ValueError("Agent name is required.")
+            providers = [item for item in self.list_providers() if item.get("kind") != "neuroforge"]
+            provider = next((item for item in providers if item["id"] == str(payload.get("provider_id") or "")), None)
+            requested_model = str(payload.get("model") or "").strip()
+            if provider is None and requested_model:
+                provider = next((item for item in providers if requested_model in (item.get("models") or []) or requested_model == str((item.get("config") or {}).get("default_model") or "")), None)
+            if provider is None and providers:
+                provider = providers[0]
+            if provider is not None:
+                model = requested_model or str((provider.get("config") or {}).get("default_model") or "") or next((str(item) for item in (provider.get("models") or []) if str(item)), "")
+                created = self.create_agent({
+                    "name": name, "provider_id": provider["id"], "engine": provider["kind"], "model": model,
+                    "role": str(payload.get("role") or "Engineer"), "parent_agent_id": str(payload.get("parent_agent_id") or "") or None,
+                    "subagent_visibility": "full" if payload.get("parent_agent_id") else "unavailable",
+                    "config": {"created_by": "mobile", "instruction": str(payload.get("instruction") or "")},
+                })
+            else:
+                created = self.create_agent({
+                    "name": name, "provider_id": "prov-neuroforge", "engine": "neuroforge", "model": f"neuroforge-{self.bridge.version()}",
+                    "role": str(payload.get("role") or "Engineer"), "parent_agent_id": str(payload.get("parent_agent_id") or "") or None,
+                    "subagent_visibility": "full" if payload.get("parent_agent_id") else "unavailable",
+                    "config": {"created_by": "mobile", "instruction": str(payload.get("instruction") or "")},
+                })
+            return {"accepted": True, "action": action, "agent": self._remote_agent_dict(created), "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "update_agent":
+            agent_id = str(payload.get("agent_id") or "")
+            data: dict[str, Any] = {key: payload[key] for key in ("name", "role", "model", "provider_id", "instruction") if key in payload and payload[key] is not None}
+            if payload.get("provider_id") and not str(payload.get("model") or "").strip():
+                provider = self.get_provider(str(payload["provider_id"]))
+                data["model"] = str((provider.get("config") or {}).get("default_model") or "") or next((str(item) for item in (provider.get("models") or []) if str(item)), str(payload.get("model") or ""))
+            if not data:
+                raise ValueError("No editable agent field supplied.")
+            updated = self.update_agent(agent_id, data)
+            return {"accepted": True, "action": action, "agent": self._remote_agent_dict(updated), "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "delete_agent":
+            agent_id = str(payload.get("agent_id") or "")
+            self.delete_agent(agent_id)
+            return {"accepted": True, "action": action, "deleted": agent_id, "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "agent_action":
+            updated = self.agent_action(str(payload.get("agent_id") or ""), str(payload.get("agent_action") or payload.get("subaction") or "pause"))
+            return {"accepted": True, "action": action, "agent": self._remote_agent_dict(updated)}
+        if action == "get_file":
+            project_id = str(payload.get("project_id") or "")
+            rel_path = str(payload.get("path") or "")
+            project_row, full_path, rel = self._project_and_path(project_id, rel_path)
+            if not full_path.is_file():
+                raise ValueError(f"File not found: {rel}")
+            max_bytes = 260_000
+            raw = full_path.read_bytes()
+            truncated = len(raw) > max_bytes
+            content = raw[:max_bytes].decode("utf-8", errors="replace")
+            return {"accepted": True, "action": action, "project_id": project_row["id"], "path": rel, "content": content, "size": len(raw), "truncated": truncated}
+        if action == "create_task":
+            project_id = str(payload.get("project_id") or "") or self._ensure_default_project()["id"]
+            task = self.create_task(project_id, {key: payload[key] for key in ("title", "description", "status", "priority", "owner_agent_id", "room_id", "evidence") if key in payload and payload[key] is not None})
+            return {"accepted": True, "action": action, "task": task, "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "update_task":
+            task = self.update_task(str(payload.get("task_id") or ""), {key: payload[key] for key in ("title", "description", "status", "priority", "evidence", "owner_agent_id", "room_id") if key in payload and payload[key] is not None})
+            return {"accepted": True, "action": action, "task": task, "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "delete_task":
+            deleted = self.delete_task(str(payload.get("task_id") or ""))
+            return {"accepted": True, "action": action, "deleted": deleted.get("deleted"), "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "cancel_run":
+            run = self.cancel_run(str(payload.get("run_id") or ""))
+            return {"accepted": True, "action": action, "run": self._compact_run(run)}
+        if action == "goal_start":
+            project_id = str(payload.get("project_id") or "") or self._ensure_default_project()["id"]
+            options = {key: payload[key] for key in ("goal", "acceptance_criteria", "verify_command", "max_runtime_seconds", "cooldown_seconds", "agent_id", "room_id") if key in payload and payload[key] is not None}
+            goal = self.start_goal(project_id, options)
+            return {"accepted": True, "action": action, "goal": goal, "snapshot": self.remote_snapshot(pairing_id)}
+        if action in {"goal_pause", "goal_resume", "goal_stop"}:
+            project_id = str(payload.get("project_id") or "") or self._ensure_default_project()["id"]
+            if action == "goal_pause":
+                goal = self.pause_goal(project_id)
+            elif action == "goal_resume":
+                options = {"max_runtime_seconds": payload["max_runtime_seconds"]} if payload.get("max_runtime_seconds") else None
+                goal = self.resume_goal(project_id, options=options)
+            else:
+                goal = self.stop_goal(project_id)
+            return {"accepted": True, "action": action, "goal": goal, "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "create_schedule":
+            job = self.create_schedule({key: payload[key] for key in ("name", "project_id", "agent_id", "room_id", "prompt", "schedule_kind", "interval_seconds", "time_of_day", "weekdays", "cron_expr", "enabled") if key in payload and payload[key] is not None})
+            return {"accepted": True, "action": action, "schedule": job, "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "update_schedule":
+            job = self.update_schedule(str(payload.get("job_id") or ""), {key: payload[key] for key in ("name", "prompt", "agent_id", "room_id", "enabled", "schedule_kind", "interval_seconds", "time_of_day", "weekdays", "cron_expr") if key in payload and payload[key] is not None})
+            return {"accepted": True, "action": action, "schedule": job, "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "schedule_pause":
+            job = self.update_schedule(str(payload.get("job_id") or ""), {"enabled": False})
+            return {"accepted": True, "action": action, "schedule": job, "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "schedule_resume":
+            job = self.update_schedule(str(payload.get("job_id") or ""), {"enabled": True})
+            return {"accepted": True, "action": action, "schedule": job, "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "schedule_run":
+            result = self.run_schedule_now(str(payload.get("job_id") or ""))
+            return {"accepted": True, "action": action, "result": result, "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "delete_schedule":
+            job_id = str(payload.get("job_id") or "")
+            self.delete_schedule(job_id)
+            return {"accepted": True, "action": action, "deleted": job_id, "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "add_memory":
+            project_id = str(payload.get("project_id") or "") or self._ensure_default_project()["id"]
+            entry = self.add_memory(project_id, {"kind": str(payload.get("kind") or "note"), "title": str(payload.get("title") or "Note"), "content": str(payload.get("content") or ""), "tags": list(payload.get("tags") or ["mobile"])})
+            return {"accepted": True, "action": action, "memory": entry, "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "delete_memory":
+            self.delete_memory(str(payload.get("entry_id") or ""))
+            return {"accepted": True, "action": action, "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "reference_add_folder":
+            ref = self.create_reference_folder(path=str(payload.get("path") or ""), project_id=str(payload.get("project_id") or "") or None, agent_id=str(payload.get("agent_id") or "") or None, title=str(payload.get("title") or ""))
+            return {"accepted": True, "action": action, "reference": {key: ref.get(key) for key in ("id", "title", "status", "kind", "project_id", "agent_id")}, "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "reference_reindex":
+            ref = self.reindex_reference(str(payload.get("source_id") or ""))
+            return {"accepted": True, "action": action, "reference": {"id": ref.get("id"), "title": ref.get("title"), "status": ref.get("status")}, "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "reference_delete":
+            source_id = str(payload.get("source_id") or "")
+            self.delete_reference(source_id)
+            return {"accepted": True, "action": action, "deleted": source_id, "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "scan_changes":
+            return {"accepted": True, "action": action, "changes": self.scan_changes(str(payload.get("project_id") or "") or self._ensure_default_project()["id"])}
+        if action == "run_workflow":
+            result = self.run_workflow(str(payload.get("workflow_id") or ""))
+            return {"accepted": True, "action": action, "workflow_run": result, "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "run_benchmark":
+            result = self.run_benchmark(str(payload.get("project_id") or "") or self._ensure_default_project()["id"], runs=int(payload.get("runs") or 2), label=str(payload.get("label") or "Mobile benchmark"))
+            return {"accepted": True, "action": action, "benchmark": result, "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "infinity_action":
+            project_id = str(payload.get("project_id") or "") or self._ensure_default_project()["id"]
+            subaction = str(payload.get("subaction") or "status")
+            if subaction == "start":
+                result = self.start_infinity(project_id, {"use_model": bool(payload.get("use_model", True))})
+            elif subaction == "pause":
+                result = self.pause_infinity(project_id)
+            elif subaction == "resume":
+                result = self.resume_infinity(project_id)
+            elif subaction == "stop":
+                result = self.stop_infinity(project_id=project_id)
+            else:
+                result = self.get_infinity(project_id)
+            return {"accepted": True, "action": action, "infinity": result, "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "approval_decide":
+            approval = self.decide_approval(str(payload.get("approval_id") or ""), str(payload.get("decision") or "deny"), str(payload.get("note") or ""))
+            return {"accepted": True, "action": action, "approval": approval, "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "provider_connect":
+            data = {key: payload[key] for key in ("name", "kind", "base_url", "api_key", "models", "model", "config", "use_for_self") if key in payload and payload[key] is not None}
+            result = self.connect_provider_auto(data, use_for_self=bool(payload.get("use_for_self")))
+            return {"accepted": True, "action": action, "provider": self._remote_provider_dict(result["provider"]), "result": result.get("result") or {}, "karen_bound": bool(result.get("karen_bound")), "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "provider_test":
+            provider_id = str(payload.get("provider_id") or "")
+            result = self.test_provider(provider_id, api_key=str(payload.get("api_key") or "") or None, save_key=bool(payload.get("save_key")))
+            return {"accepted": True, "action": action, "provider": self._remote_provider_dict(result["provider"]), "result": result.get("result") or {}}
+        if action == "provider_set_key":
+            provider_id = str(payload.get("provider_id") or "")
+            self.set_provider_key(provider_id, str(payload.get("api_key") or ""))
+            return {"accepted": True, "action": action, "provider": self._remote_provider_dict(self.get_provider(provider_id))}
+        if action == "provider_delete_key":
+            provider_id = str(payload.get("provider_id") or "")
+            self.delete_provider_key(provider_id)
+            return {"accepted": True, "action": action, "provider": self._remote_provider_dict(self.get_provider(provider_id))}
+        if action == "provider_delete":
+            provider_id = str(payload.get("provider_id") or "")
+            self.delete_provider(provider_id)
+            return {"accepted": True, "action": action, "deleted": provider_id, "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "set_karen_brain":
+            provider = self.set_karen_brain(str(payload.get("provider_id") or ""), str(payload.get("model") or ""))
+            return {"accepted": True, "action": action, "provider": self._remote_provider_dict(provider), "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "connector_create":
+            item = self.create_integration(dict(payload.get("data") or {}))
+            return {"accepted": True, "action": action, "snapshot": self.remote_snapshot(pairing_id), "connector": {"id": item.get("id"), "name": item.get("name"), "kind": item.get("kind"), "status": item.get("status")}}
+        if action == "connector_update":
+            item = self.update_integration(str(payload.get("integration_id") or ""), dict(payload.get("data") or {}))
+            return {"accepted": True, "action": action, "connector": {"id": item.get("id"), "name": item.get("name"), "kind": item.get("kind"), "status": item.get("status")}, "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "connector_action":
+            result = self.integration_action(str(payload.get("integration_id") or ""), str(payload.get("subaction") or "test"), dict(payload.get("params") or {}))
+            return {"accepted": True, "action": action, "result": result, "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "connector_delete":
+            integration_id = str(payload.get("integration_id") or "")
+            self.delete_integration(integration_id)
+            return {"accepted": True, "action": action, "deleted": integration_id, "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "update_settings":
+            allowed = {"memory_mode", "faith_love_layer", "infinity_interval", "infinity_use_model"}
+            updates = {key: payload[key] for key in allowed if key in payload}
+            if not updates:
+                raise ValueError("No setting supplied.")
+            if "infinity_interval" in updates:
+                updates["infinity_interval"] = max(0.02, min(float(updates["infinity_interval"]), 3600.0))
+            for key, value in updates.items():
+                self.set_setting(key, value)
+            self.emit("settings.changed", updates)
+            return {"accepted": True, "action": action, "settings": {key: self.get_setting(key) for key in allowed}, "snapshot": self.remote_snapshot(pairing_id)}
+        if action == "browser_open":
+            url = str(payload.get("url") or "").strip()
+            if not url.lower().startswith(("http://", "https://")):
+                raise ValueError("Only http(s) URLs can be opened in Studio Browser.")
+            self.emit("browser.open.requested", {"url": url, "requested_from": "mobile"})
+            return {"accepted": True, "action": action, "url": url}
         if action == "respond_interaction":
             interaction_id = str(payload.get("interaction_id") or "")
             existing = self._get_interaction(interaction_id)
@@ -6411,6 +7107,18 @@ class StudioStore:
         threading.Thread(target=ticker, daemon=True, name="studio-scheduler").start()
 
     # ====================================================== Goal Mode
+    def _goal_live_run(self, goal_id: str, room_id: str | None) -> dict[str, Any] | None:
+        if not goal_id or not room_id:
+            return None
+        try:
+            for row in self.db.query("SELECT * FROM runs WHERE room_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 16", (room_id,)):
+                run = self._run_from_row(row)
+                if str((run.get("meta") or {}).get("goal_id") or "") == goal_id:
+                    return run
+        except Exception:
+            return None
+        return None
+
     def _goal_from_row(self, row: dict[str, Any] | None) -> dict[str, Any] | None:
         if not row:
             return None
@@ -6422,6 +7130,43 @@ class StudioStore:
         item["max_runtime_seconds"] = int(item.get("max_runtime_seconds") or 21600)
         item["cooldown_seconds"] = float(item.get("cooldown_seconds") or 0)
         item["last_attempt"] = item["attempts"][-1] if item["attempts"] else None
+        item["attempts_count"] = len(item["attempts"])
+        live_run = self._goal_live_run(str(item.get("id") or ""), item.get("room_id"))
+        item["live_run"] = {"id": live_run["id"], "status": live_run["status"], "progress": live_run["progress"]} if live_run else None
+        active_task = None
+        if live_run:
+            active_task = next((task for task in live_run.get("tasks") or [] if task.get("status") == "in_progress"), None)
+            if active_task:
+                active_task = {"title": active_task.get("title") or "", "detail": active_task.get("detail") or "", "progress": active_task.get("progress", 0)}
+        item["active_task"] = active_task
+        status = str(item.get("status") or "")
+        attempts = item["attempts"]
+        if status == "achieved":
+            progress = 100
+        elif live_run and live_run.get("status") in {"running", "waiting_input"}:
+            progress = int(live_run.get("progress") or 0)
+        elif attempts:
+            progress = 15 + min(70, len(attempts) * 15)
+        else:
+            progress = 0
+        item["progress_percent"] = max(0, min(100, int(progress)))
+        labels = {
+            "running": "در حال اجرا و تلاش",
+            "pausing": "در حال توقف موقت",
+            "stopping": "در حال توقف",
+            "paused": "متوقف موقت (آماده ادامه)",
+            "achieved": "تکمیل و تأیید شده",
+            "blocked": "متوقف با مانع",
+            "stopped": "متوقف‌شده؛ هدف هنوز تأیید نشده",
+            "failed": "متوقف با خطای غیرمنتظره",
+        }
+        stage_label = labels.get(status, status or "نامشخص")
+        if active_task and active_task.get("title"):
+            stage_label = f"{stage_label} — {active_task['title']}"
+        elif status in {"running", "pausing"} and attempts:
+            stage_label = f"{stage_label} — تلاش {item.get('iteration', 0)}"
+        item["stage_label"] = stage_label
+        item["stage"] = status
         return item
 
     def _goal_row(self, *, project_id: str | None = None, goal_id: str | None = None) -> dict[str, Any] | None:
@@ -6429,7 +7174,7 @@ class StudioStore:
             return self.db.query_one("SELECT * FROM goal_runs WHERE id = ?", (goal_id,))
         if project_id:
             return self.db.query_one(
-                "SELECT * FROM goal_runs WHERE project_id = ? ORDER BY CASE WHEN status IN ('running','pausing','stopping','paused','blocked') THEN 0 ELSE 1 END, started_at DESC, rowid DESC LIMIT 1",
+                "SELECT * FROM goal_runs WHERE project_id = ? ORDER BY CASE WHEN status IN ('running','pausing','stopping') THEN 0 ELSE 1 END, started_at DESC, rowid DESC LIMIT 1",
                 (project_id,),
             )
         return self.db.query_one("SELECT * FROM goal_runs ORDER BY started_at DESC, rowid DESC LIMIT 1")
@@ -6679,6 +7424,33 @@ class StudioStore:
 
     def _goal_language(self, row: dict[str, Any]) -> str:
         return reply_style.detect_language(str(row.get("goal") or ""))
+
+    def _goal_status_text(self, row: dict[str, Any], project: dict[str, Any]) -> str:
+        fa = self._goal_language(row) == "fa"
+        attempts = row.get("attempts") or []
+        status = str(row.get("status") or "")
+        progress = int(row.get("progress_percent") or 0)
+        stage = str(row.get("stage_label") or status)
+        last = attempts[-1] if attempts else {}
+        active = row.get("active_task") or {}
+        lines = [
+            (f"وضعیت **حالت هدف** پروژهٔ **{project['name']}**: `{status}` — {stage}" if fa else f"**Goal Mode status** for **{project['name']}**: `{status}` — {stage}"),
+            (f"**پیشرفت:** حدود **{progress}%**؛ تلاش فعلی **{row.get('iteration', 0)}**؛ تلاش‌های ثبت‌شده: **{len(attempts)}**." if fa else f"**Progress:** about **{progress}%**; current attempt **{row.get('iteration', 0)}**; recorded attempts: **{len(attempts)}**."),
+            (f"**هدف:** {str(row.get('goal') or '')[:400]}" if fa else f"**Goal:** {str(row.get('goal') or '')[:400]}"),
+        ]
+        if active:
+            lines.append(f"**مرحلهٔ زنده:** {str(active.get('title') or '')[:180]}" + (f" — {str(active.get('detail') or '')[:180]}" if active.get("detail") else "") if fa else f"**Live step:** {str(active.get('title') or '')[:180]}")
+        if last:
+            lines.append(f"**آخرین تلاش ({last.get('iteration')}):** `{last.get('status')}` — {str(last.get('summary') or '')[:320]}" if fa else f"**Last attempt ({last.get('iteration')}):** `{last.get('status')}` — {str(last.get('summary') or '')[:320]}")
+            if last.get("evidence"):
+                lines.append(f"**شاهد:** {str(last.get('evidence'))[:260]}" if fa else f"**Evidence:** {str(last.get('evidence'))[:260]}")
+            if last.get("next_step"):
+                lines.append(f"**قدم بعدی:** {str(last.get('next_step'))[:260]}" if fa else f"**Next step:** {str(last.get('next_step'))[:260]}")
+        if row.get("last_error") and status != "achieved":
+            lines.append(f"**آخرین هشدار/خطا:** {str(row.get('last_error'))[:280]}" if fa else f"**Last warning/error:** {str(row.get('last_error'))[:280]}")
+        if row.get("output_path"):
+            lines.append(f"**گزارش کامل:** `{row.get('output_path')}`" if fa else f"**Full report:** `{row.get('output_path')}`")
+        return "\n".join(lines)
 
     def _begin_goal_attempt_run(self, row: dict[str, Any], project: dict[str, Any], agent: dict[str, Any], iteration: int) -> tuple[dict[str, Any], dict[str, Any]]:
         """Create a normal live run for this Goal attempt so chat and Ops show progress."""
@@ -6961,10 +7733,53 @@ class StudioStore:
                         detail=("گزارش آماده شد؛ اجرای عامل شروع شد…" if fa else "Report ready; the agent is starting…"),
                     )
                 remaining_seconds = max(1.0, max_runtime - elapsed)
-                result = self._execute_goal_attempt(
-                    {**row, "verify_command": verify_command, "session_id": session_id, "_live_run_id": live_run["id"], "_live_task_id": live_task["id"], "_language": language, "_remaining_seconds": remaining_seconds},
-                    project, agent, provider, model, prompt, iteration, ev,
-                )
+                try:
+                    result = self._execute_goal_attempt(
+                        {**row, "verify_command": verify_command, "session_id": session_id, "_live_run_id": live_run["id"], "_live_task_id": live_task["id"], "_language": language, "_remaining_seconds": remaining_seconds},
+                        project, agent, provider, model, prompt, iteration, ev,
+                    )
+                except Exception as exc:
+                    # One failed attempt must never terminate the Goal Mode loop. Record the
+                    # error as an attempt, settle its visible run and continue to the next
+                    # distinct attempt unless the user paused/stopped or errors repeat 3x.
+                    error_text = f"{type(exc).__name__}: {exc}"[:600]
+                    duration_ms = int((time.perf_counter() - started) * 1000)
+                    self._settle_goal_attempt_run(live, ok=False, cancelled=False, status="error", error=error_text, duration_ms=duration_ms, language=language)
+                    live = None
+                    attempt = {
+                        "iteration": iteration,
+                        "at": ts_start,
+                        "duration_ms": duration_ms,
+                        "status": "error",
+                        "summary": error_text,
+                        "evidence": "",
+                        "next_step": "Continue from saved progress with a different approach; do not repeat the failing call blindly.",
+                        "verify": {},
+                        "error": error_text,
+                    }
+                    attempts.append(attempt)
+                    attempts = attempts[-80:]
+                    consecutive_errors += 1
+                    self.db.execute(
+                        "UPDATE goal_runs SET iteration = ?, attempts_json = ?, elapsed_seconds = ?, session_id = ?, last_error = ?, updated_at = ? WHERE id = ?",
+                        (iteration, _dumps(attempts), elapsed, session_id, error_text, now(), run_id),
+                    )
+                    self.emit("goal.updated", {"goal": self._goal_from_row(self.db.query_one("SELECT * FROM goal_runs WHERE id = ?", (run_id,)))})
+                    if ev.is_set():
+                        mode_after = str(ctx_ref.get("mode") or "stop")
+                        status = "paused" if mode_after == "pause" else "stopped"
+                        self._finalize_goal(run_id, project, agent, provider, status, attempts=attempts, iteration=iteration, elapsed=elapsed, session_id=session_id, reason="user_pause" if status == "paused" else "user_stop")
+                        return
+                    if consecutive_errors >= 3:
+                        self._finalize_goal(run_id, project, agent, provider, "blocked", attempts=attempts, iteration=iteration, elapsed=elapsed, session_id=session_id, reason="provider_errors")
+                        return
+                    if cooldown > 0 and ev.wait(min(cooldown, 2.0)):
+                        mode_after = str(ctx_ref.get("mode") or "stop")
+                        status = "paused" if mode_after == "pause" else "stopped"
+                        self._finalize_goal(run_id, project, agent, provider, status, attempts=attempts, iteration=iteration, elapsed=elapsed, session_id=session_id, reason="user_pause" if status == "paused" else "user_stop")
+                        return
+                    last_tick = time.monotonic()
+                    continue
                 elapsed += max(0.0, time.monotonic() - last_tick)
                 last_tick = time.monotonic()
                 session_id = str(result.get("session_id") or session_id)

@@ -62,6 +62,7 @@ if (-not $playwrightPython) {
 if (-not $SkipUi) {
     Invoke-Step -Name 'ui_browser_verify' -LogName 'ui-verify' -Body { & $playwrightPython -X utf8 scripts/ui_verify.py }
     Invoke-Step -Name 'ui_v3_browser_verify' -LogName 'ui-verify-v3' -Body { & $playwrightPython -X utf8 scripts/ui_verify_v3.py }
+    Invoke-Step -Name 'ui_upgrade_browser_verify' -LogName 'ui-verify-upgrade' -Body { & $playwrightPython -X utf8 scripts/ui_verify_upgrade.py }
 }
 if (-not $SkipUi) {
     Invoke-Step -Name 'mobile_live_verify' -LogName 'mobile-live-verify' -Body { & $playwrightPython -X utf8 scripts/verify_mobile.py }

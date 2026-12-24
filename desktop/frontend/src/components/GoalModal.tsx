@@ -269,13 +269,21 @@ export function GoalModal({ projectId, projectName, onClose }: { projectId: stri
 
       {goal && (
         <>
+          <div className="nf-goal-progress-live" role="status" aria-live="polite">
+            <div className="nf-goal-progress-head">
+              <span><Target size={14} /> مرحلهٔ فعلی: <strong>{goal.stage_label || STATUS_LABEL[goal.status] || goal.status}</strong></span>
+              <strong>{Math.max(0, Math.min(100, goal.progress_percent ?? (goal.status === 'achieved' ? 100 : 0)))}%</strong>
+            </div>
+            <div className="nf-goal-progress-bar" aria-hidden="true"><span style={{ width: `${Math.max(0, Math.min(100, goal.progress_percent ?? (goal.status === 'achieved' ? 100 : 0)))}%` }} /></div>
+            {goal.active_task && <small>در حال انجام: {goal.active_task.title} {goal.active_task.progress ? `· ${goal.active_task.progress}%` : ''}</small>}
+          </div>
           <div className="nf-infinity-stats nf-goal-stats">
+            <div><small>پیشرفت</small><strong>{Math.max(0, Math.min(100, goal.progress_percent ?? 0))}%</strong></div>
             <div><small>وضعیت</small><strong><span className={`nf-live-dot ${active ? '' : 'off'}`} /> {STATUS_LABEL[goal.status] || goal.status}</strong></div>
             <div><small>تلاش‌ها</small><strong>{goal.iteration}</strong></div>
             <div><small>زمان فعال</small><strong><Clock size={12} /> {formatElapsed(elapsedShown)}</strong></div>
             <div><small>سقف دوره</small><strong>{Math.round(goal.max_runtime_seconds / 3600 * 10) / 10} ساعت</strong></div>
             <div><small>مدل</small><strong dir="ltr">{goal.model || '—'}</strong></div>
-            <div><small>تأیید مستقل</small><strong>{goal.verify_command ? 'دارد' : 'ندارد'}</strong></div>
           </div>
           <div className="nf-goal-objective">
             <strong>هدف:</strong> <span>{goal.goal}</span>

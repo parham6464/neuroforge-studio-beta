@@ -185,6 +185,47 @@ def main() -> int:
             report["checks"]["stale_answered_question_not_shown_on_phone"] = bool(report.get("stale_interaction", {}).get("id")) and stale_cards == 0 and "already answered" not in alert_text.lower()
             page.screenshot(path=str(SCREENSHOTS / "mobile-pwa-persistent.png"))
 
+            # Full Studio mobile experience: tabbed shell, agents, projects, tasks and tool screens.
+            page.locator('.m-tab[data-nav="agents"]').click()
+            page.locator(".m-agent-card", has_text="Karen").first.wait_for(timeout=15000)
+            agents_text = page.locator("#mScreen").inner_text()
+            report["checks"]["mobile_full_agents_screen"] = "ایجنت‌ها" in agents_text and page.locator(".m-agent-card").count() >= 1 and page.locator('[data-act="new-agent"]').count() >= 1
+            page.screenshot(path=str(SCREENSHOTS / "mobile-pwa-agents.png"))
+
+            page.locator('.m-tab[data-nav="projects"]').click()
+            page.locator(".m-project-card", has_text="Mobile Verify").wait_for(timeout=15000)
+            report["checks"]["mobile_full_projects_and_rooms"] = page.locator(".m-room-row").count() >= 1 and page.locator('[data-act="delete-room"]').count() >= 1 and page.locator('[data-act="new-room"]').count() >= 1
+            page.screenshot(path=str(SCREENSHOTS / "mobile-pwa-projects.png"))
+
+            page.locator('.m-tab[data-nav="tasks"]').click()
+            page.locator(".m-segment-row").wait_for(timeout=15000)
+            page.locator('[data-act="task-tab"][data-tab="board"]').click()
+            report["checks"]["mobile_full_tasks_and_board"] = "Task Board" in page.locator("#mScreen").inner_text() and page.locator('[data-act="new-task"]').count() == 1
+
+            page.locator('.m-tab[data-nav="more"]').click()
+            page.locator(".m-tile-grid").wait_for(timeout=15000)
+            tile_count = page.locator(".m-tile").count()
+            page.locator('.m-tile[data-nav="files"]').click()
+            page.wait_for_function("() => (document.querySelector('.m-tree')?.innerText || '').includes('README.md')", timeout=20000)
+            files_ok = "README.md" in page.locator("#mScreen").inner_text() and "hello.py" in page.locator("#mScreen").inner_text()
+            page.locator('.m-tab[data-nav="more"]').click()
+            page.locator(".m-tile-grid").wait_for(timeout=10000)
+            page.locator('.m-tile[data-nav="goals"]').click()
+            page.locator(".m-page-head h2", has_text="حالت هدف").wait_for(timeout=10000)
+            goals_ok = page.locator('[data-act="new-goal"]').count() == 1
+            page.locator('.m-tab[data-nav="more"]').click()
+            page.locator(".m-tile-grid").wait_for(timeout=10000)
+            page.locator('[data-act="settings"]').first.click()
+            page.locator(".m-sheet").wait_for(timeout=10000)
+            sheet_ok = page.locator(".m-sheet input[name='memory_mode']").count() == 1 and "AES-256-GCM" in page.locator(".m-sheet").inner_text()
+            page.locator(".m-sheet-close").click()
+            page.locator(".m-sheet").wait_for(state="detached", timeout=10000)
+            report["checks"]["mobile_full_tools_files_goals_settings"] = tile_count >= 12 and files_ok and goals_ok and sheet_ok
+            page.screenshot(path=str(SCREENSHOTS / "mobile-pwa-more-tools.png"))
+            page.locator('.m-tab[data-nav="chat"]').click()
+            page.locator("#mMessages").wait_for(timeout=10000)
+            report["checks"]["mobile_full_navigation_returns_to_chat"] = page.locator("#mInput").count() == 1 and page.locator("#mSend").count() == 1
+
             # A brand-new browser context (another phone) must NOT be signed in without scanning the QR.
             fresh = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
             fresh_page = fresh.new_page()

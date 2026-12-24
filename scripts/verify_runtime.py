@@ -1,4 +1,4 @@
-"""Verify the frozen Studio runtime: CLI, MCP 14 tools, real tool call, serve/UI."""
+"""Verify the frozen Studio runtime: CLI, MCP 19 tools, ERE, real tool call, serve/UI."""
 
 from __future__ import annotations
 
@@ -81,6 +81,7 @@ def main() -> int:
             {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "runtime-verify", "version": "1.0"}}},
             {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
             {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "analyze", "arguments": {}}},
+            {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "ere", "arguments": {"action": "inventory"}}},
         ]
         payload = ("\n".join(json.dumps(m) for m in messages) + "\n").encode("utf-8")
         mcp = subprocess.run([str(EXE), "mcp", "--project", str(project)], input=payload, capture_output=True, timeout=180, cwd=str(project), env=runtime_env())
@@ -89,9 +90,26 @@ def main() -> int:
         tools = [tool["name"] for tool in by_id.get(2, {}).get("result", {}).get("tools", [])]
         call = by_id.get(3, {}).get("result", {})
         call_text = ((call.get("content") or [{}])[0]).get("text", "")
-        report["checks"]["mcp_stdio_14_tools"] = mcp.returncode == 0 and len(tools) == 14 and "plan" in tools and "analyze" in tools
+        ere_call = by_id.get(4, {}).get("result", {})
+        ere_call_text = ((ere_call.get("content") or [{}])[0]).get("text", "")
+        report["checks"]["mcp_stdio_19_tools"] = mcp.returncode == 0 and len(tools) == 19 and {"plan", "analyze", "impact", "verify", "dsi", "pesm", "aeaf", "pxi", "ere"}.issubset(tools)
         report["checks"]["mcp_real_tool_call"] = call.get("isError") is False and '"stats"' in call_text
-        report["mcp"] = {"tools": sorted(tools), "analyze_json_chars": len(call_text)}
+        report["checks"]["mcp_ere_tool_call"] = ere_call.get("isError") is False and '"api_contracts"' in ere_call_text and '"deployment"' in ere_call_text
+        report["mcp"] = {"tools": sorted(tools), "analyze_json_chars": len(call_text), "ere_json_chars": len(ere_call_text)}
+
+        ere_cli = run_cli("cli", "ere", "inventory", "--json", "--project", str(project), timeout=120)
+        try:
+            ere_cli_data = json.loads(ere_cli.stdout.decode("utf-8", "replace")) if ere_cli.returncode == 0 else {}
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            ere_cli_data = {}
+        report["checks"]["frozen_ere_cli"] = ere_cli.returncode == 0 and bool(ere_cli_data.get("ok")) and "api_contracts" in ere_cli_data and "deployment" in ere_cli_data
+        ere_plan = run_cli("cli", "plan", "--json", "--project", str(project), "--", "Plan an API response contract migration with rollback and deprecation", timeout=180)
+        try:
+            ere_plan_data = json.loads(ere_plan.stdout.decode("utf-8", "replace")) if ere_plan.returncode == 0 else {}
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            ere_plan_data = {}
+        ere_block = ere_plan_data.get("ere") if isinstance(ere_plan_data.get("ere"), dict) else {}
+        report["checks"]["frozen_ere_planner_block"] = ere_plan.returncode == 0 and bool(ere_block.get("available")) and "ere" in str(ere_block.get("command")) and ere_block.get("route_card") == "17_evolution_release_engineering/CONTEXT.md"
 
         port = free_port()
         (ROOT / "build").mkdir(exist_ok=True)
@@ -114,7 +132,7 @@ def main() -> int:
             with urllib.request.urlopen(req, timeout=10) as response:
                 info = json.loads(response.read().decode("utf-8"))
             report["checks"]["frozen_runtime_mode"] = info["runtime"]["frozen"] is True and info["neuroforge"]["source"] == "bundled-runtime" and info["neuroforge"]["version"] == "2.0.0-beta.1"
-            report["checks"]["frozen_mcp_command"] = info["integrations"]["mcp_command"]["args"][0] == "mcp" and info["integrations"]["tool_count"] == 14
+            report["checks"]["frozen_mcp_command"] = info["integrations"]["mcp_command"]["args"][0] == "mcp" and info["integrations"]["tool_count"] == 19
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5) as response:
                 html = response.read().decode("utf-8", "replace")
             report["checks"]["static_ui_served"] = response.status == 200 and "NeuroForge Studio" in html

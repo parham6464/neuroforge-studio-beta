@@ -1,7 +1,7 @@
 {
   "name": "NeuroForge Mobile",
   "short_name": "NeuroForge",
-  "description": "Encrypted mobile companion for NeuroForge Studio Beta — command Karen and your agents from your phone.",
+  "description": "Full NeuroForge Studio workspace on your phone — encrypted chat, agents and subagents, projects, files, tasks, Goal Mode, automations, AI Hub and settings.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -168,7 +168,7 @@ export function consultantFromAgent(agent: Agent | null): ConsultantConfig {
       enabled: Boolean(raw.enabled),
       provider_id: String(raw.provider_id || ''),
       model: String(raw.model || ''),
-      max_tokens: Math.max(64, Math.min(600, Number(raw.max_tokens) || 220)),
+      max_tokens: Math.max(64, Math.min(10000, Number(raw.max_tokens) || 220)),
     };
   }
   return { enabled: false, provider_id: '', model: '', max_tokens: 220 };
@@ -259,14 +259,14 @@ export function ConsultantFields({ value, onChange, providers }: { value: Consul
                   <input className="input" dir="ltr" aria-label="مدل مشاور" value={value.model} onChange={(event) => update({ model: event.target.value })} placeholder="مثلاً glm-5.3-flash یا claude-haiku" />
                 )}
               </Field>
-              <Field label="سقف توکن مشاور" hint="۶۴ تا ۶۰۰؛ پیش‌فرض ۲۲۰ توکن برای هر بررسی.">
+              <Field label="سقف توکن مشاور" hint="۶۴ تا ۱۰٬۰۰۰؛ پیش‌فرض ۲۲۰ توکن. برای مشاورهٔ عمیق‌تر می‌توانی تا ۱۰٬۰۰۰ بالا ببری.">
                 <input
                   className="input"
                   type="number"
                   min={64}
-                  max={600}
+                  max={10000}
                   value={value.max_tokens}
-                  onChange={(event) => update({ max_tokens: Math.max(64, Math.min(600, Number(event.target.value) || 220)) })}
+                  onChange={(event) => update({ max_tokens: Math.max(64, Math.min(10000, Number(event.target.value) || 220)) })}
                 />
               </Field>
             </div>

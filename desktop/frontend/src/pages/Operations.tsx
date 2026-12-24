@@ -318,7 +318,7 @@ export function OperationsPage() {
                             <span><i className={`ops-live-dot ${running ? 'on' : ''}`} /> {goal ? `GOAL MODE${goalActive ? ` · ATTEMPT ${goal.iteration}` : ` · ${goal.status.toUpperCase()}`}` : 'LIVE WORK'} · {run?.progress || 0}%</span>
                             <span>{run?.title || goal?.title || 'Goal Mode'}</span>
                           </div>
-                          <div className="ops-live-bar" aria-hidden="true"><span style={{ width: `${Math.max(0, Math.min(100, run?.progress || (goalActive ? 10 : 100)))}%` }} /></div>
+                          <div className="ops-live-bar" aria-hidden="true"><span style={{ width: `${Math.max(0, Math.min(100, run?.progress ?? (goalActive ? 10 : 0)))}%` }} /></div>
                           {run && liveTasks.length > 0 && liveTasks.map((task) => (
                             <div className={`ops-terminal-line ops-live-task tone-${taskTone(task.status)}`} key={task.id}>
                               <span className="ops-line-time">[{shortTime(task.updated_at)}]</span>
@@ -350,7 +350,7 @@ export function OperationsPage() {
         <aside className="ops-inspector" aria-label="Agents and tasks">
           <div className="ops-inspector-tabs">
             <button type="button" className={inspectorTab === 'agents' ? 'active' : ''} onClick={() => setInspectorTab('agents')}><Users size={14} /> Agents</button>
-            <button type="button" className={inspectorTab === 'tasks' ? 'active' : ''} onClick={() => setInspectorTab('tasks')}><Activity size={14} /> Tasks {activeRun && <span>{activeRun.progress}%</span>}</button>
+            <button type="button" className={inspectorTab === 'tasks' ? 'active' : ''} onClick={() => setInspectorTab('tasks')}><Activity size={14} /> Tasks {activeRun && ['running', 'waiting_input', 'queued'].includes(activeRun.status) && <span>{activeRun.progress}%</span>}</button>
           </div>
           <div className="ops-inspector-scroll">
             {inspectorTab === 'agents' && (

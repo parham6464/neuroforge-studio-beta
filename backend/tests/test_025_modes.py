@@ -216,26 +216,23 @@ def test_quick_status_answers_immediately_while_slow_work_is_running_and_side_ad
         )
         assert side.status_code == 200, side.text
         side_message_id = side.json()["id"]
-        ack = _wait_for(
-            lambda: next(
-                (
-                    item
-                    for item in client.get(f"/api/rooms/{room['id']}/messages").json()
-                    if item.get("sender_type") == "agent" and (item.get("artifact") or {}).get("action") == "queued"
-                ),
-                None,
-            ),
-            timeout=4.0,
-        )
-        assert "صف" in ack["content"] or "todo" in ack["content"]
-        queued_run = _wait_for(
+        side_run = _wait_for(
             lambda: next((item for item in store.list_runs(room_id=room["id"]) if item.get("trigger_message_id") == side_message_id), None),
             timeout=4.0,
         )
-        assert queued_run["status"] == "queued"
-        assert queued_run["meta"].get("side_added_to") == first_run["id"]
-        assert queued_run["todos"], "queued prompt should already expose its todo list"
-        assert len(server.requests) == 1, "queued work must wait for the active run"
+        assert side_run["status"] in {"running", "completed"}, "side addition must start immediately, not wait in a queue"
+        assert side_run["meta"].get("side_added_to") == first_run["id"]
+        deadlines = time.time() + 30
+        while time.time() < deadlines and state["max_active"] < 2:
+            time.sleep(0.05)
+        assert state["max_active"] == 2, "concurrent user messages must reach the model at the same time"
+        assert len(server.requests) >= 2, "the second message must not wait for the blocked first run"
+        assert store.get_run(side_run["id"])["todos"], "side-added prompt should expose its todo list"
+        messages_now = client.get(f"/api/rooms/{room['id']}/messages").json()
+        assert not any(
+            item.get("sender_type") == "agent" and (item.get("artifact") or {}).get("action") == "queued"
+            for item in messages_now
+        ), "concurrent dispatch must not post a queue acknowledgement"
 
         release.set()
         _wait_for(
@@ -246,7 +243,7 @@ def test_quick_status_answers_immediately_while_slow_work_is_running_and_side_ad
             ),
             timeout=45.0,
         )
-        assert state["max_active"] == 1, "same room+agent work must not run concurrently"
+        assert state["max_active"] == 2, "both concurrent runs should have overlapped"
         story_requests = [
             req for req in server.requests
             if "داستان کوتاه" in _request_text(req) and "کنارش" not in _request_text(req) and "ACTION CATALOG" not in _all_text(req)

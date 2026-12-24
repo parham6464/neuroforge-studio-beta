@@ -13,19 +13,22 @@ import {
   MessageSquarePlus,
   PanelRight,
   Plus,
+  Search,
   Send,
   Square,
   Target,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
-import { formatError, get, post } from '../lib/api';
+import { del, formatError, get, post } from '../lib/api';
 import { formatWhen, initials } from '../lib/format';
 import type { Agent, Message, Project, Room, Run } from '../lib/types';
 import { useStudio, useStudioEvent } from '../state/StudioContext';
 import { AgentContextMenu } from '../components/AgentModelMenu';
 import { ChatStream } from '../components/ChatStream';
 import { Composer } from '../components/Composer';
+import { FileTree } from '../components/FileTree';
 import { InfinityModal } from '../components/InfinityModal';
 import { GoalModal } from '../components/GoalModal';
 import { Logo } from '../components/Logo';
@@ -34,8 +37,11 @@ import { UsageWidget } from '../components/UsageWidget';
 import { Button, ErrorNotice, Field, Modal, Spinner } from '../components/ui';
 import { useVoice } from '../hooks/useVoice';
 
+const MESSAGE_PAGE_SIZE = 30;
+
 type WorkspaceTab = { id: string; roomId: string; label: string; projectName?: string };
 type InspectorTab = 'agents' | 'tasks' | 'files';
+type SidebarTab = 'agents' | 'projects';
 type ToastKind = 'info' | 'ok' | 'error';
 
 const SUGGESTIONS = [
@@ -95,8 +101,14 @@ export function WorkspacePage() {
   const [loadingRoom, setLoadingRoom] = useState(false);
   const [agentMenu, setAgentMenu] = useState<{ agentId: string; x: number; y: number } | null>(null);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('agents');
+  const [sidebarTab, setSidebarTab] = useState<SidebarTab>(() => (window.localStorage.getItem('nf.v2.sidebar_tab') === 'agents' ? 'agents' : 'projects'));
+  const [sidebarQuery, setSidebarQuery] = useState('');
   const [treeOpen, setTreeOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [roomDeleteTarget, setRoomDeleteTarget] = useState<Room | null>(null);
+  const [deletingRoom, setDeletingRoom] = useState(false);
+  const [hasMoreMessages, setHasMoreMessages] = useState(false);
+  const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
   const [roomModal, setRoomModal] = useState<{ projectId: string } | null>(null);
   const [infinityModal, setInfinityModal] = useState<{ id: string; name: string } | null>(null);
   const [infinityStatus, setInfinityStatus] = useState<Record<string, string>>({});
@@ -142,6 +154,10 @@ export function WorkspacePage() {
   }, []);
 
   const allRooms = useMemo(() => Object.values(roomsByProject).flat(), [roomsByProject]);
+  const recentRooms = useMemo(
+    () => [...allRooms].sort((a, b) => String(b.last_message_at || b.created_at || '').localeCompare(String(a.last_message_at || a.created_at || ''))).slice(0, 6),
+    [allRooms],
+  );
   const activeRoom = useMemo(() => allRooms.find((room) => room.id === activeRoomId) || null, [allRooms, activeRoomId]);
   const activeProject = useMemo(() => projects.find((project) => project.id === (activeRoom?.project_id || selectedProjectId)) || null, [projects, activeRoom?.project_id, selectedProjectId]);
   const voice = useVoice({
@@ -294,9 +310,10 @@ export function WorkspacePage() {
     }
   }, [activeRoomId, allRooms, roomsByProject, setActiveRoom]);
 
-  const loadMessages = useCallback(async (roomId: string, announceNew = false) => {
+  const loadMessages = useCallback(async (roomId: string, announceNew = false, options: { before?: string; replace?: boolean; older?: boolean } = {}) => {
     try {
-      const list = await get<Message[]>(`/api/rooms/${roomId}/messages?limit=300`);
+      const query = `/api/rooms/${roomId}/messages?limit=${MESSAGE_PAGE_SIZE}${options.before ? `&before=${encodeURIComponent(options.before)}` : ''}`;
+      const list = await get<Message[]>(query);
       if (lastRoomRef.current !== roomId) return;
       // While opening/switching a room, existing history is never spoken aloud.
       const canAnnounce = announceNew && loadedMessagesRef.current === roomId;
@@ -305,13 +322,46 @@ export function WorkspacePage() {
           if (item.sender_type === 'agent') spokenIdsRef.current.add(item.id);
         }
       }
-      loadedMessagesRef.current = roomId;
-      setLoadedMessagesRoomId(roomId);
-      setMessages(list);
+      if (options.older) {
+        setMessages((current) => {
+          const seen = new Set(current.map((item) => item.id));
+          const older = list.filter((item) => !seen.has(item.id));
+          return [...older, ...current];
+        });
+        setHasMoreMessages(list.length >= MESSAGE_PAGE_SIZE);
+        return;
+      }
+      if (options.replace || loadedMessagesRef.current !== roomId) {
+        loadedMessagesRef.current = roomId;
+        setLoadedMessagesRoomId(roomId);
+        setMessages(list);
+        setHasMoreMessages(list.length >= MESSAGE_PAGE_SIZE);
+        return;
+      }
+      // Merge the latest page into existing (possibly older-loaded) history.
+      setMessages((current) => {
+        const byId = new Map(current.map((item) => [item.id, item]));
+        for (const item of list) byId.set(item.id, item);
+        return Array.from(byId.values()).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)) || String(a.id).localeCompare(String(b.id)));
+      });
+      if (!options.before && list.length < MESSAGE_PAGE_SIZE) setHasMoreMessages(false);
     } catch {
       /* keep current view on transient errors */
     }
   }, []);
+
+  const loadOlderMessages = useCallback(async () => {
+    const roomId = lastRoomRef.current;
+    if (!roomId || loadingOlderMessages) return;
+    const earliest = messages[0]?.id;
+    if (!earliest || !hasMoreMessages) return;
+    setLoadingOlderMessages(true);
+    try {
+      await loadMessages(roomId, false, { before: earliest, older: true });
+    } finally {
+      setLoadingOlderMessages(false);
+    }
+  }, [hasMoreMessages, loadMessages, loadingOlderMessages, messages]);
 
   const loadRuns = useCallback(async (roomId: string) => {
     try {
@@ -342,6 +392,8 @@ export function WorkspacePage() {
       loadedMessagesRef.current = '';
       setRuns([]);
       lastRoomRef.current = '';
+      setHasMoreMessages(false);
+      setLoadingOlderMessages(false);
       return;
     }
     let cancelled = false;
@@ -350,6 +402,9 @@ export function WorkspacePage() {
     loadedMessagesRef.current = '';
     setLoadedMessagesRoomId('');
     setMessages([]);
+    setRuns([]);
+    setHasMoreMessages(false);
+    setLoadingOlderMessages(false);
     spokenIdsRef.current = new Set();
     speechQueueRef.current = [];
     voice.stopSpeaking();
@@ -437,11 +492,13 @@ export function WorkspacePage() {
   const orderedRuns = useMemo(() => (activeRun ? [activeRun, ...roomRuns.filter((run) => run.id !== activeRun.id)] : roomRuns), [activeRun, roomRuns]);
   const busy = Boolean(activeRun && activeRun.status === 'running' && Date.now() - new Date(activeRun.updated_at || activeRun.created_at).getTime() < 15 * 60 * 1000);
   const [stoppingRunId, setStoppingRunId] = useState('');
+  const liveRun = useMemo(() => roomRuns.find((run) => ['running', 'waiting_input', 'queued'].includes(run.status)) || null, [roomRuns]);
   const stopActiveRun = async () => {
-    if (!activeRun || activeRun.status !== 'running' || stoppingRunId) return;
-    setStoppingRunId(activeRun.id);
+    const stopTarget = liveRun || activeRun;
+    if (!stopTarget || stopTarget.status !== 'running' || stoppingRunId) return;
+    setStoppingRunId(stopTarget.id);
     try {
-      await post(`/api/runs/${activeRun.id}/cancel`, {});
+      await post(`/api/runs/${stopTarget.id}/cancel`, {});
       notify('کار در حال اجرا متوقف شد', 'ok');
       scheduleRefresh();
     } catch (err) {
@@ -635,6 +692,52 @@ export function WorkspacePage() {
   const agentList = useMemo(() => agents.filter((agent) => !agent.parent_agent_id && !agent.internal), [agents]);
   const selectedModelForUsage = targetAgent?.super_agent ? { providerId: targetAgent.brain_provider_id || '', model: targetAgent.brain_model || '' } : { providerId: targetAgent?.provider_id || '', model: targetAgent?.model || '' };
 
+  const switchSidebarTab = (next: SidebarTab) => {
+    setSidebarTab(next);
+    try {
+      window.localStorage.setItem('nf.v2.sidebar_tab', next);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const openAgentRoom = async (agentId: string) => {
+    const room = await ensureAgentRoom(agentId, activeProject?.id || selectedProjectId || undefined);
+    if (room) await activateRoom(room);
+  };
+
+  const deleteRoom = async () => {
+    if (!roomDeleteTarget || deletingRoom) return;
+    const target = roomDeleteTarget;
+    setDeletingRoom(true);
+    try {
+      await del(`/api/rooms/${target.id}`);
+      const nextTabs = openTabs.filter((tab) => tab.roomId !== target.id);
+      persistTabs(nextTabs);
+      setRoomsByProject((current) => ({ ...current, [target.project_id]: (current[target.project_id] || []).filter((room) => room.id !== target.id) }));
+      if (activeRoomId === target.id) {
+        const nextRoom = nextTabs.length ? allRooms.find((room) => room.id === nextTabs[nextTabs.length - 1].roomId) || null : null;
+        if (nextRoom) await activateRoom(nextRoom);
+        else setActiveRoom('');
+      }
+      setRoomDeleteTarget(null);
+      notify(`روم «${target.name}» حذف شد.`, 'ok');
+      await loadRooms(target.project_id);
+    } catch (err) {
+      notify(formatError(err), 'error');
+    } finally {
+      setDeletingRoom(false);
+    }
+  };
+
+  const normalizedQuery = sidebarQuery.trim().toLowerCase();
+  const filteredAgents = agentList.filter((agent) => !normalizedQuery || `${agent.name} ${agent.role} ${agent.model || ''} ${agent.engine}`.toLowerCase().includes(normalizedQuery));
+  const filteredProjects = projects.filter((project) => {
+    if (!normalizedQuery) return true;
+    if (`${project.name} ${project.path || ''} ${project.category || ''}`.toLowerCase().includes(normalizedQuery)) return true;
+    return (roomsByProject[project.id] || []).some((room) => `${room.name} ${room.category || ''}`.toLowerCase().includes(normalizedQuery));
+  });
+
   return (
     <div className="ws">
       {(treeOpen || inspectorOpen) && <div className="ws-backdrop" onClick={() => { setTreeOpen(false); setInspectorOpen(false); }} />}
@@ -647,94 +750,151 @@ export function WorkspacePage() {
               <strong>NeuroForge Studio Beta</strong>
               <small>AI Engineering Workspace</small>
             </div>
+            <span className="grow" />
+            <button type="button" className="nf-icon-btn ws-head-new-agent" onClick={() => { setTreeOpen(false); setPage('agents'); }} title="ساخت ایجنت جدید" aria-label="ساخت ایجنت جدید"><Plus size={15} /></button>
+            <button type="button" className="nf-icon-btn" onClick={() => { setTreeOpen(false); setPage('projects'); }} title="Open or create a project" aria-label="Open or create a project"><FolderPlus size={16} /></button>
           </div>
-          <button type="button" className="nf-icon-btn" onClick={() => { setTreeOpen(false); setPage('projects'); }} title="Open or create a project" aria-label="Open or create a project"><FolderPlus size={16} /></button>
+        </div>
+        <div className="ws-side-tabs" role="tablist" aria-label="Agents and Projects">
+          <button type="button" role="tab" aria-selected={sidebarTab === 'agents'} className={sidebarTab === 'agents' ? 'active' : ''} onClick={() => switchSidebarTab('agents')}>
+            <Users size={14} /> ایجنت‌ها <span>{agentList.length}</span>
+          </button>
+          <button type="button" role="tab" aria-selected={sidebarTab === 'projects'} className={sidebarTab === 'projects' ? 'active' : ''} onClick={() => switchSidebarTab('projects')}>
+            <Folder size={14} /> پروژه‌ها <span>{projects.length}</span>
+          </button>
+        </div>
+        <div className="ws-side-search">
+          <Search size={13} aria-hidden="true" />
+          <input
+            type="search"
+            value={sidebarQuery}
+            onChange={(event) => setSidebarQuery(event.target.value)}
+            placeholder={sidebarTab === 'agents' ? 'جستجوی ایجنت…' : 'جستجوی پروژه یا اتاق…'}
+            aria-label={sidebarTab === 'agents' ? 'جستجوی ایجنت' : 'جستجوی پروژه یا اتاق'}
+          />
+          {sidebarQuery && <button type="button" onClick={() => setSidebarQuery('')} aria-label="پاک‌کردن جستجو"><X size={12} /></button>}
         </div>
         <div className="ws-tree-scroll">
-          <div className="ws-tree-label"><span>Projects</span><button type="button" onClick={() => { setTreeOpen(false); setPage('projects'); }} aria-label="Open another project"><Plus size={14} /></button></div>
-          <button type="button" className={`ws-karen-row ${activeRoom?.name === 'Direct: Karen' ? 'active' : ''}`} onClick={async () => { const room = await ensureAgentRoom('agt_karen', selectedProjectId || undefined); if (room) await activateRoom(room); }}>
-            <span className="nf-avatar tone-karen small"><Crown size={13} /></span>
-            <span className="grow"><strong>Karen</strong><small>Super Agent · always on</small></span>
-            <span className="nf-live-dot" title="Karen is the built-in chief of staff" />
-          </button>
-          {agentList.filter((agent) => !agent.super_agent).length > 0 && (
-            <div className="ws-direct-list" aria-label="Direct agent chats">
-              <div className="ws-direct-label">چت مستقیم ایجنت‌ها</div>
-              {agentList.filter((agent) => !agent.super_agent).map((agent) => (
-                <button
-                  type="button"
-                  key={`direct-${agent.id}`}
-                  className={`ws-karen-row ws-direct-row ${activeRoom?.name === `Direct: ${agent.name}` ? 'active' : ''}`}
-                  onClick={async () => { const room = await ensureAgentRoom(agent.id, selectedProjectId || undefined); if (room) await activateRoom(room); }}
-                  title={`چت مستقیم با ${agent.name} — جدا از اتاق‌های پروژه`}
-                >
-                  <span className="nf-avatar small tone-blue">{initials(agent.name)}</span>
-                  <span className="grow"><strong>{agent.name}</strong><small>چت مستقیم · {agent.role}</small></span>
-                </button>
-              ))}
-            </div>
-          )}
-          {projects.length === 0 && (
-            <div className="ws-tree-empty">
-              <Folder size={20} />
-              <span>No project opened yet.</span>
-              <button type="button" className="nf-mini-link" onClick={() => { setTreeOpen(false); setPage('projects'); }}>Open a folder</button>
-            </div>
-          )}
-          {projects.map((project) => {
-            const expanded = expandedProjects[project.id] ?? true;
-            const rooms = roomsByProject[project.id] || [];
-            const categories = Array.from(new Set(rooms.map((room) => room.category || 'General')));
-            return (
-              <div className="ws-project" key={project.id}>
-                <div className={`ws-project-row ${project.id === activeProject?.id ? 'current' : ''}`}>
-                  <button type="button" className="ws-project-toggle" onClick={() => setExpandedProjects((current) => ({ ...current, [project.id]: !expanded }))} aria-expanded={expanded} aria-label={`Toggle ${project.name}`}>
-                    {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                    <FolderOpen size={15} />
-                    <span className="truncate">{project.name}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className={`nf-mini-icon ws-goal-btn ${['running', 'pausing', 'stopping'].includes(goalStatus[project.id] || '') ? 'running' : ''}`}
-                    onClick={() => setGoalModal({ id: project.id, name: project.name })}
-                    title={`حالت هدف برای ${project.name}${['running', 'pausing', 'stopping'].includes(goalStatus[project.id] || '') ? ' · در حال اجرا' : ''}`}
-                    aria-label={`Goal Mode for ${project.name}`}
-                  ><Target size={14} /></button>
-                  <button
-                    type="button"
-                    className={`nf-mini-icon ws-infinity-btn ${['running', 'stopping'].includes(infinityStatus[project.id] || '') ? 'running' : ''}`}
-                    onClick={() => setInfinityModal({ id: project.id, name: project.name })}
-                    title={`Infinity Learning for ${project.name}${['running', 'stopping'].includes(infinityStatus[project.id] || '') ? ' · running' : ''}`}
-                    aria-label={`Infinity Learning for ${project.name}`}
-                  ><InfinityIcon size={14} /></button>
-                  <button type="button" className="nf-mini-icon" onClick={() => openNewRoomModal(project.id)} title={`New room in ${project.name}`} aria-label={`New room in ${project.name}`}><Plus size={13} /></button>
-                </div>
-                {expanded && (
-                  <div className="ws-project-rooms">
-                    {rooms.length === 0 && <div className="ws-room-empty">No rooms yet. Use + to create one.</div>}
-                    {categories.map((category) => (
-                      <div key={category} className="ws-category">
-                        <div className="ws-category-title">{category}</div>
-                        {rooms.filter((room) => (room.category || 'General') === category).map((room) => (
-                          <button
-                            type="button"
-                            key={room.id}
-                            className={`ws-room-row ${room.id === activeRoomId ? 'active' : ''}`}
-                            onClick={() => void activateRoom(room)}
-                            title={`${room.name} · ${room.kind}`}
-                          >
-                            {roomIcon(room.kind)}
-                            <span className="truncate">{room.name}</span>
-                            {(room.message_count || 0) > 0 && <small>{room.message_count}</small>}
-                          </button>
-                        ))}
-                      </div>
+          {sidebarTab === 'agents' ? (
+            <>
+              <div className="ws-tree-label">
+                <span>ایجنت‌ها</span>
+                <button type="button" className="ws-label-action" onClick={() => { setTreeOpen(false); setPage('agents'); }}><Plus size={12} /> New Agent</button>
+              </div>
+              {filteredAgents.length === 0 && (
+                <div className="ws-tree-empty compact"><Bot size={18} /><span>ایجنتـی با این جستجو پیدا نشد.</span></div>
+              )}
+              <div className="ws-agent-cards" aria-label="ایجنت‌ها و چت شخصی">
+                {filteredAgents.map((agent) => {
+                  const active = activeRoom?.name === `Direct: ${agent.name}` || (activeRoom?.kind === 'personal' && activeRoom.agents.some((item) => item.id === agent.id));
+                  const childrenCount = agents.filter((item) => item.parent_agent_id === agent.id && !item.internal).length;
+                  const working = agent.status === 'working';
+                  return (
+                    <button
+                      type="button"
+                      key={agent.id}
+                      className={`ws-agent-card ${active ? 'active' : ''} ${agent.super_agent ? 'super' : ''}`}
+                      onClick={() => void openAgentRoom(agent.id)}
+                      title={`صفحه چت شخصی ${agent.name}`}
+                      data-agent-card={agent.id}
+                    >
+                      <span className={`nf-avatar small tone-${agent.super_agent ? 'karen' : agent.engine === 'opencode' ? 'violet' : 'blue'}`} aria-hidden="true">{agent.super_agent ? <Crown size={13} /> : initials(agent.name)}</span>
+                      <span className="grow ws-agent-card-text">
+                        <strong>{agent.name} {childrenCount > 0 && <small className="ws-subagent-count">{childrenCount} subagent</small>}</strong>
+                        <small>{agent.role} · {agent.model || agent.engine}</small>
+                      </span>
+                      <span className={`ws-agent-state-dot ${working ? 'working' : agent.status}`} title={working ? 'در حال کار' : agent.status} />
+                    </button>
+                  );
+                })}
+              </div>
+              {recentRooms.length > 0 && (
+                <>
+                  <div className="ws-tree-label ws-recent-label"><span>گفتگوهای اخیر</span></div>
+                  <div className="ws-recent-list">
+                    {recentRooms.filter((room) => !normalizedQuery || `${room.name} ${room.project_name || ''}`.toLowerCase().includes(normalizedQuery)).map((room) => (
+                      <button type="button" key={`recent-${room.id}`} className={`ws-recent-row ${room.id === activeRoomId ? 'active' : ''}`} onClick={() => void activateRoom(room)} title={`${room.project_name || ''} / ${room.name}`}>
+                        <span className="ws-recent-icon">{roomIcon(room.kind)}</span>
+                        <span className="grow"><strong className="truncate">{room.name}</strong><small className="truncate">{room.project_name || room.category}</small></span>
+                        <small className="ws-recent-time">{formatWhen(room.last_message_at || room.created_at)}</small>
+                      </button>
                     ))}
                   </div>
-                )}
-              </div>
-            );
-          })}
+                </>
+              )}
+            </>
+          ) : (
+            <>
+              <div className="ws-tree-label"><span>پروژه‌ها</span><button type="button" onClick={() => { setTreeOpen(false); setPage('projects'); }} aria-label="Open another project"><Plus size={14} /></button></div>
+              {projects.length === 0 && (
+                <div className="ws-tree-empty">
+                  <Folder size={20} />
+                  <span>No project opened yet.</span>
+                  <button type="button" className="nf-mini-link" onClick={() => { setTreeOpen(false); setPage('projects'); }}>Open a folder</button>
+                </div>
+              )}
+              {projects.length > 0 && filteredProjects.length === 0 && (
+                <div className="ws-tree-empty compact"><Folder size={18} /><span>پروژه یا اتاقی با این جستجو پیدا نشد.</span></div>
+              )}
+              {filteredProjects.map((project) => {
+                const expanded = expandedProjects[project.id] ?? true;
+                const rooms = roomsByProject[project.id] || [];
+                const visibleRooms = normalizedQuery ? rooms.filter((room) => `${room.name} ${room.category || ''} ${project.name}`.toLowerCase().includes(normalizedQuery)) : rooms;
+                const categories = Array.from(new Set(visibleRooms.map((room) => room.category || 'General')));
+                return (
+                  <div className="ws-project" key={project.id}>
+                    <div className={`ws-project-row ${project.id === activeProject?.id ? 'current' : ''}`}>
+                      <button type="button" className="ws-project-toggle" onClick={() => setExpandedProjects((current) => ({ ...current, [project.id]: !expanded }))} aria-expanded={expanded} aria-label={`Toggle ${project.name}`}>
+                        {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                        <FolderOpen size={15} />
+                        <span className="truncate">{project.name}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`nf-mini-icon ws-goal-btn ${['running', 'pausing', 'stopping'].includes(goalStatus[project.id] || '') ? 'running' : ''}`}
+                        onClick={() => setGoalModal({ id: project.id, name: project.name })}
+                        title={`حالت هدف برای ${project.name}${['running', 'pausing', 'stopping'].includes(goalStatus[project.id] || '') ? ' · در حال اجرا' : ''}`}
+                        aria-label={`Goal Mode for ${project.name}`}
+                      ><Target size={14} /></button>
+                      <button
+                        type="button"
+                        className={`nf-mini-icon ws-infinity-btn ${['running', 'stopping'].includes(infinityStatus[project.id] || '') ? 'running' : ''}`}
+                        onClick={() => setInfinityModal({ id: project.id, name: project.name })}
+                        title={`Infinity Learning for ${project.name}${['running', 'stopping'].includes(infinityStatus[project.id] || '') ? ' · running' : ''}`}
+                        aria-label={`Infinity Learning for ${project.name}`}
+                      ><InfinityIcon size={14} /></button>
+                      <button type="button" className="nf-mini-icon" onClick={() => openNewRoomModal(project.id)} title={`New room in ${project.name}`} aria-label={`New room in ${project.name}`}><Plus size={13} /></button>
+                    </div>
+                    {expanded && (
+                      <div className="ws-project-rooms">
+                        {visibleRooms.length === 0 && <div className="ws-room-empty">No rooms yet. Use + to create one.</div>}
+                        {categories.map((category) => (
+                          <div key={category} className={`ws-category ${category === 'Direct' ? 'ws-direct-list' : ''}`}>
+                            <div className="ws-category-title">{category}</div>
+                            {visibleRooms.filter((room) => (room.category || 'General') === category).map((room) => (
+                              <div className={`ws-room-line ${room.id === activeRoomId ? 'active' : ''}`} key={room.id}>
+                                <button
+                                  type="button"
+                                  className={`ws-room-row ${room.id === activeRoomId ? 'active' : ''}`}
+                                  onClick={() => void activateRoom(room)}
+                                  title={`${room.name} · ${room.kind}`}
+                                >
+                                  {roomIcon(room.kind)}
+                                  <span className="truncate">{room.name}</span>
+                                  {(room.message_count || 0) > 0 && <small>{room.message_count}</small>}
+                                </button>
+                                <button type="button" className="ws-room-delete" onClick={(event) => { event.stopPropagation(); setRoomDeleteTarget(room); }} title={`حذف روم ${room.name}`} aria-label={`حذف روم ${room.name}`}><Trash2 size={12} /></button>
+                              </div>
+                            ))}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </>
+          )}
         </div>
         <div className="ws-tree-foot">
           <span className={`nf-live-dot ${connected ? '' : 'off'}`} />
@@ -802,14 +962,15 @@ export function WorkspacePage() {
                 </div>
               </div>
               <div className="ws-chat-head-actions">
-                {activeRun?.status === 'running' && (
-                  <button type="button" className="nf-run-stop-btn" onClick={() => void stopActiveRun()} disabled={stoppingRunId === activeRun.id} aria-label="توقف کار در حال اجرا" title="توقف فوری کار در حال اجرا">
+                {liveRun?.status === 'running' && (
+                  <button type="button" className="nf-run-stop-btn" onClick={() => void stopActiveRun()} disabled={stoppingRunId === liveRun.id} aria-label="توقف کار در حال اجرا" title="توقف فوری کار در حال اجرا">
                     <Square size={10} fill="currentColor" /> توقف
                   </button>
                 )}
-                {activeRun && <span className={`nf-run-chip status-${activeRun.status}`}>{activeRun.status === 'running' ? 'در حال انجام' : activeRun.status === 'completed' ? 'تمام شد' : activeRun.status === 'failed' ? 'ناموفق' : activeRun.status === 'cancelled' ? 'متوقف شد' : activeRun.status === 'waiting_input' ? 'منتظر جواب' : activeRun.status === 'queued' ? 'در صف' : activeRun.status.replace('_', ' ')} · {activeRun.progress}%</span>}
+                {liveRun && <span className={`nf-run-chip status-${liveRun.status}`}>{liveRun.status === 'running' ? 'در حال انجام' : liveRun.status === 'waiting_input' ? 'منتظر جواب' : 'در حال بررسی'} · {liveRun.progress}%</span>}
                 <button type="button" className="nf-mini-link" onClick={() => activeProject && setGoalModal({ id: activeProject.id, name: activeProject.name })}>حالت هدف</button>
                 <button type="button" className="nf-mini-link" onClick={() => setInspectorTab('tasks')}>کارها</button>
+                <button type="button" className="nf-mini-icon ws-room-delete-head" onClick={() => setRoomDeleteTarget(activeRoom)} title={`حذف روم ${activeRoom.name}`} aria-label={`حذف روم ${activeRoom.name}`}><Trash2 size={13} /></button>
               </div>
             </div>
             <div className="ws-chat-body">
@@ -827,6 +988,9 @@ export function WorkspacePage() {
                   onAgentContextMenu={(agentId, x, y) => setAgentMenu({ agentId, x, y })}
                   busy={busy}
                   busyLabel={busyLabel}
+                  hasMoreMessages={hasMoreMessages}
+                  loadingOlder={loadingOlderMessages}
+                  onLoadOlder={() => void loadOlderMessages()}
                 />
               )}
             </div>
@@ -840,6 +1004,7 @@ export function WorkspacePage() {
                 onAutoSpeakChange={toggleAutoSpeak}
                 recipientId={activeRoom.agents.length === 1 ? activeRoom.agents[0].id : 'all'}
                 voiceRecipientId={targetAgent?.id || activeRoom.agents[0]?.id || 'all'}
+                agents={agentList}
                 onSent={() => {
                   scheduleRefresh();
                   void refreshAgents();
@@ -900,7 +1065,7 @@ export function WorkspacePage() {
             <button type="button" key={tab} role="tab" aria-selected={inspectorTab === tab} className={inspectorTab === tab ? 'active' : ''} onClick={() => setInspectorTab(tab)}>
               {tab === 'agents' ? 'Agents' : tab === 'tasks' ? 'Tasks' : 'Files'}
               {tab === 'agents' && <span>{agentList.length}</span>}
-              {tab === 'tasks' && activeRun && <span>{activeRun.progress}%</span>}
+              {tab === 'tasks' && liveRun && <span>{liveRun.progress}%</span>}
             </button>
           ))}
         </div>
@@ -917,7 +1082,7 @@ export function WorkspacePage() {
                     type="button"
                     key={agent.id}
                     className={`ws-agent-row ${agent.super_agent ? 'super' : ''}`}
-                    onClick={async () => { const room = await ensureAgentRoom(agent.id, activeProject?.id || selectedProjectId || undefined); if (room) await activateRoom(room); }}
+                    onClick={() => void openAgentRoom(agent.id)}
                     onContextMenu={(event) => { event.preventDefault(); setAgentMenu({ agentId: agent.id, x: event.clientX, y: event.clientY }); }}
                     title={agent.super_agent ? 'Talk to Karen · راست‌کلیک: تغییر مدل' : `Talk to ${agent.name} · راست‌کلیک: تغییر مدل`}
                   >
@@ -931,19 +1096,14 @@ export function WorkspacePage() {
                 ))}
               </div>
               <div className="ws-inspector-section-head" style={{ marginTop: 16 }}>
-                <strong>Files</strong>
-                <button type="button" className="nf-mini-link" onClick={() => setInspectorTab('files')}>All files</button>
+                <strong>Project Files</strong>
+                <span className="row-wrap">
+                  <button type="button" className="nf-mini-link" onClick={() => activeProject && void loadFiles(activeProject.id)}>Refresh</button>
+                  <button type="button" className="nf-mini-link" onClick={() => setInspectorTab('files')}>All files</button>
+                </span>
               </div>
-              <div className="ws-file-list">
-                {filesLoading && projectFiles.length === 0 && <Spinner label="Scanning project…" />}
-                {!filesLoading && projectFiles.length === 0 && <div className="ws-inspector-empty">No files indexed for this project yet.</div>}
-                {projectFiles.slice(0, 7).map((file) => (
-                  <button type="button" key={file.path} className="ws-file-row" onClick={() => void openFilePreview(file.path)} title={file.path}>
-                    <FileCode2 size={14} />
-                    <span className="truncate">{file.path}</span>
-                    <small>{Math.max(1, Math.round(file.size / 1024))} KB</small>
-                  </button>
-                ))}
+              <div className="ws-file-list ws-file-tree-compact">
+                <FileTree files={projectFiles} onOpen={(path) => void openFilePreview(path)} activePath={filePreview?.path} compact loading={filesLoading} />
               </div>
             </>
           )}
@@ -964,7 +1124,7 @@ export function WorkspacePage() {
                           {' · '}{formatWhen(run.created_at)}
                         </small>
                       </span>
-                      <span className="nf-run-prompt-pct">{run.progress}%</span>
+                      <span className="nf-run-prompt-pct">{['running', 'waiting_input', 'queued'].includes(run.status) ? `${run.progress}%` : run.status === 'completed' ? '✓' : `${run.progress}%`}</span>
                     </summary>
                     <TaskPanel run={run} title="todo و مراحل این پرامپت" />
                   </details>
@@ -974,16 +1134,12 @@ export function WorkspacePage() {
             </div>
           )}
           {inspectorTab === 'files' && (
-            <div className="ws-file-list">
-              {filesLoading && <Spinner label="Scanning project…" />}
-              {!filesLoading && projectFiles.length === 0 && <div className="ws-inspector-empty">No files found in the active project folder.</div>}
-              {projectFiles.map((file) => (
-                <button type="button" key={file.path} className="ws-file-row" onClick={() => void openFilePreview(file.path)} title={file.path}>
-                  <FileCode2 size={14} />
-                  <span className="truncate">{file.path}</span>
-                  <small>{Math.max(1, Math.round(file.size / 1024))} KB</small>
-                </button>
-              ))}
+            <div className="ws-file-list ws-file-tree-panel">
+              <div className="ws-inspector-section-head">
+                <strong>Project Files{activeProject ? ` · ${activeProject.name}` : ''}</strong>
+                <button type="button" className="nf-mini-link" onClick={() => activeProject && void loadFiles(activeProject.id)}>Refresh</button>
+              </div>
+              <FileTree files={projectFiles} onOpen={(path) => void openFilePreview(path)} activePath={filePreview?.path} loading={filesLoading} />
             </div>
           )}
         </div>
@@ -1039,6 +1195,22 @@ export function WorkspacePage() {
           </div>
         </Field>
         {roomModal && !projects.some((project) => project.id === roomModal.projectId) && <div className="banner banner-info">Open a project folder first, then create rooms in it.</div>}
+      </Modal>
+
+      <Modal
+        open={Boolean(roomDeleteTarget)}
+        onClose={() => { if (!deletingRoom) setRoomDeleteTarget(null); }}
+        title="حذف روم چت؟"
+        footer={
+          <>
+            <Button onClick={() => setRoomDeleteTarget(null)} disabled={deletingRoom}>انصراف</Button>
+            <Button variant="danger" onClick={() => void deleteRoom()} loading={deletingRoom}><Trash2 size={14} /> حذف روم</Button>
+          </>
+        }
+      >
+        <p className="text-sm" style={{ marginTop: 0 }}>
+          روم <strong>{roomDeleteTarget?.name}</strong> و پیام‌ها، تسک‌های اجرا و پیوست‌های همان روم از دیتابیس Studio حذف می‌شوند. فایل‌های پروژه روی دیسک دست‌نخورده می‌مانند. این کار قابل بازگشت نیست.
+        </p>
       </Modal>
 
       {agentMenu && <AgentContextMenu agentId={agentMenu.agentId} x={agentMenu.x} y={agentMenu.y} onClose={() => setAgentMenu(null)} />}

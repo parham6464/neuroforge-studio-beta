@@ -43,7 +43,7 @@ export function AgentsPage() {
   const [addOpen, setAddOpen] = useState(false);
   const emptyConsultant: ConsultantConfig = { enabled: false, provider_id: '', model: '', max_tokens: 220 };
   const emptyEnhancer: PromptEnhancerConfig = { enabled: false, provider_id: '', model: '', max_tokens: 800, allow_questions: true };
-  const [form, setForm] = useState({ name: '', provider_id: '', model: '', role: 'Developer', consultant: emptyConsultant, prompt_enhancer: emptyEnhancer });
+  const [form, setForm] = useState({ name: '', provider_id: '', model: '', role: 'Developer', parent_agent_id: '', consultant: emptyConsultant, prompt_enhancer: emptyEnhancer });
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -93,6 +93,7 @@ export function AgentsPage() {
       provider_id: provider?.id || '',
       model: preferredModelForProvider(provider),
       role: 'Developer',
+      parent_agent_id: '',
       consultant: { enabled: false, provider_id: '', model: '', max_tokens: 220 },
       prompt_enhancer: { enabled: false, provider_id: '', model: '', max_tokens: 800, allow_questions: true },
     });
@@ -151,7 +152,8 @@ export function AgentsPage() {
         engine: provider.kind,
         model: form.model.trim(),
         role: form.role,
-        subagent_visibility: 'unavailable',
+        parent_agent_id: form.parent_agent_id || undefined,
+        subagent_visibility: form.parent_agent_id ? 'full' : 'unavailable',
         config,
       });
       await Promise.all([refreshAgents(), refreshProviders()]);
@@ -200,6 +202,7 @@ export function AgentsPage() {
         actions={
           <>
             <Badge tone={connected ? 'ok' : 'warn'}>{connected ? 'Live' : 'Reconnecting'}</Badge>
+            <Button onClick={() => setPage('subagents')}><Bot size={14} /> Subagent Explorer</Button>
             <Button onClick={() => setPage('hub')}><Settings2 size={14} /> اتصال مدل‌ها در AI Hub</Button>
             <Button variant="primary" onClick={openAdd}><Plus size={14} /> ساخت ایجنت جدید</Button>
           </>
@@ -321,6 +324,12 @@ export function AgentsPage() {
             </select>
           </Field>
         </div>
+        <Field label="والد (اختیاری — برای ساخت subagent)" hint="ایجنت مستقل یا زیرمجموعهٔ یک Agent؛ مدل و پروایدر subagent مستقل ذخیره می‌شود.">
+          <select className="select" value={form.parent_agent_id} onChange={(event) => setForm({ ...form, parent_agent_id: event.target.value })}>
+            <option value="">ایجنت مستقل (بدون والد)</option>
+            {rootAgents.map((agent) => <option key={agent.id} value={agent.id}>{agent.super_agent ? 'Karen (Super Agent)' : agent.name}</option>)}
+          </select>
+        </Field>
         <ModelPickerFields
           providers={providers}
           providerId={form.provider_id}

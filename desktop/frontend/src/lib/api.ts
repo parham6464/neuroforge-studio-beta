@@ -90,19 +90,17 @@ export async function fetchTextFile(path: string): Promise<string> {
 }
 
 export async function downloadFile(path: string, filename: string): Promise<void> {
-  const response = await fetch(path, { headers: { 'X-Studio-Token': TOKEN } });
-  if (!response.ok) throw new ApiError(`Download failed with HTTP ${response.status}`, response.status);
-  const blob = await response.blob();
-  const objectUrl = URL.createObjectURL(blob);
+  // Use a real authenticated download URL (not a blob anchor) so Electron's
+  // will-download handler and the browser both receive Content-Disposition with
+  // the original UTF-8 filename. The Studio token is accepted as a query param.
   const link = document.createElement('a');
-  link.href = objectUrl;
+  link.href = withToken(path);
   link.download = filename || 'download';
   link.rel = 'noopener';
   link.style.display = 'none';
   document.body.appendChild(link);
   link.click();
   link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
 }
 
 export function wsUrl(): string {

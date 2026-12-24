@@ -10,6 +10,7 @@ import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
@@ -314,8 +315,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return store.link_room_files(room_id, [str(item) for item in (payload.get("files") or [])])
 
     @app.get("/api/rooms/{room_id}/messages")
-    def list_messages(room_id: str, limit: int = 300, include_internal: bool = False) -> list[dict[str, Any]]:
-        return store.list_messages(room_id, limit, include_internal=include_internal)
+    def list_messages(room_id: str, limit: int = 30, before: str | None = None, include_internal: bool = False, include_subagent: bool = False) -> list[dict[str, Any]]:
+        return store.list_messages(room_id, limit=limit, before=before, include_internal=include_internal, include_subagent=include_subagent)
 
     @app.post("/api/rooms/{room_id}/messages")
     def post_message(room_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
@@ -617,15 +618,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail="Empty attachment upload.")
         return store.save_upload(room_id, file.filename or "file", file.content_type or "", data)
 
-    @app.get("/api/attachments/{attachment_id}")
-    def get_attachment(attachment_id: str, download: int = 0) -> Any:
+    def _attachment_file_response(attachment_id: str, *, force_download: bool) -> Any:
         record = store.get_attachment(attachment_id)
         path = Path(record["path"])
         if not path.is_file():
             raise HTTPException(status_code=404, detail="Attachment file is missing on disk.")
-        if download:
-            return FileResponse(str(path), media_type=record["mime"], filename=record["name"])
-        return FileResponse(str(path), media_type=record["mime"])
+        headers = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
+        if force_download:
+            headers["Content-Disposition"] = f"attachment; filename*=UTF-8''{quote(str(record['name']), safe='')}"
+            return FileResponse(str(path), media_type=record["mime"], headers=headers)
+        return FileResponse(str(path), media_type=record["mime"], headers=headers)
+
+    @app.get("/api/attachments/{attachment_id}")
+    def get_attachment(attachment_id: str, download: int = 0) -> Any:
+        return _attachment_file_response(attachment_id, force_download=bool(download))
+
+    @app.get("/api/attachments/{attachment_id}/download")
+    def download_attachment(attachment_id: str) -> Any:
+        return _attachment_file_response(attachment_id, force_download=True)
 
     # -------------------------------------------- providers, Karen & usage
     @app.post("/api/providers/connect")

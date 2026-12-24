@@ -1,0 +1,2152 @@
+{
+  "edition": "beta",
+  "checked_at": "2026-12-24T16:03:41Z",
+  "repo": "D:\\NeuroForge-Studio-Beta",
+  "engine": {
+    "version": "2.0.0-beta.1",
+    "source": "D:\\NeuroForge-v2",
+    "source_commit": "fb461a2b494e3c7b9932d884da1812f3920d6ee9"
+  },
+  "artifacts": {
+    "installer": {
+      "path": "D:\\NeuroForge-Studio-Beta\\release\\NeuroForge-Studio-Beta-Setup-2.0.0-beta.1.exe",
+      "size": 158846884,
+      "sha256": "a0fcc548140d0c9b79545f7c7dfe2676059761a1c5c2f3fad6a1cfdf2119a161"
+    },
+    "runtime": {
+      "path": "D:\\NeuroForge-Studio-Beta\\runtime-dist\\neuroforge-studio-runtime.exe",
+      "size": 57110563,
+      "sha256": "3231407c7251ed0f9712864b12cd8327b33c50fda87556be2b1e85b7c271e9e1"
+    },
+    "renderer_index": {
+      "path": "D:\\NeuroForge-Studio-Beta\\desktop\\frontend\\dist\\index.html",
+      "sha256": "25bdee6f01c815b3ce94b464954d225c60c1c3bc5c4a8ba7d16a858bee9277fd"
+    },
+    "mobile_hosted_url": "https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site",
+    "mobile_dist_sha256": {
+      "app.css": "9cd4489ccbda17308b9395522be6acdcd5377c2c38250d05339e3a21794b1c3d",
+      "app.js": "f07351292f6229f04aa537b06f236e664ac29a6e6b8c40ebbc537bff804671e6",
+      "icon-192.png": "df6dfd3ecf748628626b1e9e80ef7a8c62ca6ec477d5f8f29e420e07ef2e2eb8",
+      "icon-512.png": "cb4e4594f6f09bed6b6fc0af6aa7349524150140d2c6aeafacf53db6ab2245e1",
+      "index.html": "2cdd99f6f50c998da5cfd164aebee0a7cd8cfd1405302a7ce4760467ba7dd4c8",
+      "manifest.webmanifest": "9a7d8e19a6a7701efb4e11fcadb4332d5bec98089af08ea40b2421a4f98fa70b",
+      "sw.js": "1bf545412f4308547bf8b378f150cfe1658d95b980dcfd60d7e226b0c2c32d41"
+    }
+  },
+  "results": {
+    "runtime_verification": {
+      "ok": true,
+      "checks": {
+        "version": true,
+        "engine_identity": true,
+        "cli_plan_persian_json": true,
+        "mcp_stdio_19_tools": true,
+        "mcp_real_tool_call": true,
+        "mcp_ere_tool_call": true,
+        "frozen_ere_cli": true,
+        "frozen_ere_planner_block": true,
+        "frozen_serve_health": true,
+        "frozen_runtime_mode": true,
+        "frozen_mcp_command": true,
+        "static_ui_served": true,
+        "static_mobile_pwa_served": true,
+        "voice_engines_loaded": true
+      },
+      "errors": [],
+      "engine": {
+        "identity": "AI-First, NeuroForge-Assisted",
+        "version": "2.0.0-beta.1",
+        "decision_authority": "AI"
+      },
+      "mcp": {
+        "tools": [
+          "aeaf",
+          "analyze",
+          "dsi",
+          "ere",
+          "impact",
+          "improve",
+          "inspect",
+          "maturity",
+          "memory_search",
+          "mission_status",
+          "pesm",
+          "plan",
+          "pxi",
+          "record_decision",
+          "repair",
+          "research_latest",
+          "resume",
+          "tech_recommend",
+          "verify"
+        ],
+        "analyze_json_chars": 1092,
+        "ere_json_chars": 2931
+      },
+      "voice": {
+        "stt_engine": "vosk-local",
+        "stt_engine_installed": true,
+        "tts_engine": "edge-tts",
+        "voices": 8
+      },
+      "runtime_info": {
+        "version": "2.0.0-beta.1",
+        "source": "bundled-runtime",
+        "tools": 19
+      }
+    },
+    "ui_verification": {
+      "ok": true,
+      "backend": "frozen-runtime",
+      "checks": {
+        "light_workspace_welcome": true,
+        "project_tree_visible": true,
+        "rail_navigation_present": true,
+        "aihub_neuroforge_mandatory": true,
+        "aihub_zai_and_custom_presets_present": true,
+        "aihub_custom_provider_fields_present": true,
+        "aihub_zai_preset_prefills": true,
+        "form_typing_keeps_value_and_focus": true,
+        "aihub_no_manual_execution_command": true,
+        "opencode_provider_available_in_ui": true,
+        "opencode_models_discovered_in_ui": true,
+        "karen_brain_binding_ui": true,
+        "new_room_defaults_to_karen_without_neuroforge_agents": true,
+        "room_creation_ui": true,
+        "karen_reply_in_workspace_ui": true,
+        "neuroforge_advisory_badge_visible": true,
+        "hidden_neuroforge_agents_not_in_room": true,
+        "task_list_progress_ui": true,
+        "chat_task_plan_card_visible": true,
+        "tailored_persian_plan_titles": true,
+        "chat_voice_controls_visible": true,
+        "chat_attachment_upload_ui": true,
+        "karen_hud_visible": true,
+        "karen_female_voice_default": true,
+        "karen_persian_tool_command_ui": true,
+        "auto_speak_new_reply_calls_tts": true,
+        "persian_advisory_runs_in_frozen_runtime": true,
+        "karen_live_transcript_and_mic": true,
+        "karen_fullscreen_button_present": true,
+        "karen_fullscreen_toggle_works": true,
+        "karen_fullscreen_exit_works": true,
+        "karen_right_click_model_menu": true,
+        "operations_terminal_grid_ui": true,
+        "operations_tasks_panel": true,
+        "opening_karen_does_not_replay_history_audio": true,
+        "agents_page_renders_not_blank": true,
+        "agents_page_hides_internal_neuroforge_agents": true,
+        "agent_consultant_control_in_create_modal": true,
+        "agent_consultant_fields_reveal": true,
+        "agent_consultant_offers_opencode_cli": true,
+        "agent_consultant_lists_muse_ember_1_1": true,
+        "simple_agent_creation_with_opencode_models": true,
+        "created_agent_appears_in_ui": true,
+        "agent_right_click_menu_in_agents_page": true,
+        "agent_model_dialog_opens": true,
+        "agent_consultant_in_edit_dialog": true,
+        "agent_model_change_persists_in_ui": true,
+        "direct_agent_chat_listed_in_workspace": true,
+        "agent_right_click_menu_in_chat_page": true,
+        "connectors_catalog_ui": true,
+        "connectors_game_engine_ui_test": true,
+        "reference_upload_and_index_ui": true,
+        "reference_search_ui": true,
+        "reference_reopen_from_card_ui": true,
+        "mobile_qr_ui": true,
+        "browser_clean_chrome_under_address_bar": true,
+        "browser_nav_buttons_present": true,
+        "browser_page_ui": true,
+        "browser_fullscreen_button_present": true,
+        "browser_fullscreen_toggle_works": true,
+        "browser_fullscreen_exit_works": true,
+        "voice_studio_ui": true,
+        "system_doctor_panel_ui": true,
+        "infinity_learning_ui": true,
+        "mobile_no_horizontal_overflow": true,
+        "mobile_bottom_rail_visible": true,
+        "mobile_karen_no_overflow": true,
+        "no_console_or_page_errors": true
+      },
+      "screenshots": [
+        "docs/screenshots/v2-01-workspace-home.png",
+        "docs/screenshots/v2-02-aihub-connect-modal.png",
+        "docs/screenshots/v2-03-aihub.png",
+        "docs/screenshots/v2-04-workspace-chat.png",
+        "docs/screenshots/v2-05-karen-hud.png",
+        "docs/screenshots/v2-06-operations.png",
+        "docs/screenshots/v2-19-agent-consultant.png",
+        "docs/screenshots/v2-16-agent-create.png",
+        "docs/screenshots/v2-17-agents-page.png",
+        "docs/screenshots/v2-18-chat-right-click.png",
+        "docs/screenshots/v2-07-connectors.png",
+        "docs/screenshots/v2-08-references.png",
+        "docs/screenshots/v2-09-mobile.png",
+        "docs/screenshots/v2-10-browser.png",
+        "docs/screenshots/v2-11-voice-studio.png",
+        "docs/screenshots/v2-12-infinity-modal.png",
+        "docs/screenshots/v2-13-workspace-chat-final.png",
+        "docs/screenshots/v2-14-mobile-workspace.png",
+        "docs/screenshots/v2-15-mobile-karen.png"
+      ],
+      "errors": []
+    },
+    "ui_verification_v3": {
+      "backend": "frozen-runtime",
+      "ok": true,
+      "checks": {
+        "new_rail_cron_button_present": true,
+        "chat_prompt_todo_card_visible": true,
+        "tasks_tab_lists_prompt_todos": true,
+        "tasks_tab_activity_steps_grouped_under_todo": true,
+        "goal_modal_started_and_achieved": true,
+        "goal_modal_shows_attempt_evidence": true,
+        "goal_modal_shows_live_run_progress": true,
+        "ops_goal_pane_not_idle_and_shows_status": true,
+        "ops_goal_pane_shows_live_task_rows": true,
+        "schedule_created_ui": true,
+        "schedule_run_now_dispatched_ui": true,
+        "reference_folder_card_ready_ui": true,
+        "reference_folder_api_kind_and_root": true,
+        "agent_has_consultant_and_prompt_enhancer_controls": true,
+        "prompt_enhancer_lists_connected_provider": true,
+        "prompt_enhancer_lists_models_of_any_provider": true,
+        "agent_created_with_prompt_enhancer_badge": true,
+        "task_board_page_shows_prompt_todos": true,
+        "no_console_or_page_errors": true
+      },
+      "passed": 19,
+      "total": 19,
+      "screenshots": [
+        "docs/screenshots/v3-01-tasks-todo.png",
+        "docs/screenshots/v3-02-goal-achieved.png",
+        "docs/screenshots/v3-07-ops-goal-live.png",
+        "docs/screenshots/v3-03-schedules.png",
+        "docs/screenshots/v3-04-references-folder.png",
+        "docs/screenshots/v3-05-prompt-enhancer.png",
+        "docs/screenshots/v3-06-task-board-todos.png"
+      ],
+      "errors": [],
+      "finished_at": "2026-12-24T14:06:43Z"
+    },
+    "ui_verification_upgrade": {
+      "ok": true,
+      "checks": {
+        "sidebar_agents_projects_tabs": true,
+        "project_tree_visible": true,
+        "sidebar_search_filters_projects_rooms": true,
+        "lazy_history_first_page_uses_limit_30": true,
+        "lazy_history_loads_older_messages_with_before_cursor": true,
+        "image_preview_zooms": true,
+        "attachment_downloads_with_real_filename": true,
+        "composer_undo_redo_buttons": true,
+        "mention_autocomplete_inserts_agent": true,
+        "composer_paste_image_uploads_attachment": true,
+        "command_palette_opens_with_ctrl_k": true,
+        "command_palette_navigates_to_agents": true,
+        "agent_modal_has_subagent_parent_selector": true,
+        "consultant_max_tokens_ui_is_10000": true,
+        "agents_tab_lists_agents_and_recent_chats": true,
+        "personal_agent_chat_page_opens": true,
+        "files_tree_nested_folders_expand": true,
+        "files_tree_opens_file_preview": true,
+        "room_delete_opens_confirmation": true,
+        "room_delete_removes_room_from_ui_and_api": true,
+        "no_console_or_page_errors": true
+      },
+      "passed": 21,
+      "total": 21,
+      "errors": [],
+      "screenshots": [
+        "docs/screenshots/upgrade-01-sidebar-projects.png",
+        "docs/screenshots/upgrade-02-history-image.png",
+        "docs/screenshots/upgrade-03-composer.png",
+        "docs/screenshots/upgrade-04-agent-modal.png",
+        "docs/screenshots/upgrade-05-agents-tab.png",
+        "docs/screenshots/upgrade-06-files-tree.png",
+        "docs/screenshots/upgrade-07-room-deleted.png"
+      ]
+    },
+    "mobile_verification": {
+      "ok": true,
+      "checks": {
+        "desktop_relay_connected": true,
+        "qr_code_generated": true,
+        "mobile_pwa_hosted": true,
+        "hosted_pwa_connected_via_qr_pairing": true,
+        "agents_visible_on_phone": true,
+        "remote_command_executed_and_reply_received": true,
+        "stale_interaction_setup_question": true,
+        "persistent_login_after_reload": true,
+        "stale_answered_question_not_shown_on_phone": true,
+        "mobile_full_agents_screen": true,
+        "mobile_full_projects_and_rooms": true,
+        "mobile_full_tasks_and_board": true,
+        "mobile_full_tools_files_goals_settings": true,
+        "mobile_full_navigation_returns_to_chat": true,
+        "fresh_phone_requires_qr_pairing": true,
+        "device_registered_on_desktop": true,
+        "revocation_reaches_phone": true,
+        "no_app_console_errors": true
+      },
+      "errors": [],
+      "steps": [],
+      "relay": {
+        "connected": true,
+        "broker": "wss://broker.emqx.io:8084/mqtt",
+        "error": "",
+        "mobile_url": "https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site"
+      },
+      "pairing": {
+        "pair": "pair_b0222589b5722cb4b201",
+        "broker": "wss://broker.emqx.io:8084/mqtt",
+        "label": "NeuroForge Studio Beta"
+      },
+      "mobile_agents": [
+        "♛ Karen"
+      ],
+      "reply_preview": "فایل‌های پروژهٔ Mobile Verify (2 مورد):\n- README.md (31 bytes)\n- hello.py (34 bytes)\n· NeuroForge ✓",
+      "stale_interaction": {
+        "id": "ask_f83a36128173",
+        "title": "Karen needs a detail"
+      },
+      "console_errors": [],
+      "hosting_worker_csp_notes": [
+        "Creating a worker from 'https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site/sw.js' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked.",
+        "Creating a worker from 'blob:https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site/90d301ba-a781-4387-a937-c66407b12a02' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked.",
+        "Creating a worker from 'https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site/sw.js' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked.",
+        "Creating a worker from 'blob:https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site/54264eb0-5e0b-4928-8980-01975496418d' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked."
+      ]
+    },
+    "electron_browser_verification": {
+      "ok": true,
+      "backend": "win-unpacked",
+      "errors": [],
+      "checks": {
+        "electron_host_browser_ready": true,
+        "webview_loaded_real_remote_page": true,
+        "webview_dom_reports_fixture_title": true,
+        "browser_clean_address_chrome": true,
+        "browser_link_navigation_works": true,
+        "browser_back_forward_buttons_work": true,
+        "browser_fullscreen_fills_viewport": true,
+        "browser_fullscreen_painted_to_bottom": true,
+        "capture_saved_real_png_via_ipc_and_api": true,
+        "verification_used_isolated_user_data": true
+      },
+      "runtime": {
+        "mode": "bundled-runtime",
+        "port": 49892,
+        "url": "http://127.0.0.1:49892",
+        "data_dir": "C:\\Users\\10\\AppData\\Local\\Temp\\nf-electron-browser-appdata-dry08uik\\user-data\\data",
+        "log_file": "C:\\Users\\10\\AppData\\Local\\Temp\\nf-electron-browser-appdata-dry08uik\\user-data\\logs\\backend.log",
+        "static_dir": "D:\\NeuroForge-Studio-Beta\\release\\win-unpacked\\resources\\renderer",
+        "neuroforge_version": "2.0.0-beta.1",
+        "studio_version": "2.0.0-beta.1"
+      },
+      "electron": "38.8.6",
+      "platform": "win32",
+      "details": {
+        "webviewTitle": "NF Browser Fixture",
+        "webviewHeading": "NeuroForge Browser Fixture",
+        "savedText": "Saved: C:\\Users\\10\\AppData\\Local\\Temp\\nf-electron-browser-appdata-dry08uik\\user-data\\data\\browser-screenshots\\browser-1798126195.png",
+        "savedPath": "C:\\Users\\10\\AppData\\Local\\Temp\\nf-electron-browser-appdata-dry08uik\\user-data\\data\\browser-screenshots\\browser-1798126195.png",
+        "viewportRect": {
+          "width": 1494.4000244140625,
+          "height": 685,
+          "bottom": 845.1999969482422
+        },
+        "webviewRect": {
+          "width": 1494.4000244140625,
+          "height": 685,
+          "bottom": 845.1999969482422
+        },
+        "fullscreenShot": {
+          "width": 1920,
+          "height": 1080,
+          "x": 960,
+          "y": 972,
+          "brightness": 304,
+          "bytes": 380542
+        },
+        "backUrl": "http://127.0.0.1:49891/browser-fixture.html",
+        "forwardUrl": "http://127.0.0.1:49891/browser-fixture-2.html",
+        "backAgainUrl": "http://127.0.0.1:49891/browser-fixture.html"
+      },
+      "saved_bytes": 366140,
+      "fullscreen_screenshot_bytes": 380542,
+      "exit_code": 1,
+      "fixture_url": "http://127.0.0.1:49891/browser-fixture.html",
+      "appdata_isolated": true,
+      "host_screenshot": "docs/screenshots/v2-16-electron-browser.png"
+    },
+    "installed_live": {
+      "edition": "beta",
+      "install_dir": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio Beta",
+      "checks": {
+        "health_ok": true,
+        "studio_version_matches": true,
+        "neuroforge_version_matches": true,
+        "runtime_frozen": true,
+        "runtime_hash_matches": true,
+        "renderer_hash_matches": true,
+        "runtime_executable_installed": true,
+        "runtime_data_dir_live": true,
+        "doctor_ok": true,
+        "doctor_engine_ok": true,
+        "registry_version_matches": true,
+        "ui_dark_theme": true,
+        "ui_not_blank": true,
+        "ui_titlebar_theme_aware": true,
+        "ui_theme_toggle_works": true,
+        "ui_command_palette_opens": true,
+        "ui_no_errors": true,
+        "db_stats_unchanged": true,
+        "db_hash_unchanged": true
+      },
+      "errors": [],
+      "ui": {
+        "url": "http://127.0.0.1:65489/?token=<redacted>",
+        "title": "NeuroForge Studio Beta",
+        "theme": "dark",
+        "body_chars": 1400,
+        "body_bg": "rgba(0, 0, 0, 0)",
+        "has_rail": true,
+        "titlebar_present": true,
+        "titlebar_text": "NeuroForge Studio Beta\n·\nWorkspace · chat, voice, files",
+        "titlebar_height": "36px",
+        "electron_bridge": true,
+        "sidebar_tabs": 2,
+        "command_palette_opens": true,
+        "theme_toggle_works": true,
+        "theme_restored": true,
+        "screenshot": "docs/evidence/installed-live-beta.png",
+        "console_errors": []
+      },
+      "db": {
+        "before": {
+          "path": "C:\\Users\\10\\AppData\\Roaming\\NeuroForgeStudioBeta\\data\\studio.db",
+          "sha256": "a0fcc8b1f4955caf470149a9a83afc728c49316f02b5b61e6ff442c0a9903b5a",
+          "stats": {
+            "projects": 3,
+            "projects_rooms": 7,
+            "messages": 73,
+            "providers": 7,
+            "agents": 4,
+            "goal_runs": 2,
+            "reference_sources": 4,
+            "interactions": 2,
+            "message_content_len": 31775,
+            "project_names": [
+              "Karen Home",
+              "trading-bot",
+              "Portfolio"
+            ]
+          }
+        },
+        "after": {
+          "path": "C:\\Users\\10\\AppData\\Roaming\\NeuroForgeStudioBeta\\data\\studio.db",
+          "sha256": "a0fcc8b1f4955caf470149a9a83afc728c49316f02b5b61e6ff442c0a9903b5a",
+          "stats": {
+            "projects": 3,
+            "projects_rooms": 7,
+            "messages": 73,
+            "providers": 7,
+            "agents": 4,
+            "goal_runs": 2,
+            "reference_sources": 4,
+            "interactions": 2,
+            "message_content_len": 31775,
+            "project_names": [
+              "Karen Home",
+              "trading-bot",
+              "Portfolio"
+            ]
+          }
+        },
+        "stats_before": {
+          "projects": 3,
+          "projects_rooms": 7,
+          "messages": 73,
+          "providers": 7,
+          "agents": 4,
+          "goal_runs": 2,
+          "reference_sources": 4,
+          "interactions": 2,
+          "message_content_len": 31775,
+          "project_names": [
+            "Karen Home",
+            "trading-bot",
+            "Portfolio"
+          ]
+        },
+        "stats_after": {
+          "projects": 3,
+          "projects_rooms": 7,
+          "messages": 73,
+          "providers": 7,
+          "agents": 4,
+          "goal_runs": 2,
+          "reference_sources": 4,
+          "interactions": 2,
+          "message_content_len": 31775,
+          "project_names": [
+            "Karen Home",
+            "trading-bot",
+            "Portfolio"
+          ]
+        },
+        "stats_unchanged": true,
+        "sha256_before": "a0fcc8b1f4955caf470149a9a83afc728c49316f02b5b61e6ff442c0a9903b5a",
+        "sha256_after": "a0fcc8b1f4955caf470149a9a83afc728c49316f02b5b61e6ff442c0a9903b5a",
+        "hash_unchanged": true
+      },
+      "app_pid": 896,
+      "runtime_pid": 14616,
+      "port": 65489,
+      "runtime_data_dir": "C:\\Users\\10\\AppData\\Roaming\\NeuroForgeStudioBeta\\data",
+      "health": {
+        "status": "ok",
+        "service": "neuroforge-studio-beta",
+        "version": "2.0.0-beta.1",
+        "neuroforge_version": "2.0.0-beta.1",
+        "token_required": true,
+        "time": "2026-12-24T15:27:55+00:00"
+      },
+      "runtime_info": {
+        "frozen": true,
+        "executable": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio Beta\\resources\\runtime\\neuroforge-studio-runtime.exe",
+        "data_dir": "C:\\Users\\10\\AppData\\Roaming\\NeuroForgeStudioBeta\\data",
+        "static_dir": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio Beta\\resources\\renderer",
+        "neuroforge_source": null,
+        "python": "3.13.3"
+      },
+      "neuroforge_info": {
+        "version": "2.0.0-beta.1",
+        "identity": "AI-First, NeuroForge-Assisted",
+        "decision_authority": "AI",
+        "cognitive_sovereignty": "COGNITIVE_SOVEREIGNTY",
+        "source": "bundled-runtime",
+        "executable": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio Beta\\resources\\runtime\\neuroforge-studio-runtime.exe",
+        "mcp_command": [
+          "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio Beta\\resources\\runtime\\neuroforge-studio-runtime.exe",
+          "mcp"
+        ]
+      },
+      "doctor": {
+        "ok": true,
+        "checks": {
+          "neuroforge_engine": {
+            "ok": true,
+            "required": true,
+            "detail": "NeuroForge 2.0.0-beta.1 bundled"
+          },
+          "data_dir": {
+            "ok": true,
+            "required": true,
+            "detail": "Data folder writable: C:\\Users\\10\\AppData\\Roaming\\NeuroForgeStudioBeta\\data"
+          },
+          "runtime_temp": {
+            "ok": true,
+            "required": true,
+            "detail": "Runtime temp writable: F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio Beta\\runtime-tmp"
+          },
+          "opencode_cli": {
+            "ok": true,
+            "required": false,
+            "detail": "OpenCode opencode v2.6.6 · C:\\Users\\10\\.opencode\\bin\\opencode.exe"
+          },
+          "voice": {
+            "ok": true,
+            "required": false,
+            "detail": "STT vosk-local · TTS edge-tts"
+          },
+          "providers": {
+            "ok": true,
+            "required": false,
+            "detail": "Available: NeuroForge Engine, OpenCode, OpenCode CLI"
+          },
+          "active_runs": {
+            "ok": true,
+            "required": true,
+            "detail": "0 active run(s)"
+          }
+        },
+        "checked_at": "2026-12-24T15:27:59+00:00"
+      },
+      "projects_count": 3,
+      "project_names": [
+        "Portfolio",
+        "trading-bot",
+        "Karen Home"
+      ],
+      "installed_runtime_sha256": "3231407c7251ed0f9712864b12cd8327b33c50fda87556be2b1e85b7c271e9e1",
+      "repo_runtime_sha256": "3231407c7251ed0f9712864b12cd8327b33c50fda87556be2b1e85b7c271e9e1",
+      "installed_renderer_sha256": "25bdee6f01c815b3ce94b464954d225c60c1c3bc5c4a8ba7d16a858bee9277fd",
+      "repo_renderer_sha256": "25bdee6f01c815b3ce94b464954d225c60c1c3bc5c4a8ba7d16a858bee9277fd",
+      "checked_at": "2026-12-24T15:28:05Z",
+      "ok": true
+    },
+    "installed_smoke": {
+      "ok": true,
+      "title": "NeuroForge Studio Beta",
+      "heading": "NeuroForge Studio Beta",
+      "runtime": {
+        "mode": "bundled-runtime",
+        "port": 49601,
+        "url": "http://127.0.0.1:49601",
+        "data_dir": "C:\\Users\\10\\AppData\\Local\\Temp\\neuroforge-studio-beta-smoke-23704\\data",
+        "log_file": "C:\\Users\\10\\AppData\\Local\\Temp\\neuroforge-studio-beta-smoke-23704\\logs\\backend.log",
+        "static_dir": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio Beta\\resources\\renderer",
+        "neuroforge_version": "2.0.0-beta.1",
+        "studio_version": "2.0.0-beta.1"
+      },
+      "electron": "38.8.6",
+      "platform": "win32"
+    },
+    "neuroforge_quality_gate": {
+      "engine": "neuroforge-v2-icm",
+      "engine_version": "2.0.0-beta.1",
+      "identity": "AI-First, NeuroForge-Assisted",
+      "label": "studio-beta-dec24-upgrade",
+      "project": "D:\\NeuroForge-Studio-Beta",
+      "started_at": "2026-12-24T15:34:36Z",
+      "finished_at": "2026-12-24T15:35:43Z",
+      "duration_ms": 66549,
+      "status": "PASS",
+      "ok": true,
+      "gate": {
+        "status": "PASS",
+        "summary": "All required checks ran and passed; no high/critical static security finding.",
+        "checks": [
+          {
+            "name": "tests",
+            "required": true,
+            "status": "passed",
+            "command": "D:\\NeuroForge-Studio-Beta\\.venv\\Scripts\\python.exe -m pytest backend/tests/test_027_upgrade_features.py backend/tests/test_025_modes.py::test_quick_status_answers_immediately_while_slow_work_is_running_and_side_add_queues -q",
+            "exit_code": 0,
+            "duration_ms": 64468,
+            "reason": "tests passed"
+          },
+          {
+            "name": "lint",
+            "required": true,
+            "status": "passed",
+            "command": "D:\\NeuroForge-Studio-Beta\\.venv\\Scripts\\python.exe -m ruff check backend/studio_backend backend/tests scripts packaging",
+            "exit_code": 0,
+            "duration_ms": 297,
+            "reason": "lint passed"
+          },
+          {
+            "name": "url_smoke",
+            "required": true,
+            "status": "passed",
+            "http_status": 200,
+            "content_type": "text/html; charset=utf-8",
+            "title": "NeuroForge Studio Beta",
+            "bytes": 871,
+            "duration_ms": 698,
+            "reason": "HTTP smoke reachable",
+            "note": "This is an HTTP smoke check, not a full browser rendering/console audit."
+          },
+          {
+            "name": "static_security_scan",
+            "required": true,
+            "status": "passed",
+            "reason": "64 finding(s), 0 high/critical; no high/critical pattern found",
+            "findings_count": 64,
+            "high_or_critical": 0
+          }
+        ]
+      },
+      "checks": [
+        {
+          "name": "tests",
+          "required": true,
+          "status": "passed",
+          "command": "D:\\NeuroForge-Studio-Beta\\.venv\\Scripts\\python.exe -m pytest backend/tests/test_027_upgrade_features.py backend/tests/test_025_modes.py::test_quick_status_answers_immediately_while_slow_work_is_running_and_side_add_queues -q",
+          "exit_code": 0,
+          "duration_ms": 64468,
+          "reason": "tests passed"
+        },
+        {
+          "name": "lint",
+          "required": true,
+          "status": "passed",
+          "command": "D:\\NeuroForge-Studio-Beta\\.venv\\Scripts\\python.exe -m ruff check backend/studio_backend backend/tests scripts packaging",
+          "exit_code": 0,
+          "duration_ms": 297,
+          "reason": "lint passed"
+        },
+        {
+          "name": "url_smoke",
+          "required": true,
+          "status": "passed",
+          "http_status": 200,
+          "content_type": "text/html; charset=utf-8",
+          "title": "NeuroForge Studio Beta",
+          "bytes": 871,
+          "duration_ms": 698,
+          "reason": "HTTP smoke reachable",
+          "note": "This is an HTTP smoke check, not a full browser rendering/console audit."
+        },
+        {
+          "name": "static_security_scan",
+          "required": true,
+          "status": "passed",
+          "reason": "64 finding(s), 0 high/critical; no high/critical pattern found",
+          "findings_count": 64,
+          "high_or_critical": 0
+        }
+      ],
+      "commands": {
+        "tests": {
+          "command": "D:\\NeuroForge-Studio-Beta\\.venv\\Scripts\\python.exe -m pytest backend/tests/test_027_upgrade_features.py backend/tests/test_025_modes.py::test_quick_status_answers_immediately_while_slow_work_is_running_and_side_add_queues -q",
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 64468,
+          "stdout_preview": ".......                                                                  [100%]\n============================== warnings summary ===============================\n.venv\\Lib\\site-packages\\fastapi\\testclient.py:1\n  D:\\NeuroForge-Studio-Beta\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html",
+          "stderr_preview": ""
+        },
+        "lint": {
+          "command": "D:\\NeuroForge-Studio-Beta\\.venv\\Scripts\\python.exe -m ruff check backend/studio_backend backend/tests scripts packaging",
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 297,
+          "stdout_preview": "All checks passed!",
+          "stderr_preview": ""
+        },
+        "url_smoke": {
+          "status": "passed",
+          "http_status": 200,
+          "content_type": "text/html; charset=utf-8",
+          "title": "NeuroForge Studio Beta",
+          "bytes": 871,
+          "duration_ms": 698,
+          "reason": "HTTP smoke reachable",
+          "note": "This is an HTTP smoke check, not a full browser rendering/console audit."
+        }
+      },
+      "findings": [
+        {
+          "severity": "medium",
+          "title": "Interpolated SQL string",
+          "file": "backend/studio_backend/store.py",
+          "line": 393,
+          "rule": "Use parameterized queries instead of string interpolation.",
+          "excerpt": "query(f\"SELECT"
+        },
+        {
+          "severity": "medium",
+          "title": "Interpolated SQL string",
+          "file": "backend/studio_backend/store.py",
+          "line": 474,
+          "rule": "Use parameterized queries instead of string interpolation.",
+          "excerpt": "execute(f\"UPDATE"
+        },
+        {
+          "severity": "medium",
+          "title": "Interpolated SQL string",
+          "file": "backend/studio_backend/store.py",
+          "line": 490,
+          "rule": "Use parameterized queries instead of string interpolation.",
+          "excerpt": "execute(f\"DELETE"
+        },
+        {
+          "severity": "medium",
+          "title": "Interpolated SQL string",
+          "file": "backend/studio_backend/store.py",
+          "line": 618,
+          "rule": "Use parameterized queries instead of string interpolation.",
+          "excerpt": "execute(f\"UPDATE"
+        },
+        {
+          "severity": "medium",
+          "title": "Interpolated SQL string",
+          "file": "backend/studio_backend/store.py",
+          "line": 644,
+          "rule": "Use parameterized queries instead of string interpolation.",
+          "excerpt": "execute(f\"DELETE"
+        },
+        {
+          "severity": "medium",
+          "title": "Interpolated SQL string",
+          "file": "backend/studio_backend/store.py",
+          "line": 646,
+          "rule": "Use parameterized queries instead of string interpolation.",
+          "excerpt": "execute(f\"UPDATE"
+        },
+        {
+          "severity": "medium",
+          "title": "Interpolated SQL string",
+          "file": "backend/studio_backend/store.py",
+          "line": 1910,
+          "rule": "Use parameterized queries instead of string interpolation.",
+          "excerpt": "query(f\"SELECT"
+        },
+        {
+          "severity": "medium",
+          "title": "Interpolated SQL string",
+          "file": "backend/studio_backend/store.py",
+          "line": 2505,
+          "rule": "Use parameterized queries instead of string interpolation.",
+          "excerpt": "execute(f\"DELETE"
+        },
+        {
+          "severity": "medium",
+          "title": "Interpolated SQL string",
+          "file": "backend/studio_backend/store.py",
+          "line": 2782,
+          "rule": "Use parameterized queries instead of string interpolation.",
+          "excerpt": "execute(f\"UPDATE"
+        },
+        {
+          "severity": "medium",
+          "title": "Interpolated SQL string",
+          "file": "backend/studio_backend/store.py",
+          "line": 2967,
+          "rule": "Use parameterized queries instead of string interpolation.",
+          "excerpt": "execute(f\"UPDATE"
+        },
+        {
+          "severity": "medium",
+          "title": "Interpolated SQL string",
+          "file": "backend/studio_backend/store.py",
+          "line": 3033,
+          "rule": "Use parameterized queries instead of string interpolation.",
+          "excerpt": "execute(f\"UPDATE"
+        },
+        {
+          "severity": "medium",
+          "title": "Interpolated SQL string",
+          "file": "backend/studio_backend/store.py",
+          "line": 3137,
+          "rule": "Use parameterized queries instead of string interpolation.",
+          "excerpt": "execute(f\"UPDATE"
+        },
+        {
+          "severity": "medium",
+          "title": "Interpolated SQL string",
+          "file": "backend/studio_backend/store.py",
+          "line": 3212,
+          "rule": "Use parameterized queries instead of string interpolation.",
+          "excerpt": "execute(f\"UPDATE"
+        },
+        {
+          "severity": "medium",
+          "title": "Interpolated SQL string",
+          "file": "backend/studio_backend/store.py",
+          "line": 6987,
+          "rule": "Use parameterized queries instead of string interpolation.",
+          "excerpt": "execute(f\"UPDATE"
+        },
+        {
+          "severity": "medium",
+          "title": "Interpolated SQL string",
+          "file": "backend/studio_backend/store.py",
+          "line": 7388,
+          "rule": "Use parameterized queries instead of string interpolation.",
+          "excerpt": "execute(f\"UPDATE"
+        },
+        {
+          "severity": "medium",
+          "title": "Interpolated SQL string",
+          "file": "backend/studio_backend/store.py",
+          "line": 8181,
+          "rule": "Use parameterized queries instead of string interpolation.",
+          "excerpt": "query(f\"SELECT"
+        },
+        {
+          "severity": "medium",
+          "title": "Interpolated SQL string",
+          "file": "backend/studio_backend/store.py",
+          "line": 8664,
+          "rule": "Use parameterized queries instead of string interpolation.",
+          "excerpt": "execute(f\"UPDATE"
+        },
+        {
+          "severity": "medium",
+          "title": "Interpolated SQL string",
+          "file": "backend/studio_backend/store.py",
+          "line": 8726,
+          "rule": "Use parameterized queries instead of string interpolation.",
+          "excerpt": "query(f\"SELECT"
+        },
+        {
+          "severity": "medium",
+          "title": "Interpolated SQL string",
+          "file": "backend/studio_backend/store.py",
+          "line": 8783,
+          "rule": "Use parameterized queries instead of string interpolation.",
+          "excerpt": "execute(f\"UPDATE"
+        },
+        {
+          "severity": "medium",
+          "title": "Dynamic code execution",
+          "file": "desktop/frontend/src/components/MarkdownView.tsx",
+          "line": 9,
+          "rule": "Review whether untrusted input can reach dynamic execution; prefer explicit parsing.",
+          "excerpt": "exec("
+        },
+        {
+          "severity": "medium",
+          "title": "Dynamic code execution",
+          "file": "desktop/frontend/src/components/MarkdownView.tsx",
+          "line": 18,
+          "rule": "Review whether untrusted input can reach dynamic execution; prefer explicit parsing.",
+          "excerpt": "exec("
+        },
+        {
+          "severity": "medium",
+          "title": "Dynamic code execution",
+          "file": "desktop/frontend/src/components/MarkdownView.tsx",
+          "line": 52,
+          "rule": "Review whether untrusted input can reach dynamic execution; prefer explicit parsing.",
+          "excerpt": "exec("
+        },
+        {
+          "severity": "medium",
+          "title": "Dynamic code execution",
+          "file": "desktop/frontend/src/components/MarkdownView.tsx",
+          "line": 54,
+          "rule": "Review whether untrusted input can reach dynamic execution; prefer explicit parsing.",
+          "excerpt": "exec("
+        },
+        {
+          "severity": "medium",
+          "title": "Dynamic code execution",
+          "file": "desktop/frontend/src/components/MarkdownView.tsx",
+          "line": 123,
+          "rule": "Review whether untrusted input can reach dynamic execution; prefer explicit parsing.",
+          "excerpt": "exec("
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/frontend/src/pages/Mobile.tsx",
+          "line": 110,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": "dangerouslySetInnerHTML"
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 671,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 697,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 705,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 726,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 748,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 762,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 782,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 783,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 784,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 785,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 786,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 787,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 788,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 789,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 790,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 791,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 792,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 793,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 794,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 795,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 796,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 797,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 798,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 848,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 890,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 902,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 957,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 962,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 975,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 977,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 999,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 1000,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 1013,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 1019,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 1043,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 1431,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 1433,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 2095,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        },
+        {
+          "severity": "medium",
+          "title": "Unsafe HTML injection sink",
+          "file": "desktop/mobile/src/main.js",
+          "line": 2098,
+          "rule": "Sanitize or avoid raw HTML injection.",
+          "excerpt": ".innerHTML ="
+        }
+      ],
+      "security": {
+        "findings_count": 64,
+        "high_or_critical": 0
+      },
+      "pesm_audit": null,
+      "exit_code": 0,
+      "evidence_file": "D:\\NeuroForge-Studio-Beta\\.neuroforge\\evidence\\studio-beta-dec24-upgrade-20261224T153543Z-28660.json",
+      "note": "A required missing/skipped check is INCOMPLETE, never PASS. Browser checks are an HTTP smoke unless a real browser audit was run separately."
+    },
+    "neuroforge_impact": {
+      "ok": true,
+      "project": "D:\\NeuroForge-Studio-Beta",
+      "changed_files": [
+        "backend/studio_backend/app.py",
+        "backend/studio_backend/karen.py",
+        "backend/studio_backend/store.py",
+        "desktop/frontend/src/components/Composer.tsx",
+        "desktop/frontend/src/pages/Workspace.tsx",
+        "desktop/mobile/src/main.js"
+      ],
+      "symbols": [],
+      "unknown_files": [],
+      "depth": 3,
+      "direct_dependents": [
+        "backend/studio_backend/__main__.py",
+        "backend/tests/conftest.py",
+        "backend/tests/test_022_regressions.py",
+        "backend/tests/test_024_continuity.py",
+        "backend/tests/test_025_modes.py",
+        "backend/tests/test_026_resilience.py",
+        "backend/tests/test_027_upgrade_features.py",
+        "backend/tests/test_v2_features.py",
+        "desktop/frontend/src/App.tsx",
+        "desktop/frontend/src/pages/Karen.tsx"
+      ],
+      "transitive_dependents": [
+        "desktop/frontend/src/main.tsx",
+        "packaging/runtime_entry.py"
+      ],
+      "affected_tests": [
+        "backend/tests/conftest.py",
+        "backend/tests/test_022_regressions.py",
+        "backend/tests/test_024_continuity.py",
+        "backend/tests/test_025_modes.py",
+        "backend/tests/test_026_resilience.py",
+        "backend/tests/test_027_upgrade_features.py",
+        "backend/tests/test_v2_features.py"
+      ],
+      "affected_routes": [
+        {
+          "method": "GET",
+          "path": "/api/health",
+          "file": "backend/studio_backend/app.py",
+          "line": 82
+        },
+        {
+          "method": "GET",
+          "path": "/api/dashboard",
+          "file": "backend/studio_backend/app.py",
+          "line": 86
+        },
+        {
+          "method": "GET",
+          "path": "/api/runtime/info",
+          "file": "backend/studio_backend/app.py",
+          "line": 90
+        },
+        {
+          "method": "GET",
+          "path": "/api/plugins",
+          "file": "backend/studio_backend/app.py",
+          "line": 94
+        },
+        {
+          "method": "GET",
+          "path": "/api/tools",
+          "file": "backend/studio_backend/app.py",
+          "line": 98
+        },
+        {
+          "method": "POST",
+          "path": "/api/tools/{name}/call",
+          "file": "backend/studio_backend/app.py",
+          "line": 102
+        },
+        {
+          "method": "GET",
+          "path": "/api/projects",
+          "file": "backend/studio_backend/app.py",
+          "line": 109
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects",
+          "file": "backend/studio_backend/app.py",
+          "line": 113
+        },
+        {
+          "method": "GET",
+          "path": "/api/projects/{project_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 117
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/projects/{project_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 121
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/projects/{project_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 125
+        },
+        {
+          "method": "GET",
+          "path": "/api/projects/{project_id}/files",
+          "file": "backend/studio_backend/app.py",
+          "line": 129
+        },
+        {
+          "method": "GET",
+          "path": "/api/projects/{project_id}/file",
+          "file": "backend/studio_backend/app.py",
+          "line": 135
+        },
+        {
+          "method": "GET",
+          "path": "/api/projects/{project_id}/infinity",
+          "file": "backend/studio_backend/app.py",
+          "line": 145
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects/{project_id}/infinity/start",
+          "file": "backend/studio_backend/app.py",
+          "line": 149
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects/{project_id}/infinity/stop",
+          "file": "backend/studio_backend/app.py",
+          "line": 153
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects/{project_id}/infinity/pause",
+          "file": "backend/studio_backend/app.py",
+          "line": 157
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects/{project_id}/infinity/resume",
+          "file": "backend/studio_backend/app.py",
+          "line": 161
+        },
+        {
+          "method": "GET",
+          "path": "/api/projects/{project_id}/goal",
+          "file": "backend/studio_backend/app.py",
+          "line": 165
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects/{project_id}/goal/start",
+          "file": "backend/studio_backend/app.py",
+          "line": 169
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects/{project_id}/goal/pause",
+          "file": "backend/studio_backend/app.py",
+          "line": 173
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects/{project_id}/goal/resume",
+          "file": "backend/studio_backend/app.py",
+          "line": 177
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects/{project_id}/goal/stop",
+          "file": "backend/studio_backend/app.py",
+          "line": 181
+        },
+        {
+          "method": "GET",
+          "path": "/api/goals",
+          "file": "backend/studio_backend/app.py",
+          "line": 185
+        },
+        {
+          "method": "GET",
+          "path": "/api/schedules",
+          "file": "backend/studio_backend/app.py",
+          "line": 190
+        },
+        {
+          "method": "POST",
+          "path": "/api/schedules",
+          "file": "backend/studio_backend/app.py",
+          "line": 194
+        },
+        {
+          "method": "GET",
+          "path": "/api/schedules/{job_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 198
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/schedules/{job_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 202
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/schedules/{job_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 206
+        },
+        {
+          "method": "POST",
+          "path": "/api/schedules/{job_id}/run",
+          "file": "backend/studio_backend/app.py",
+          "line": 210
+        },
+        {
+          "method": "POST",
+          "path": "/api/schedules/{job_id}/pause",
+          "file": "backend/studio_backend/app.py",
+          "line": 214
+        },
+        {
+          "method": "POST",
+          "path": "/api/schedules/{job_id}/resume",
+          "file": "backend/studio_backend/app.py",
+          "line": 218
+        },
+        {
+          "method": "GET",
+          "path": "/api/projects/{project_id}/rooms",
+          "file": "backend/studio_backend/app.py",
+          "line": 222
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects/{project_id}/rooms",
+          "file": "backend/studio_backend/app.py",
+          "line": 226
+        },
+        {
+          "method": "GET",
+          "path": "/api/projects/{project_id}/timeline",
+          "file": "backend/studio_backend/app.py",
+          "line": 230
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects/{project_id}/impact",
+          "file": "backend/studio_backend/app.py",
+          "line": 235
+        },
+        {
+          "method": "GET",
+          "path": "/api/projects/{project_id}/changes",
+          "file": "backend/studio_backend/app.py",
+          "line": 239
+        },
+        {
+          "method": "GET",
+          "path": "/api/projects/{project_id}/snapshots",
+          "file": "backend/studio_backend/app.py",
+          "line": 243
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects/{project_id}/snapshots",
+          "file": "backend/studio_backend/app.py",
+          "line": 247
+        },
+        {
+          "method": "GET",
+          "path": "/api/projects/{project_id}/approvals",
+          "file": "backend/studio_backend/app.py",
+          "line": 251
+        },
+        {
+          "method": "GET",
+          "path": "/api/projects/{project_id}/benchmarks",
+          "file": "backend/studio_backend/app.py",
+          "line": 256
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects/{project_id}/benchmarks/run",
+          "file": "backend/studio_backend/app.py",
+          "line": 260
+        },
+        {
+          "method": "GET",
+          "path": "/api/projects/{project_id}/memory",
+          "file": "backend/studio_backend/app.py",
+          "line": 264
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects/{project_id}/memory",
+          "file": "backend/studio_backend/app.py",
+          "line": 268
+        },
+        {
+          "method": "GET",
+          "path": "/api/projects/{project_id}/tasks",
+          "file": "backend/studio_backend/app.py",
+          "line": 272
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects/{project_id}/tasks",
+          "file": "backend/studio_backend/app.py",
+          "line": 276
+        },
+        {
+          "method": "GET",
+          "path": "/api/projects/{project_id}/workflows",
+          "file": "backend/studio_backend/app.py",
+          "line": 280
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects/{project_id}/workflows",
+          "file": "backend/studio_backend/app.py",
+          "line": 284
+        },
+        {
+          "method": "GET",
+          "path": "/api/projects/{project_id}/export",
+          "file": "backend/studio_backend/app.py",
+          "line": 288
+        },
+        {
+          "method": "POST",
+          "path": "/api/projects/import",
+          "file": "backend/studio_backend/app.py",
+          "line": 292
+        },
+        {
+          "method": "GET",
+          "path": "/api/rooms/{room_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 297
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/rooms/{room_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 301
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/rooms/{room_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 305
+        },
+        {
+          "method": "POST",
+          "path": "/api/rooms/{room_id}/agents",
+          "file": "backend/studio_backend/app.py",
+          "line": 309
+        },
+        {
+          "method": "POST",
+          "path": "/api/rooms/{room_id}/files",
+          "file": "backend/studio_backend/app.py",
+          "line": 313
+        },
+        {
+          "method": "GET",
+          "path": "/api/rooms/{room_id}/messages",
+          "file": "backend/studio_backend/app.py",
+          "line": 317
+        },
+        {
+          "method": "POST",
+          "path": "/api/rooms/{room_id}/messages",
+          "file": "backend/studio_backend/app.py",
+          "line": 321
+        },
+        {
+          "method": "GET",
+          "path": "/api/rooms/{room_id}/projection",
+          "file": "backend/studio_backend/app.py",
+          "line": 325
+        },
+        {
+          "method": "POST",
+          "path": "/api/rooms/{room_id}/review",
+          "file": "backend/studio_backend/app.py",
+          "line": 329
+        },
+        {
+          "method": "GET",
+          "path": "/api/rooms/{room_id}/outbound-preview",
+          "file": "backend/studio_backend/app.py",
+          "line": 333
+        },
+        {
+          "method": "GET",
+          "path": "/api/agents",
+          "file": "backend/studio_backend/app.py",
+          "line": 338
+        },
+        {
+          "method": "GET",
+          "path": "/api/agents/tree",
+          "file": "backend/studio_backend/app.py",
+          "line": 342
+        },
+        {
+          "method": "POST",
+          "path": "/api/agents",
+          "file": "backend/studio_backend/app.py",
+          "line": 346
+        },
+        {
+          "method": "GET",
+          "path": "/api/agents/{agent_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 350
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/agents/{agent_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 354
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/agents/{agent_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 358
+        },
+        {
+          "method": "POST",
+          "path": "/api/agents/{agent_id}/action",
+          "file": "backend/studio_backend/app.py",
+          "line": 362
+        },
+        {
+          "method": "POST",
+          "path": "/api/agents/{agent_id}/message",
+          "file": "backend/studio_backend/app.py",
+          "line": 366
+        },
+        {
+          "method": "POST",
+          "path": "/api/agents/{agent_id}/room",
+          "file": "backend/studio_backend/app.py",
+          "line": 370
+        },
+        {
+          "method": "GET",
+          "path": "/api/agents/{agent_id}/subagents",
+          "file": "backend/studio_backend/app.py",
+          "line": 374
+        },
+        {
+          "method": "POST",
+          "path": "/api/agents/{agent_id}/subagents",
+          "file": "backend/studio_backend/app.py",
+          "line": 378
+        },
+        {
+          "method": "GET",
+          "path": "/api/providers",
+          "file": "backend/studio_backend/app.py",
+          "line": 383
+        },
+        {
+          "method": "POST",
+          "path": "/api/providers",
+          "file": "backend/studio_backend/app.py",
+          "line": 387
+        },
+        {
+          "method": "GET",
+          "path": "/api/providers/{provider_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 391
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/providers/{provider_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 395
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/providers/{provider_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 399
+        },
+        {
+          "method": "POST",
+          "path": "/api/providers/{provider_id}/test",
+          "file": "backend/studio_backend/app.py",
+          "line": 403
+        },
+        {
+          "method": "POST",
+          "path": "/api/providers/{provider_id}/key",
+          "file": "backend/studio_backend/app.py",
+          "line": 407
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/providers/{provider_id}/key",
+          "file": "backend/studio_backend/app.py",
+          "line": 411
+        },
+        {
+          "method": "GET",
+          "path": "/api/integrations",
+          "file": "backend/studio_backend/app.py",
+          "line": 415
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/tasks/{task_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 420
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/tasks/{task_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 424
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/memory/{entry_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 428
+        },
+        {
+          "method": "GET",
+          "path": "/api/workflows/{workflow_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 433
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/workflows/{workflow_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 440
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/workflows/{workflow_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 444
+        },
+        {
+          "method": "POST",
+          "path": "/api/workflows/{workflow_id}/run",
+          "file": "backend/studio_backend/app.py",
+          "line": 448
+        },
+        {
+          "method": "GET",
+          "path": "/api/timeline",
+          "file": "backend/studio_backend/app.py",
+          "line": 453
+        },
+        {
+          "method": "GET",
+          "path": "/api/approvals",
+          "file": "backend/studio_backend/app.py",
+          "line": 457
+        },
+        {
+          "method": "POST",
+          "path": "/api/approvals",
+          "file": "backend/studio_backend/app.py",
+          "line": 461
+        },
+        {
+          "method": "POST",
+          "path": "/api/approvals/{approval_id}/decide",
+          "file": "backend/studio_backend/app.py",
+          "line": 465
+        },
+        {
+          "method": "POST",
+          "path": "/api/snapshots/{snapshot_id}/restore-request",
+          "file": "backend/studio_backend/app.py",
+          "line": 469
+        },
+        {
+          "method": "POST",
+          "path": "/api/snapshots/{snapshot_id}/restore",
+          "file": "backend/studio_backend/app.py",
+          "line": 473
+        },
+        {
+          "method": "GET",
+          "path": "/api/audit",
+          "file": "backend/studio_backend/app.py",
+          "line": 477
+        },
+        {
+          "method": "GET",
+          "path": "/api/privacy",
+          "file": "backend/studio_backend/app.py",
+          "line": 481
+        },
+        {
+          "method": "GET",
+          "path": "/api/voice/status",
+          "file": "backend/studio_backend/app.py",
+          "line": 485
+        },
+        {
+          "method": "POST",
+          "path": "/api/voice/transcribe",
+          "file": "backend/studio_backend/app.py",
+          "line": 489
+        },
+        {
+          "method": "POST",
+          "path": "/api/voice/tts",
+          "file": "backend/studio_backend/app.py",
+          "line": 553
+        },
+        {
+          "method": "POST",
+          "path": "/api/voice/prepare",
+          "file": "backend/studio_backend/app.py",
+          "line": 568
+        },
+        {
+          "method": "GET",
+          "path": "/api/voice/voices",
+          "file": "backend/studio_backend/app.py",
+          "line": 576
+        },
+        {
+          "method": "GET",
+          "path": "/api/runs",
+          "file": "backend/studio_backend/app.py",
+          "line": 581
+        },
+        {
+          "method": "GET",
+          "path": "/api/runs/{run_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 585
+        },
+        {
+          "method": "POST",
+          "path": "/api/runs/{run_id}/cancel",
+          "file": "backend/studio_backend/app.py",
+          "line": 589
+        },
+        {
+          "method": "POST",
+          "path": "/api/control/stop",
+          "file": "backend/studio_backend/app.py",
+          "line": 593
+        },
+        {
+          "method": "GET",
+          "path": "/api/doctor",
+          "file": "backend/studio_backend/app.py",
+          "line": 597
+        },
+        {
+          "method": "GET",
+          "path": "/api/interactions",
+          "file": "backend/studio_backend/app.py",
+          "line": 601
+        },
+        {
+          "method": "GET",
+          "path": "/api/interactions/{interaction_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 605
+        },
+        {
+          "method": "POST",
+          "path": "/api/interactions/{interaction_id}/respond",
+          "file": "backend/studio_backend/app.py",
+          "line": 609
+        },
+        {
+          "method": "POST",
+          "path": "/api/rooms/{room_id}/attachments",
+          "file": "backend/studio_backend/app.py",
+          "line": 614
+        },
+        {
+          "method": "GET",
+          "path": "/api/attachments/{attachment_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 632
+        },
+        {
+          "method": "GET",
+          "path": "/api/attachments/{attachment_id}/download",
+          "file": "backend/studio_backend/app.py",
+          "line": 636
+        },
+        {
+          "method": "POST",
+          "path": "/api/providers/connect",
+          "file": "backend/studio_backend/app.py",
+          "line": 641
+        },
+        {
+          "method": "POST",
+          "path": "/api/providers/{provider_id}/set-karen",
+          "file": "backend/studio_backend/app.py",
+          "line": 645
+        },
+        {
+          "method": "GET",
+          "path": "/api/karen",
+          "file": "backend/studio_backend/app.py",
+          "line": 649
+        },
+        {
+          "method": "POST",
+          "path": "/api/karen/brain",
+          "file": "backend/studio_backend/app.py",
+          "line": 654
+        },
+        {
+          "method": "GET",
+          "path": "/api/usage",
+          "file": "backend/studio_backend/app.py",
+          "line": 658
+        },
+        {
+          "method": "GET",
+          "path": "/api/context/usage",
+          "file": "backend/studio_backend/app.py",
+          "line": 662
+        },
+        {
+          "method": "GET",
+          "path": "/api/connectors",
+          "file": "backend/studio_backend/app.py",
+          "line": 667
+        },
+        {
+          "method": "POST",
+          "path": "/api/connectors",
+          "file": "backend/studio_backend/app.py",
+          "line": 671
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/connectors/{integration_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 675
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/connectors/{integration_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 679
+        },
+        {
+          "method": "POST",
+          "path": "/api/connectors/{integration_id}/test",
+          "file": "backend/studio_backend/app.py",
+          "line": 683
+        },
+        {
+          "method": "POST",
+          "path": "/api/connectors/{integration_id}/action",
+          "file": "backend/studio_backend/app.py",
+          "line": 687
+        },
+        {
+          "method": "GET",
+          "path": "/api/references",
+          "file": "backend/studio_backend/app.py",
+          "line": 692
+        },
+        {
+          "method": "POST",
+          "path": "/api/references",
+          "file": "backend/studio_backend/app.py",
+          "line": 696
+        },
+        {
+          "method": "POST",
+          "path": "/api/references/folder",
+          "file": "backend/studio_backend/app.py",
+          "line": 703
+        },
+        {
+          "method": "GET",
+          "path": "/api/references/{source_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 712
+        },
+        {
+          "method": "POST",
+          "path": "/api/references/{source_id}/reindex",
+          "file": "backend/studio_backend/app.py",
+          "line": 716
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/references/{source_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 720
+        },
+        {
+          "method": "POST",
+          "path": "/api/references/{source_id}/search",
+          "file": "backend/studio_backend/app.py",
+          "line": 724
+        },
+        {
+          "method": "GET",
+          "path": "/api/mobile",
+          "file": "backend/studio_backend/app.py",
+          "line": 729
+        },
+        {
+          "method": "POST",
+          "path": "/api/mobile/pairing",
+          "file": "backend/studio_backend/app.py",
+          "line": 733
+        },
+        {
+          "method": "POST",
+          "path": "/api/mobile/reset",
+          "file": "backend/studio_backend/app.py",
+          "line": 737
+        },
+        {
+          "method": "PUT",
+          "path": "/api/mobile/public-url",
+          "file": "backend/studio_backend/app.py",
+          "line": 741
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/mobile/devices/{device_id}",
+          "file": "backend/studio_backend/app.py",
+          "line": 745
+        },
+        {
+          "method": "GET",
+          "path": "/api/settings",
+          "file": "backend/studio_backend/app.py",
+          "line": 750
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/settings",
+          "file": "backend/studio_backend/app.py",
+          "line": 758
+        },
+        {
+          "method": "POST",
+          "path": "/api/browser/screenshots",
+          "file": "backend/studio_backend/app.py",
+          "line": 771
+        },
+        {
+          "method": "GET",
+          "path": "/{full_path:path}",
+          "file": "backend/studio_backend/app.py",
+          "line": 817
+        },
+        {
+          "method": "GET",
+          "path": "/",
+          "file": "backend/studio_backend/app.py",
+          "line": 840
+        }
+      ],
+      "affected_models": [],
+      "migration_required": true,
+      "risk": "high",
+      "risk_reasons": [
+        "140 route(s) touch changed or dependent files",
+        "10 direct dependents increase blast radius",
+        "7 test file(s) related to the change"
+      ],
+      "evolution_impact": {
+        "relevant": false,
+        "risk": "LOW",
+        "reasons": [],
+        "advisory": "No API/schema/migration/deployment evolution surface in changed files.",
+        "requires_release_plan": false
+      },
+      "note": "Static import graph only; dynamic imports/reflection/external consumers remain unknowns. Evolution impact is advisory and requires contract/migration evidence."
+    }
+  }
+}

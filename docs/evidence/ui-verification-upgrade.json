@@ -1,0 +1,38 @@
+{
+  "ok": true,
+  "checks": {
+    "sidebar_agents_projects_tabs": true,
+    "project_tree_visible": true,
+    "sidebar_search_filters_projects_rooms": true,
+    "lazy_history_first_page_uses_limit_30": true,
+    "lazy_history_loads_older_messages_with_before_cursor": true,
+    "image_preview_zooms": true,
+    "attachment_downloads_with_real_filename": true,
+    "composer_undo_redo_buttons": true,
+    "mention_autocomplete_inserts_agent": true,
+    "composer_paste_image_uploads_attachment": true,
+    "command_palette_opens_with_ctrl_k": true,
+    "command_palette_navigates_to_agents": true,
+    "agent_modal_has_subagent_parent_selector": true,
+    "consultant_max_tokens_ui_is_10000": true,
+    "agents_tab_lists_agents_and_recent_chats": true,
+    "personal_agent_chat_page_opens": true,
+    "files_tree_nested_folders_expand": true,
+    "files_tree_opens_file_preview": true,
+    "room_delete_opens_confirmation": true,
+    "room_delete_removes_room_from_ui_and_api": true,
+    "no_console_or_page_errors": true
+  },
+  "passed": 21,
+  "total": 21,
+  "errors": [],
+  "screenshots": [
+    "docs/screenshots/upgrade-01-sidebar-projects.png",
+    "docs/screenshots/upgrade-02-history-image.png",
+    "docs/screenshots/upgrade-03-composer.png",
+    "docs/screenshots/upgrade-04-agent-modal.png",
+    "docs/screenshots/upgrade-05-agents-tab.png",
+    "docs/screenshots/upgrade-06-files-tree.png",
+    "docs/screenshots/upgrade-07-room-deleted.png"
+  ]
+}

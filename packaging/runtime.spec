@@ -74,6 +74,8 @@ WORKSPACE_NAMES = ["AGENTS.md", "MAP.md", "CONTEXT.md", "README.md", "VERSION"]
 WORKSPACE_DIRS = [f"{i:02d}_{name}" for i, name in enumerate([
     "identity", "intake", "project_intelligence", "planning", "impact", "implementation",
     "verification", "debugging", "knowledge", "product", "memory", "operations", "capabilities",
+    "deep_source_intelligence", "precision_engineering", "adaptive_exploration",
+    "product_experience_intelligence", "evolution_release_engineering",
 ])] + ["_templates", "_tools"]
 for name in WORKSPACE_NAMES:
     candidate = SOURCE / name

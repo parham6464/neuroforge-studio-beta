@@ -338,3 +338,11 @@ licenses/              third-party license texts bundled with the app
   instead of idle when no message exists yet. `goal_support.is_command_like` and
   `command_or_empty` filter natural-language verification phrases without
   rewriting stored rows.
+
+## 2026-12-24 changes
+
+- **ERE in NeuroForge v2**: `src/neuroforge/ere.py` adds Evolution & Release Engineering (`NF-18`, workspace `17_evolution_release_engineering/`) with inventory, direction-aware JSON/OpenAPI compatibility, migration Expand/Contract analysis, risk rubric, deployment plan, rollback, deprecation lifecycle and feature flags. Exposed via CLI `ere`, MCP tool `ere`, planner block and `evolution_impact`. Beta runtime lock moved to commit `fb461a2…`; `runtime.spec` bundles workspace folders 13–17; frozen MCP has 19 tools.
+- **Concurrent dispatch and run-scoped collaboration**: each new user message starts its own run/thread immediately (no queue/ack); `@Agent` mentions add run-scoped collaborators and `meta.collaborator_ids` without changing durable room membership. Two-round background subagent huddle writes hidden `subagent_message` rows, then lead agent performs hidden `subagent_cleanup`; normal API/mobile snapshots hide both kinds, `include_subagent=true` exposes them.
+- **Goal Mode robustness**: status questions return live stage/progress/attempts via `_goal_status_text` without altering the goal; failed attempts record `error` and continue (blocked after 3 consecutive errors); `get_goal` selects running goals first, then the newest started goal.
+- **Mobile and desktop UX**: sidebar tabs Agents/Projects with search/recent chats; personal agent chats; room deletion cleanup; lazy history paging (`limit=30`, `before` cursor); hierarchical Files tree; image preview/zoom/download (`/api/attachments/{id}/download`); composer paste/undo/redo/mentions; `Ctrl+K` palette; theme-aware Electron titlebar overlay; full mobile Studio PWA at the hosted URL.
+- **Testing/hygiene**: hermetic in-memory vault fixture in conftest prevents OS credential leakage; `test_027_upgrade_features.py`, `scripts/ui_verify_upgrade.py`, and extended `verify_mobile.py` cover the new behaviors.

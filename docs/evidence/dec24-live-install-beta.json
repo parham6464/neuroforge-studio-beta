@@ -1,0 +1,207 @@
+{
+  "edition": "beta",
+  "install_dir": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio Beta",
+  "checks": {
+    "health_ok": true,
+    "studio_version_matches": true,
+    "neuroforge_version_matches": true,
+    "runtime_frozen": true,
+    "runtime_hash_matches": true,
+    "renderer_hash_matches": true,
+    "runtime_executable_installed": true,
+    "runtime_data_dir_live": true,
+    "doctor_ok": true,
+    "doctor_engine_ok": true,
+    "registry_version_matches": true,
+    "ui_dark_theme": true,
+    "ui_not_blank": true,
+    "ui_titlebar_theme_aware": true,
+    "ui_theme_toggle_works": true,
+    "ui_command_palette_opens": true,
+    "ui_no_errors": true,
+    "db_stats_unchanged": true,
+    "db_hash_unchanged": true
+  },
+  "errors": [],
+  "ui": {
+    "url": "http://127.0.0.1:65489/?token=<redacted>",
+    "title": "NeuroForge Studio Beta",
+    "theme": "dark",
+    "body_chars": 1400,
+    "body_bg": "rgba(0, 0, 0, 0)",
+    "has_rail": true,
+    "titlebar_present": true,
+    "titlebar_text": "NeuroForge Studio Beta\n·\nWorkspace · chat, voice, files",
+    "titlebar_height": "36px",
+    "electron_bridge": true,
+    "sidebar_tabs": 2,
+    "command_palette_opens": true,
+    "theme_toggle_works": true,
+    "theme_restored": true,
+    "screenshot": "docs/evidence/installed-live-beta.png",
+    "console_errors": []
+  },
+  "db": {
+    "before": {
+      "path": "C:\\Users\\10\\AppData\\Roaming\\NeuroForgeStudioBeta\\data\\studio.db",
+      "sha256": "a0fcc8b1f4955caf470149a9a83afc728c49316f02b5b61e6ff442c0a9903b5a",
+      "stats": {
+        "projects": 3,
+        "projects_rooms": 7,
+        "messages": 73,
+        "providers": 7,
+        "agents": 4,
+        "goal_runs": 2,
+        "reference_sources": 4,
+        "interactions": 2,
+        "message_content_len": 31775,
+        "project_names": [
+          "Karen Home",
+          "trading-bot",
+          "Portfolio"
+        ]
+      }
+    },
+    "after": {
+      "path": "C:\\Users\\10\\AppData\\Roaming\\NeuroForgeStudioBeta\\data\\studio.db",
+      "sha256": "a0fcc8b1f4955caf470149a9a83afc728c49316f02b5b61e6ff442c0a9903b5a",
+      "stats": {
+        "projects": 3,
+        "projects_rooms": 7,
+        "messages": 73,
+        "providers": 7,
+        "agents": 4,
+        "goal_runs": 2,
+        "reference_sources": 4,
+        "interactions": 2,
+        "message_content_len": 31775,
+        "project_names": [
+          "Karen Home",
+          "trading-bot",
+          "Portfolio"
+        ]
+      }
+    },
+    "stats_before": {
+      "projects": 3,
+      "projects_rooms": 7,
+      "messages": 73,
+      "providers": 7,
+      "agents": 4,
+      "goal_runs": 2,
+      "reference_sources": 4,
+      "interactions": 2,
+      "message_content_len": 31775,
+      "project_names": [
+        "Karen Home",
+        "trading-bot",
+        "Portfolio"
+      ]
+    },
+    "stats_after": {
+      "projects": 3,
+      "projects_rooms": 7,
+      "messages": 73,
+      "providers": 7,
+      "agents": 4,
+      "goal_runs": 2,
+      "reference_sources": 4,
+      "interactions": 2,
+      "message_content_len": 31775,
+      "project_names": [
+        "Karen Home",
+        "trading-bot",
+        "Portfolio"
+      ]
+    },
+    "stats_unchanged": true,
+    "sha256_before": "a0fcc8b1f4955caf470149a9a83afc728c49316f02b5b61e6ff442c0a9903b5a",
+    "sha256_after": "a0fcc8b1f4955caf470149a9a83afc728c49316f02b5b61e6ff442c0a9903b5a",
+    "hash_unchanged": true
+  },
+  "app_pid": 896,
+  "runtime_pid": 14616,
+  "port": 65489,
+  "runtime_data_dir": "C:\\Users\\10\\AppData\\Roaming\\NeuroForgeStudioBeta\\data",
+  "health": {
+    "status": "ok",
+    "service": "neuroforge-studio-beta",
+    "version": "2.0.0-beta.1",
+    "neuroforge_version": "2.0.0-beta.1",
+    "token_required": true,
+    "time": "2026-12-24T15:27:55+00:00"
+  },
+  "runtime_info": {
+    "frozen": true,
+    "executable": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio Beta\\resources\\runtime\\neuroforge-studio-runtime.exe",
+    "data_dir": "C:\\Users\\10\\AppData\\Roaming\\NeuroForgeStudioBeta\\data",
+    "static_dir": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio Beta\\resources\\renderer",
+    "neuroforge_source": null,
+    "python": "3.13.3"
+  },
+  "neuroforge_info": {
+    "version": "2.0.0-beta.1",
+    "identity": "AI-First, NeuroForge-Assisted",
+    "decision_authority": "AI",
+    "cognitive_sovereignty": "COGNITIVE_SOVEREIGNTY",
+    "source": "bundled-runtime",
+    "executable": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio Beta\\resources\\runtime\\neuroforge-studio-runtime.exe",
+    "mcp_command": [
+      "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio Beta\\resources\\runtime\\neuroforge-studio-runtime.exe",
+      "mcp"
+    ]
+  },
+  "doctor": {
+    "ok": true,
+    "checks": {
+      "neuroforge_engine": {
+        "ok": true,
+        "required": true,
+        "detail": "NeuroForge 2.0.0-beta.1 bundled"
+      },
+      "data_dir": {
+        "ok": true,
+        "required": true,
+        "detail": "Data folder writable: C:\\Users\\10\\AppData\\Roaming\\NeuroForgeStudioBeta\\data"
+      },
+      "runtime_temp": {
+        "ok": true,
+        "required": true,
+        "detail": "Runtime temp writable: F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio Beta\\runtime-tmp"
+      },
+      "opencode_cli": {
+        "ok": true,
+        "required": false,
+        "detail": "OpenCode opencode v2.6.6 · C:\\Users\\10\\.opencode\\bin\\opencode.exe"
+      },
+      "voice": {
+        "ok": true,
+        "required": false,
+        "detail": "STT vosk-local · TTS edge-tts"
+      },
+      "providers": {
+        "ok": true,
+        "required": false,
+        "detail": "Available: NeuroForge Engine, OpenCode, OpenCode CLI"
+      },
+      "active_runs": {
+        "ok": true,
+        "required": true,
+        "detail": "0 active run(s)"
+      }
+    },
+    "checked_at": "2026-12-24T15:27:59+00:00"
+  },
+  "projects_count": 3,
+  "project_names": [
+    "Portfolio",
+    "trading-bot",
+    "Karen Home"
+  ],
+  "installed_runtime_sha256": "3231407c7251ed0f9712864b12cd8327b33c50fda87556be2b1e85b7c271e9e1",
+  "repo_runtime_sha256": "3231407c7251ed0f9712864b12cd8327b33c50fda87556be2b1e85b7c271e9e1",
+  "installed_renderer_sha256": "25bdee6f01c815b3ce94b464954d225c60c1c3bc5c4a8ba7d16a858bee9277fd",
+  "repo_renderer_sha256": "25bdee6f01c815b3ce94b464954d225c60c1c3bc5c4a8ba7d16a858bee9277fd",
+  "checked_at": "2026-12-24T15:28:05Z",
+  "ok": true
+}

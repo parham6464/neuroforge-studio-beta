@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from . import goal_support, scheduling
+from . import goal_support, reply_style, scheduling
 
 QUICK_STATUS_RE = re.compile(
     r"پروژه(?:‌|\s)?(?:الان|فعلا|فعلاً|فعلی|ها)?\s*(?:کجاست|کجائه|کجاست\؟|کجا\s*قرار|چی\s*شد|چطوره|در\s*چه\s*وضعیت|توی\s*چه\s*وضعیت)|"
@@ -81,7 +81,7 @@ READ_WORD_RE = re.compile(
 )
 FRACTION_PATH_RE = re.compile(r"^[\d۰-۹٠-٩]+(?:[/\\][\d۰-۹٠-٩]+)+$")
 NAME_AFTER_RE = re.compile(
-    r"(?:به\s*اسم|به\s*نام|با\s*نام|named|called|اسمش(?:\s*رو)?|اسم)\s+[\"“«']?([^\"”»'\n،,]+?)[\"”»']?(?=\s+(?:باشه|بساز|ایجاد|در|توی|با|و|برای|که)\s|\s*$|[،,.;])",
+    r"(?:به\s*اسم|به\s*نام|با\s*نام|named|called|اسمش(?:\s*رو)?|اسم)\s+[\"“«']?([^\"”»'\n،,]+?)[\"”»']?(?=\s+(?:باشه|بساز|ایجاد|در|توی|با|و|برای|که|with|for|using|and|to|model)\s|\s*$|[،,.;])",
     re.IGNORECASE,
 )
 
@@ -549,25 +549,120 @@ def parse_intent(
         return {"intent": "folder.create", "actions": actions}
 
     # ------------------------------------------------------------------ agents
-    if _contains(lowered, "ایجنت", "عامل", "agent") and any(word in lowered for word in create_words) and not _contains(lowered, "وضعیت", "status"):
+    agent_words = _contains(lowered, "ایجنت", "عامل", "agent", "subagent", "sub agent", "ساب ایجنت", "ساب‌ایجنت", "ساب‌ ایجنت")
+    is_subagent = any(token in lowered for token in ("subagent", "sub agent", "ساب ایجنت", "ساب‌ایجنت", "ساب‌ ایجنت", "ساب ایجنت"))
+    edit_words = ("ویرایش", "تغییر", "عوض", "آپدیت", "به‌روزرسانی", "update", "edit", "rename", "مدلش", "نقشش", "اسمش", "مشخصات")
+    model_match = re.search(r"(?:با\s+مدل|مدل(?:ش)?|model)\b[^`\"'\n]{0,48}?(?:[:：=]|به|با|\bro\b|\bra\b|\bto\b)\s*[`\"']?([A-Za-z0-9_./:-]{2,80})", message, re.IGNORECASE)
+    if not model_match:
+        model_match = re.search(r"(?:با\s+مدل|مدل(?:ش)?|model)\s*[:：]?\s*[`\"']?([A-Za-z0-9_./:-]{2,80})", message, re.IGNORECASE)
+    if not model_match:
+        model_match = re.search(r"(?:مدل(?:ش)?|model)\s+(?:(?:رو|را|به|از|با)\s+)*[`\"']?([A-Za-z0-9_./:-]{2,80})", message, re.IGNORECASE)
+    provider_match = _find_named(message, [p for p in providers if p.get("kind") != "neuroforge"])
+    karen_agent = next((a for a in agents if a.get("id") == "agt_karen" or a.get("super_agent")), None)
+    root_agents = [a for a in agents if not (a.get("config") or {}).get("super") and a.get("id") != "agt_karen" and not a.get("internal")]
+    mentioned_agent = _find_named(message, root_agents)
+
+    if agent_words and mentioned_agent and any(word in lowered for word in edit_words) and not _contains(lowered, "وضعیت", "status"):
+        payload: dict[str, Any] = {"agent_id": mentioned_agent["id"]}
+        new_name = re.search(r"(?:اسم(?:ش)?|نام(?:ش)?|name)\b[^`\"'\n]{0,60}?(?:[:：=]|به|\bto\b)\s*[«\"']?([A-Za-z0-9_\-\u0600-\u06FF]+(?:\s+[A-Za-z][A-Za-z0-9_\-\u0600-\u06FF]*)?)", message, re.IGNORECASE)
+        if new_name:
+            candidate = new_name.group(1).strip(" .،,;")
+            if candidate and candidate != mentioned_agent.get("name") and candidate.lower() not in {"ایجنت", "agent", "عامل", "subagent", "ساب‌ایجنت", "رو", "را", "کن", "بکن", "بشه", "باشه", "عوض", "تغییر", "جدید", "new"}:
+                payload["name"] = candidate
+        role_match = re.search(r"(?:نقش(?:ش)?|role)\b[^`\"'\n]{0,48}?(?:[:：=]|به|\bto\b)\s*([A-Za-z\u0600-\u06FF][\w\u0600-\u06FF -]{1,36}?)(?=\s+(?:و|با|مدل|اسم|دستور|باشه|تغییر|عوض|بده|بکن|کن)\b|\s*$|[،,.;])", message, re.IGNORECASE)
+        if role_match:
+            candidate_role = role_match.group(1).strip(" .،,;")
+            if candidate_role and candidate_role.lower() not in {"ایجنت", "agent", "عامل", "subagent"}:
+                payload["role"] = candidate_role
+        if model_match:
+            extracted = model_match.group(1).strip("`\"' .،,;")
+            if extracted.lower() != str(mentioned_agent.get("name") or "").lower():
+                payload["model"] = extracted
+        new_provider = provider_match
+        extracted_model = str(payload.get("model") or "")
+        if not new_provider and extracted_model:
+            new_provider = next((p for p in providers if extracted_model in (p.get("models") or []) or extracted_model == str((p.get("config") or {}).get("default_model") or "")), None)
+        if new_provider:
+            payload["provider_id"] = new_provider["id"]
+            if not extracted_model:
+                default_model = str((new_provider.get("config") or {}).get("default_model") or "")
+                payload["model"] = default_model or next((str(item) for item in (new_provider.get("models") or []) if str(item)), "")
+        instruction_match = re.search(r"(?:دستور(?:ش)?|وظیفه(?:ش)?|instruction)\s*[:：]?\s*(.+)$", message, re.IGNORECASE)
+        if instruction_match and len(instruction_match.group(1).strip()) >= 2:
+            payload["instruction"] = instruction_match.group(1).strip(" .،,;")[:4000]
+        if len(payload) == 1:
+            add("clarify", {"question": f"برای ویرایش {mentioned_agent['name']} بگو چه چیزی عوض شود: نام، نقش، مدل/پرووایدر یا دستورش؟"}, "Ask what to edit")
+            return {"intent": "agent.update", "actions": actions}
+        add("agent.update", payload, f"Edit agent: {mentioned_agent['name']}")
+        return {"intent": "agent.update", "actions": actions}
+
+    if agent_words and any(word in lowered for word in (*create_words, "بسازش", "بساز", "درست کن", "اضافه کن", "new")) and not _contains(lowered, "وضعیت", "status"):
         name = _extract_name(message, default="")
         if not name:
-            add("clarify", {"question": "اسم ایجنت جدید را چه بگذارم و چه کاری انجام دهد؟"})
-            return {"intent": "agent.create", "actions": actions}
+            name_match = re.search(r"(?:اسم(?:ش)?|نام(?:ش)?|به\s*اسم|به\s*نام|named|called)\s+(?:رو\s+|را\s+)?[«\"']?([A-Za-z0-9_\-\u0600-\u06FF]{2,40}(?:\s+[A-Z][A-Za-z0-9_\-\u0600-\u06FF]*)?)", message, re.IGNORECASE)
+            if name_match:
+                candidate = name_match.group(1).strip(" .،,;")
+                if candidate not in {"رو", "را", "باشه", "بساز", "بسازش", "جدید"}:
+                    name = candidate
+        if not name:
+            # Creating an agent without an explicit name should still work; users can rename it later.
+            existing_names = {str(a.get("name") or "").lower() for a in agents}
+            number = 1
+            base = "ایجنت" if reply_style.detect_language(message) == "fa" else "Agent"
+            while f"{base} {number}".lower() in existing_names:
+                number += 1
+            name = f"{base} {number}"
         role = "Engineer"
-        for words, label in [(("بازبین", "ریویو", "review"), "Reviewer"), (("محقق", "پژوهش", "research"), "Researcher"), (("امنیت", "security"), "Security"), (("تست", "test"), "Tester"), (("معمار", "architect"), "Architect")]:
+        for words, label in [(("بازبین", "ریویو", "review"), "Reviewer"), (("محقق", "پژوهش", "research"), "Researcher"), (("امنیت", "security"), "Security"), (("تست", "test"), "Tester"), (("معمار", "architect"), "Architect"), (("برنامه‌نویس", "برنامه نویس", "developer", "کدنویس", "کدزن"), "Developer")]:
             if any(word in lowered for word in words):
                 role = label
                 break
-        model_match = re.search(r"(?:با\s+مدل|model)\s+([A-Za-z0-9_./:-]+)", message)
-        add("agent.create", {"name": name, "role": role, "model": model_match.group(1) if model_match else "", "instruction": ""}, f"Create agent: {name}")
+        model_value = model_match.group(1).strip("`\"' .،,;") if model_match else ""
+        if model_value in {"خودش", "خودم", "خود", "خودکار", "same", "self", "default"}:
+            model_value = ""
+        parent_agent = None
+        if is_subagent:
+            # Prefer an explicitly named owner ("برای Tester"), then Karen, then the first root agent.
+            candidate_parent = next((a for a in root_agents if a.get("id") != mentioned_agent.get("id") and str(a.get("name") or "").lower() in lowered), None) if mentioned_agent else None
+            parent_agent = mentioned_agent or candidate_parent or karen_agent or (root_agents[0] if root_agents else None)
+        provider: dict[str, Any] | None = None
+        if provider_match:
+            provider = provider_match
+        elif model_value:
+            provider = next((p for p in providers if p.get("kind") != "neuroforge" and (model_value in (p.get("models") or []) or model_value == str((p.get("config") or {}).get("default_model") or ""))), None)
+        if provider is None and parent_agent:
+            parent_provider_id = str(parent_agent.get("provider_id") or (parent_agent.get("config") or {}).get("brain_provider_id") or "")
+            if parent_provider_id:
+                provider = next((p for p in providers if p.get("id") == parent_provider_id and p.get("kind") != "neuroforge"), None)
+        if provider is None and karen_agent:
+            brain_provider = next((p for p in providers if p.get("id") == str((karen_agent.get("config") or {}).get("brain_provider_id") or karen_agent.get("provider_id") or "") and p.get("kind") != "neuroforge"), None)
+            provider = brain_provider
+        if provider is not None and not model_value:
+            model_value = str((provider.get("config") or {}).get("default_model") or "") or next((str(item) for item in (provider.get("models") or []) if str(item).startswith(("opencode-go/", "opencode/", "deepseek", "gpt-", "claude"))), "")
+        args: dict[str, Any] = {"name": name, "role": role, "model": model_value, "instruction": "", "subagent": is_subagent}
+        if provider is not None:
+            args["provider_id"] = provider["id"]
+        if parent_agent is not None and is_subagent:
+            args["parent_agent_id"] = parent_agent["id"]
+        add("agent.create", args, f"Create {'subagent' if is_subagent else 'agent'}: {name}")
         return {"intent": "agent.create", "actions": actions}
 
-    # ------------------------------------------------------------------- rooms
+    # ------------------------------------------------------------------- rooms (delete)
+    if _contains(lowered, "اتاق", "روم", "room") and any(word in lowered for word in ("حذف", "پاک", "بردار", "delete", "remove")):
+        target_room = _find_named(message, rooms)
+        if target_room:
+            add("room.delete", {"room_id": target_room["id"]}, f"Delete room: {target_room['name']}")
+            return {"intent": "room.delete", "actions": actions}
+        if project:
+            add("clarify", {"question": "کدام اتاق را حذف کنم؟ اسم دقیق اتاق را بگو."}, "Ask which room to delete")
+        else:
+            add("clarify", {"question": "اول یک پروژه را باز کن تا اتاق‌هایش قابل حذف باشند."}, "Need project")
+        return {"intent": "room.delete", "actions": actions}
+
     if _contains(lowered, "اتاق", "روم", "room") and any(word in lowered for word in create_words):
         name = _extract_name(message, default="")
         if not name:
-            add("clarify", {"question": "اسم اتاق جدید را چه بگذارم و برای کدام پروژه باشد؟"})
+            add("clarify", {"question": "اسم اتاق جدید را چه بگذارم و برای کدام پروژه باشد؟"}, "Ask room name")
         else:
             add("room.create", {"project_id": (project or {}).get("id") or "", "name": name}, f"Create room: {name}")
         return {"intent": "room.create", "actions": actions}

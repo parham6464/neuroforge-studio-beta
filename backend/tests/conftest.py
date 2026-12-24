@@ -20,11 +20,38 @@ _SHARED_MODELS = Path.home() / "AppData" / "Roaming" / "NeuroForgeStudioBeta" / 
 if _SHARED_MODELS.is_dir():
     os.environ.setdefault("STUDIO_VOSK_MODELS_DIR", str(_SHARED_MODELS))
 
+from studio_backend import vault  # noqa: E402
 from studio_backend.app import create_app  # noqa: E402
 from studio_backend.config import Settings  # noqa: E402
 from studio_backend.store import StudioStore  # noqa: E402
 
 NEUROFORGE_SOURCE = Path(os.environ.get("NEUROFORGE_SOURCE", r"D:\NeuroForge-v2"))
+
+
+@pytest.fixture(autouse=True)
+def isolated_vault(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    """Keep tests hermetic: no real OS credentials are written or leaked by test runs."""
+    secrets: dict[str, str] = {}
+
+    def set_secret(provider_id: str, secret: str) -> None:
+        if not secret or not secret.strip():
+            raise ValueError("secret must not be empty")
+        secrets[str(provider_id)] = str(secret)
+
+    def get_secret(provider_id: str) -> str | None:
+        return secrets.get(str(provider_id))
+
+    def delete_secret(provider_id: str) -> bool:
+        return secrets.pop(str(provider_id), None) is not None
+
+    def has_secret(provider_id: str) -> bool:
+        return str(provider_id) in secrets
+
+    monkeypatch.setattr(vault, "set_secret", set_secret)
+    monkeypatch.setattr(vault, "get_secret", get_secret)
+    monkeypatch.setattr(vault, "delete_secret", delete_secret)
+    monkeypatch.setattr(vault, "has_secret", has_secret)
+    return secrets
 
 
 @pytest.fixture()

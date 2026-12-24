@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, Menu, dialog, ipcMain, shell, session, webContents } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, nativeTheme, shell, session, webContents } = require('electron');
 const { spawn, spawnSync } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -221,7 +221,28 @@ function stopBackend() {
   try { backendLog?.end(); } catch { /* noop */ }
 }
 
+const THEME_COLORS = {
+  dark: { background: '#0b1220', symbol: '#e9f1ff', overlay: '#0b1322' },
+  light: { background: '#f4f7fb', symbol: '#172033', overlay: '#f4f7fb' },
+};
+let currentTheme = 'dark';
+
+function applyWindowTheme(theme) {
+  currentTheme = theme === 'light' ? 'light' : 'dark';
+  const colors = THEME_COLORS[currentTheme];
+  try { nativeTheme.themeSource = currentTheme; } catch { /* older Electron */ }
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    try {
+      mainWindow.setBackgroundColor(colors.background);
+      if (process.platform !== 'darwin' && typeof mainWindow.setTitleBarOverlay === 'function') {
+        mainWindow.setTitleBarOverlay({ color: colors.overlay, symbolColor: colors.symbol, height: 36 });
+      }
+    } catch { /* titlebar overlay unsupported on this platform */ }
+  }
+}
+
 function createWindow() {
+  const overlayOptions = process.platform !== 'darwin' ? { titleBarOverlay: { color: THEME_COLORS[currentTheme].overlay, symbolColor: THEME_COLORS[currentTheme].symbol, height: 36 } } : {};
   mainWindow = new BrowserWindow({
     width: 1500,
     height: 940,
@@ -229,8 +250,10 @@ function createWindow() {
     minHeight: 640,
     show: !SMOKE,
     title: APP_NAME,
-    backgroundColor: '#0b1220',
-    autoHideMenuBar: false,
+    backgroundColor: THEME_COLORS[currentTheme].background,
+    titleBarStyle: 'hidden',
+    autoHideMenuBar: true,
+    ...overlayOptions,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -255,6 +278,7 @@ function createWindow() {
     }
   });
   mainWindow.on('closed', () => { mainWindow = null; });
+  applyWindowTheme(currentTheme);
   mainWindow.loadURL(target).catch((error) => backendLog?.write(`loadURL error: ${error.message}\n`));
   return mainWindow;
 }
@@ -332,6 +356,10 @@ function registerIpc() {
     return true;
   });
   ipcMain.handle('studio:runtime-info', () => runtimeInfo || {});
+  ipcMain.handle('studio:set-theme', (_event, theme) => {
+    applyWindowTheme(theme);
+    return { ok: true, theme: currentTheme };
+  });
   ipcMain.handle('studio:browser-capture', async (_event, webContentsId) => {
     const id = Number(webContentsId);
     if (!Number.isInteger(id) || id <= 0) return null;

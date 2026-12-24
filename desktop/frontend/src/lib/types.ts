@@ -170,6 +170,12 @@ export interface GoalRun {
   iteration: number;
   attempts: GoalAttempt[];
   last_attempt?: GoalAttempt | null;
+  attempts_count?: number;
+  progress_percent?: number;
+  stage?: string;
+  stage_label?: string;
+  active_task?: { title: string; detail?: string; progress?: number } | null;
+  live_run?: { id: string; status: string; progress: number } | null;
   output_path: string;
   last_error: string;
   elapsed_seconds: number;

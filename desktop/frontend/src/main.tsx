@@ -8,9 +8,15 @@ import './v2.css';
 import './v3.css';
 import './theme.css';
 
+let initialTheme: 'dark' | 'light' = 'dark';
 try {
   const savedTheme = window.localStorage.getItem('nf.studio.theme');
-  document.documentElement.dataset.theme = savedTheme === 'light' ? 'light' : 'dark';
+  initialTheme = savedTheme === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = initialTheme;
+  if (window.studio?.isElectron) {
+    document.documentElement.classList.add('electron-shell');
+    void window.studio.setTheme?.(initialTheme);
+  }
 } catch {
   document.documentElement.dataset.theme = 'dark';
 }

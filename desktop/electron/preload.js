@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('studio', {
   selectFile: (filters) => ipcRenderer.invoke('studio:select-file', filters),
   openExternal: (url) => ipcRenderer.invoke('studio:open-external', url),
   captureBrowser: (webContentsId) => ipcRenderer.invoke('studio:browser-capture', webContentsId),
+  setTheme: (theme) => ipcRenderer.invoke('studio:set-theme', theme),
   runtime: {
     version: process.env.npm_package_version || '2.0.0-beta.1',
   },

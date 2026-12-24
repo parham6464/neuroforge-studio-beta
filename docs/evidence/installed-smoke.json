@@ -4,10 +4,10 @@
   "heading": "NeuroForge Studio Beta",
   "runtime": {
     "mode": "bundled-runtime",
-    "port": 61126,
-    "url": "http://127.0.0.1:61126",
-    "data_dir": "D:\\NeuroForge-Studio-Beta\\build\\runtime-tmp\\neuroforge-studio-beta-smoke-26008\\data",
-    "log_file": "D:\\NeuroForge-Studio-Beta\\build\\runtime-tmp\\neuroforge-studio-beta-smoke-26008\\logs\\backend.log",
+    "port": 49601,
+    "url": "http://127.0.0.1:49601",
+    "data_dir": "C:\\Users\\10\\AppData\\Local\\Temp\\neuroforge-studio-beta-smoke-23704\\data",
+    "log_file": "C:\\Users\\10\\AppData\\Local\\Temp\\neuroforge-studio-beta-smoke-23704\\logs\\backend.log",
     "static_dir": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio Beta\\resources\\renderer",
     "neuroforge_version": "2.0.0-beta.1",
     "studio_version": "2.0.0-beta.1"

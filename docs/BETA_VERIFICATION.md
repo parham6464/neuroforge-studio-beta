@@ -1,8 +1,10 @@
 # NeuroForge Studio Beta 2.0.0-beta.1 — Verification
 
-Date: 2026-12-23 (latest build). Engine: NeuroForge v2 (`2.0.0-beta.1`, ICM workspace + thin deterministic runtime) from `D:\NeuroForge-v2`; Beta app installed separately at `F:\Users\10\AppData\Local\Programs\NeuroForge Studio Beta`.
+Date: 2026-12-24 (latest build). Engine: NeuroForge v2 (`2.0.0-beta.1`, commit `fb461a2…` with ERE), runtime 19 MCP tools; Beta app installed at `F:\Users\10\AppData\Local\Programs\NeuroForge Studio Beta`.
 
-> **Latest build — 2026-12-23 (autonomy, readable dark UI, attachments):** see [DEC23_AUTONOMY_UI_FIX.md](DEC23_AUTONOMY_UI_FIX.md), [CLAUDE_CODE_REFERENCE.md](CLAUDE_CODE_REFERENCE.md) and `docs/evidence/dec23-autonomy-ui-fix.json`. This follows the 2026-12-22 Goal Mode timeout fix ([GOAL_TIMEOUT_FIX.md](GOAL_TIMEOUT_FIX.md)); the same changes were applied to regular Studio (`D:\NeuroForge-Studio`, 0.3.1).
+> **Latest build - 2026-12-24 (full Studio mobile app, agents/subagents, UX + ERE):** see [DEC24_UX_AUTONOMY_ERE.md](DEC24_UX_AUTONOMY_ERE.md) and `docs/evidence/dec24-upgrade-verification.json`. Highlights: ERE in NeuroForge v2 (`fb461a2`) and Beta runtime updated (19 MCP tools, 14/14 runtime checks); full Studio mobile PWA hosted and verified 18/18; main UI 68/68, v3 19/19, upgrade UI 21/21; backend 92/92 + quality gate PASS; Electron 10/10; installed live app 19/19 on Beta and stable with live DB hashes/stats unchanged. New installers: Beta SHA-256 `a0fcc548…`, stable SHA-256 `bd081ab3…`.
+>
+> **Previous build - 2026-12-23 (autonomy, readable dark UI, attachments):** see [DEC23_AUTONOMY_UI_FIX.md](DEC23_AUTONOMY_UI_FIX.md), [CLAUDE_CODE_REFERENCE.md](CLAUDE_CODE_REFERENCE.md) and `docs/evidence/dec23-autonomy-ui-fix.json`. This follows the 2026-12-22 Goal Mode timeout fix ([GOAL_TIMEOUT_FIX.md](GOAL_TIMEOUT_FIX.md)); the same changes were applied to regular Studio (`D:\NeuroForge-Studio`, 0.3.1).
 
 ## Evidence summary (2026-12-23 build)
 

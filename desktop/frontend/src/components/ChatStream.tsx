@@ -1,5 +1,5 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Bot, Crown, Loader2, RefreshCw, Sparkles, Square, Volume2 } from 'lucide-react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, Bot, Check, Copy, Crown, History, Loader2, RefreshCw, Sparkles, Square, Volume2 } from 'lucide-react';
 import { get } from '../lib/api';
 import { formatWhen, initials } from '../lib/format';
 import type { Agent, Interaction, Message, Run } from '../lib/types';
@@ -65,6 +65,9 @@ export function ChatStream({
   busyLabel = 'Thinking…',
   compact = false,
   onAgentContextMenu,
+  hasMoreMessages = false,
+  loadingOlder = false,
+  onLoadOlder,
 }: {
   messages: Message[];
   agents: Agent[];
@@ -78,9 +81,18 @@ export function ChatStream({
   busyLabel?: string;
   compact?: boolean;
   onAgentContextMenu?: (agentId: string, x: number, y: number) => void;
+  hasMoreMessages?: boolean;
+  loadingOlder?: boolean;
+  onLoadOlder?: () => void;
 }) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [interactions, setInteractions] = useState<Record<string, Interaction>>({});
+  const [copiedId, setCopiedId] = useState('');
+  const pendingScrollRef = useRef<{ height: number; top: number } | null>(null);
+  const lastRoomRef = useRef<string>('');
+  const prevCountRef = useRef(0);
+  const prevFirstRef = useRef('');
+  const prevInteractionsRef = useRef(0);
   const messageSignature = useMemo(() => messages.map((item) => item.id).join('|'), [messages]);
   const activeRun = useMemo(() => runs.find((run) => run.status === 'running' || run.status === 'waiting_input') || runs[0] || null, [runs]);
   const runsByTrigger = useMemo(() => {
@@ -128,21 +140,68 @@ export function ChatStream({
     }
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const node = scrollerRef.current;
     if (!node) return;
-    node.scrollTop = node.scrollHeight;
-  }, [messageSignature, busy, interactions]);
+    const currentRoom = roomId || '';
+    const firstId = messages[0]?.id || '';
+    const count = messages.length;
+    const previousCount = prevCountRef.current;
+    const previousFirst = prevFirstRef.current;
+    const interactionCount = Object.keys(interactions).length;
+    if (lastRoomRef.current !== currentRoom) {
+      lastRoomRef.current = currentRoom;
+      pendingScrollRef.current = null;
+      node.scrollTop = node.scrollHeight;
+    } else if (pendingScrollRef.current && count > previousCount && firstId !== previousFirst) {
+      node.scrollTop = node.scrollHeight - pendingScrollRef.current.height + pendingScrollRef.current.top;
+      pendingScrollRef.current = null;
+    } else if (count !== previousCount || busy || interactionCount !== prevInteractionsRef.current) {
+      const nearBottom = node.scrollHeight - node.scrollTop - node.clientHeight < 220;
+      if (nearBottom || count > previousCount) node.scrollTop = node.scrollHeight;
+    }
+    prevCountRef.current = count;
+    prevFirstRef.current = firstId;
+    prevInteractionsRef.current = interactionCount;
+  }, [messages, busy, interactions, roomId]);
+
+  const handleScroll = () => {
+    const node = scrollerRef.current;
+    if (!node || !hasMoreMessages || loadingOlder || !onLoadOlder) return;
+    if (node.scrollTop <= 110) {
+      pendingScrollRef.current = { height: node.scrollHeight, top: node.scrollTop };
+      onLoadOlder();
+    }
+  };
+
+  const copyMessage = async (message: Message) => {
+    try {
+      await navigator.clipboard.writeText(String(message.content || ''));
+      setCopiedId(message.id);
+      window.setTimeout(() => setCopiedId((current) => (current === message.id ? '' : current)), 1800);
+    } catch {
+      /* clipboard may be unavailable in some browsers */
+    }
+  };
 
   const renderedInteractions = new Set<string>();
 
   return (
-    <div ref={scrollerRef} className={`nf-chatstream ${dark ? 'dark' : ''} ${compact ? 'compact' : ''}`} role="log" aria-live="polite" aria-label="Conversation">
+    <div ref={scrollerRef} onScroll={handleScroll} className={`nf-chatstream ${dark ? 'dark' : ''} ${compact ? 'compact' : ''}`} role="log" aria-live="polite" aria-label="Conversation">
+      {(hasMoreMessages || loadingOlder) && (
+        <div className="nf-history-top">
+          <button type="button" className="nf-history-load-btn" onClick={() => { const node = scrollerRef.current; if (node && onLoadOlder && !loadingOlder) { pendingScrollRef.current = { height: node.scrollHeight, top: node.scrollTop }; onLoadOlder(); } }} disabled={loadingOlder}>
+            {loadingOlder ? <Loader2 size={13} className="spin" /> : <History size={13} />}
+            {loadingOlder ? 'در حال بارگذاری پیام‌های قدیمی‌تر…' : 'بارگذاری پیام‌های قدیمی‌تر'}
+          </button>
+        </div>
+      )}
+      {!hasMoreMessages && messages.length > 0 && <div className="nf-history-start">شروع این گفتگو</div>}
       {messages.length === 0 && !busy && (
         <div className="nf-chat-empty">
           <div className="nf-chat-empty-orb"><Bot size={22} /></div>
           <strong>Start the conversation</strong>
-          <span>Karen and your agents are ready. Write a message or use the microphone.</span>
+          <span>Karen and your agents are ready. Write a message, use @ to mention a teammate, paste an image, or use the microphone.</span>
         </div>
       )}
       {messages.map((message) => {
@@ -231,12 +290,17 @@ export function ChatStream({
                   {evidence.context_metrics?.tokens_estimate && <span className="nf-pill-soft">≈ {evidence.context_metrics.tokens_estimate} توکن زمینه</span>}
                 </div>
               )}
-              {!isUser && onSpeak && String(message.content || '').trim() && (
+              {!isUser && (
                 <div className="nf-msg-actions">
-                  {speakerActive ? (
+                  {onSpeak && String(message.content || '').trim() && (speakerActive ? (
                     <button type="button" className="nf-msg-action" onClick={onStopSpeak} aria-label="Stop speaking this message"><Square size={12} /> Stop</button>
                   ) : (
                     <button type="button" className="nf-msg-action" onClick={() => onSpeak(message)} aria-label="Read this message aloud"><Volume2 size={12} /> Listen</button>
+                  ))}
+                  {String(message.content || '').trim() && (
+                    <button type="button" className="nf-msg-action" onClick={() => void copyMessage(message)} aria-label={copiedId === message.id ? 'Copied' : 'Copy this message'}>
+                      {copiedId === message.id ? <Check size={12} /> : <Copy size={12} />} {copiedId === message.id ? 'کپی شد' : 'کپی'}
+                    </button>
                   )}
                 </div>
               )}

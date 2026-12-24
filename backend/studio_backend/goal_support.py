@@ -82,7 +82,11 @@ def _sub_intent(lowered: str) -> str | None:
             return "stop"
         if re.search(r"ادامه\s*بده|از\s*سر\s*بگیر|resume|continue", lowered):
             return "resume"
-        if re.search(r"وضعیت|چی\s*شد|چیکار|کجا\s*رسید|status|progress", lowered):
+        # Status/progress questions must be recognized before goal extraction; otherwise the
+        # question tail ("تو چه مرحله‌ای و چقدر جلو رفته") is mistaken for a new goal.
+        has_contract = bool(re.search(r"(?:حالت\s*هدف|goal\s*mode)\s*[:：]", lowered))
+        status_words = r"وضعیت|چی\s*شد|چیکار|کجا\s*رسید|کجای|چه\s*مرحله|چقدر\s*(?:جلو|پیش)|چند\s*درصد|پیشرفت|تا\s*کجا|status|progress|how\s+far|what\s+stage|percent|چیه|چی\s*هست|چطوره|چطور\s*پیش"
+        if re.search(status_words, lowered) and (not has_contract or re.search(r"[?؟]|چقدر|چند\s*درصد|چه\s*مرحله|پیشرفت|چی\s*شد|کجا", lowered)):
             return "status"
     return None
 

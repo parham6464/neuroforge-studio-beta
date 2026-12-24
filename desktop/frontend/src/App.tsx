@@ -9,6 +9,7 @@ import {
   CalendarClock,
   CheckCircle2,
   ClipboardList,
+  Command,
   Crown,
   FileDiff,
   FlaskConical,
@@ -53,6 +54,7 @@ import { SchedulesPage } from './pages/Schedules';
 import { BrowserPage } from './pages/Browser';
 import { MobilePage } from './pages/Mobile';
 import { Logo } from './components/Logo';
+import { CommandPalette } from './components/CommandPalette';
 import { useStudio } from './state/StudioContext';
 import type { PageId } from './lib/types';
 
@@ -153,12 +155,15 @@ export default function App() {
     dismissToast,
   } = useStudio();
   const [hidden, setHidden] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>(() => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'));
+  const electron = Boolean(window.studio?.isElectron);
 
   const toggleTheme = () => {
     const next = theme === 'dark' ? 'light' : 'dark';
     setTheme(next);
     document.documentElement.dataset.theme = next;
+    void window.studio?.setTheme?.(next);
     try {
       window.localStorage.setItem('nf.studio.theme', next);
     } catch {
@@ -170,6 +175,17 @@ export default function App() {
     const onVisibility = () => setHidden(document.hidden);
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setPaletteOpen((value) => !value);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
   const pendingApprovals = dashboard?.counts.pending_approvals || 0;
@@ -198,6 +214,14 @@ export default function App() {
 
   return (
     <div className={`nf-app ${isPrimaryFullBleed ? 'bleed' : ''}`} data-page={page} data-hidden={hidden ? 'true' : 'false'}>
+      {electron && (
+        <div className="nf-titlebar" aria-hidden="true">
+          <Logo size={17} />
+          <strong>NeuroForge Studio Beta</strong>
+          <span className="nf-titlebar-sep">·</span>
+          <span className="nf-titlebar-sub">{PAGE_TITLES[page] || 'AI Engineering Workspace'}</span>
+        </div>
+      )}
       <aside className="nf-rail" aria-label="Primary navigation">
         <button type="button" className="nf-rail-logo" onClick={() => setPage('workspace')} aria-label="NeuroForge Studio Beta home" title="NeuroForge Studio Beta">
           <Logo size={34} />
@@ -244,6 +268,16 @@ export default function App() {
             <ShieldCheck size={18} aria-hidden="true" />
             <span>Privacy</span>
             {pendingApprovals > 0 && <span className="nf-rail-count">{pendingApprovals}</span>}
+          </button>
+          <button
+            type="button"
+            className="nf-rail-item"
+            onClick={() => setPaletteOpen(true)}
+            aria-label="Command Palette (Ctrl+K)"
+            title="Command Palette (Ctrl+K)"
+          >
+            <Command size={18} aria-hidden="true" />
+            <span>Search</span>
           </button>
           <button
             type="button"
@@ -306,6 +340,7 @@ export default function App() {
 
       {/* agents count is used by the dashboard; keep it referenced for live updates accessibility */}
       <span className="nf-sr-only" aria-live="polite">{agents.length} agents registered</span>
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} theme={theme} onToggleTheme={toggleTheme} />
     </div>
   );
 }

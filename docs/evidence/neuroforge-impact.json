@@ -1,123 +1,898 @@
 {
+  "ok": true,
+  "project": "D:\\NeuroForge-Studio-Beta",
   "changed_files": [
-    "backend/studio_backend/store.py",
-    "backend/studio_backend/karen.py",
-    "backend/studio_backend/adapters/base.py",
-    "backend/studio_backend/adapters/cli_agents.py",
-    "backend/studio_backend/context_optimizer.py",
-    "desktop/frontend/src/components/ChatStream.tsx",
-    "desktop/frontend/src/components/TaskPanel.tsx",
-    "desktop/frontend/src/components/MarkdownView.tsx",
-    "desktop/frontend/src/pages/Workspace.tsx",
-    "desktop/frontend/src/v2.css"
-  ],
-  "changed_symbols": [],
-  "seed_files": [
-    "backend/studio_backend/adapters/base.py",
-    "backend/studio_backend/adapters/cli_agents.py",
-    "backend/studio_backend/context_optimizer.py",
-    "backend/studio_backend/karen.py",
-    "backend/studio_backend/store.py",
-    "desktop/frontend/src/components/ChatStream.tsx",
-    "desktop/frontend/src/components/MarkdownView.tsx",
-    "desktop/frontend/src/components/TaskPanel.tsx",
-    "desktop/frontend/src/pages/Workspace.tsx",
-    "desktop/frontend/src/v2.css"
-  ],
-  "direct_dependents": [
-    "backend/studio_backend/adapters/neuroforge_core.py",
     "backend/studio_backend/app.py",
+    "backend/studio_backend/karen.py",
+    "backend/studio_backend/store.py",
+    "desktop/frontend/src/components/Composer.tsx",
+    "desktop/frontend/src/pages/Workspace.tsx",
+    "desktop/mobile/src/main.js"
+  ],
+  "symbols": [],
+  "unknown_files": [],
+  "depth": 3,
+  "direct_dependents": [
+    "backend/studio_backend/__main__.py",
     "backend/tests/conftest.py",
     "backend/tests/test_022_regressions.py",
+    "backend/tests/test_024_continuity.py",
+    "backend/tests/test_025_modes.py",
+    "backend/tests/test_026_resilience.py",
+    "backend/tests/test_027_upgrade_features.py",
     "backend/tests/test_v2_features.py",
     "desktop/frontend/src/App.tsx",
-    "desktop/frontend/src/main.tsx",
-    "desktop/frontend/src/pages/Benchmarks.tsx",
-    "desktop/frontend/src/pages/Karen.tsx",
-    "desktop/frontend/src/pages/Operations.tsx",
-    "desktop/frontend/src/pages/SharedChat.tsx",
-    "desktop/frontend/src/pages/Workflows.tsx"
+    "desktop/frontend/src/pages/Karen.tsx"
   ],
   "transitive_dependents": [
-    "backend/studio_backend/__main__.py",
+    "desktop/frontend/src/main.tsx",
     "packaging/runtime_entry.py"
   ],
-  "dependencies": [
-    "backend/studio_backend/__init__.py",
-    "backend/studio_backend/adapters/__init__.py",
-    "backend/studio_backend/config.py",
-    "backend/studio_backend/db.py",
-    "backend/studio_backend/events.py",
-    "backend/studio_backend/neuroforge_bridge.py",
-    "backend/studio_backend/plugins.py",
-    "desktop/frontend/src/components/AgentModelMenu.tsx",
-    "desktop/frontend/src/components/Attachments.tsx",
-    "desktop/frontend/src/components/Composer.tsx",
-    "desktop/frontend/src/components/InfinityModal.tsx",
-    "desktop/frontend/src/components/InteractionCard.tsx",
-    "desktop/frontend/src/components/Logo.tsx",
-    "desktop/frontend/src/components/UsageWidget.tsx",
-    "desktop/frontend/src/components/ui.tsx",
-    "desktop/frontend/src/hooks/useVoice.ts",
-    "desktop/frontend/src/lib/api.ts",
-    "desktop/frontend/src/lib/format.ts",
-    "desktop/frontend/src/lib/types.ts",
-    "desktop/frontend/src/state/StudioContext.tsx"
-  ],
-  "affected_routes": [
-    {
-      "file": "desktop/frontend/src/pages/Karen.tsx",
-      "method": "GET",
-      "path": "/Karen",
-      "handler": "Karen.tsx",
-      "framework": "nextjs",
-      "line": 1
-    },
-    {
-      "file": "desktop/frontend/src/pages/Operations.tsx",
-      "method": "GET",
-      "path": "/Operations",
-      "handler": "Operations.tsx",
-      "framework": "nextjs",
-      "line": 1
-    },
-    {
-      "file": "desktop/frontend/src/pages/SharedChat.tsx",
-      "method": "GET",
-      "path": "/SharedChat",
-      "handler": "SharedChat.tsx",
-      "framework": "nextjs",
-      "line": 1
-    },
-    {
-      "file": "desktop/frontend/src/pages/Workflows.tsx",
-      "method": "GET",
-      "path": "/Workflows",
-      "handler": "Workflows.tsx",
-      "framework": "nextjs",
-      "line": 1
-    },
-    {
-      "file": "desktop/frontend/src/pages/Workspace.tsx",
-      "method": "GET",
-      "path": "/Workspace",
-      "handler": "Workspace.tsx",
-      "framework": "nextjs",
-      "line": 1
-    }
-  ],
-  "affected_models": [],
   "affected_tests": [
     "backend/tests/conftest.py",
     "backend/tests/test_022_regressions.py",
+    "backend/tests/test_024_continuity.py",
+    "backend/tests/test_025_modes.py",
+    "backend/tests/test_026_resilience.py",
+    "backend/tests/test_027_upgrade_features.py",
     "backend/tests/test_v2_features.py"
   ],
-  "migration_required": false,
+  "affected_routes": [
+    {
+      "method": "GET",
+      "path": "/api/health",
+      "file": "backend/studio_backend/app.py",
+      "line": 82
+    },
+    {
+      "method": "GET",
+      "path": "/api/dashboard",
+      "file": "backend/studio_backend/app.py",
+      "line": 86
+    },
+    {
+      "method": "GET",
+      "path": "/api/runtime/info",
+      "file": "backend/studio_backend/app.py",
+      "line": 90
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins",
+      "file": "backend/studio_backend/app.py",
+      "line": 94
+    },
+    {
+      "method": "GET",
+      "path": "/api/tools",
+      "file": "backend/studio_backend/app.py",
+      "line": 98
+    },
+    {
+      "method": "POST",
+      "path": "/api/tools/{name}/call",
+      "file": "backend/studio_backend/app.py",
+      "line": 102
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects",
+      "file": "backend/studio_backend/app.py",
+      "line": 109
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects",
+      "file": "backend/studio_backend/app.py",
+      "line": 113
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/{project_id}",
+      "file": "backend/studio_backend/app.py",
+      "line": 117
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/projects/{project_id}",
+      "file": "backend/studio_backend/app.py",
+      "line": 121
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/projects/{project_id}",
+      "file": "backend/studio_backend/app.py",
+      "line": 125
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/{project_id}/files",
+      "file": "backend/studio_backend/app.py",
+      "line": 129
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/{project_id}/file",
+      "file": "backend/studio_backend/app.py",
+      "line": 135
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/{project_id}/infinity",
+      "file": "backend/studio_backend/app.py",
+      "line": 145
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/{project_id}/infinity/start",
+      "file": "backend/studio_backend/app.py",
+      "line": 149
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/{project_id}/infinity/stop",
+      "file": "backend/studio_backend/app.py",
+      "line": 153
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/{project_id}/infinity/pause",
+      "file": "backend/studio_backend/app.py",
+      "line": 157
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/{project_id}/infinity/resume",
+      "file": "backend/studio_backend/app.py",
+      "line": 161
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/{project_id}/goal",
+      "file": "backend/studio_backend/app.py",
+      "line": 165
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/{project_id}/goal/start",
+      "file": "backend/studio_backend/app.py",
+      "line": 169
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/{project_id}/goal/pause",
+      "file": "backend/studio_backend/app.py",
+      "line": 173
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/{project_id}/goal/resume",
+      "file": "backend/studio_backend/app.py",
+      "line": 177
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/{project_id}/goal/stop",
+      "file": "backend/studio_backend/app.py",
+      "line": 181
+    },
+    {
+      "method": "GET",
+      "path": "/api/goals",
+      "file": "backend/studio_backend/app.py",
+      "line": 185
+    },
+    {
+      "method": "GET",
+      "path": "/api/schedules",
+      "file": "backend/studio_backend/app.py",
+      "line": 190
+    },
+    {
+      "method": "POST",
+      "path": "/api/schedules",
+      "file": "backend/studio_backend/app.py",
+      "line": 194
+    },
+    {
+      "method": "GET",
+      "path": "/api/schedules/{job_id}",
+      "file": "backend/studio_backend/app.py",
+      "line": 198
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/schedules/{job_id}",
+      "file": "backend/studio_backend/app.py",
+      "line": 202
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/schedules/{job_id}",
+      "file": "backend/studio_backend/app.py",
+      "line": 206
+    },
+    {
+      "method": "POST",
+      "path": "/api/schedules/{job_id}/run",
+      "file": "backend/studio_backend/app.py",
+      "line": 210
+    },
+    {
+      "method": "POST",
+      "path": "/api/schedules/{job_id}/pause",
+      "file": "backend/studio_backend/app.py",
+      "line": 214
+    },
+    {
+      "method": "POST",
+      "path": "/api/schedules/{job_id}/resume",
+      "file": "backend/studio_backend/app.py",
+      "line": 218
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/{project_id}/rooms",
+      "file": "backend/studio_backend/app.py",
+      "line": 222
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/{project_id}/rooms",
+      "file": "backend/studio_backend/app.py",
+      "line": 226
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/{project_id}/timeline",
+      "file": "backend/studio_backend/app.py",
+      "line": 230
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/{project_id}/impact",
+      "file": "backend/studio_backend/app.py",
+      "line": 235
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/{project_id}/changes",
+      "file": "backend/studio_backend/app.py",
+      "line": 239
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/{project_id}/snapshots",
+      "file": "backend/studio_backend/app.py",
+      "line": 243
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/{project_id}/snapshots",
+      "file": "backend/studio_backend/app.py",
+      "line": 247
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/{project_id}/approvals",
+      "file": "backend/studio_backend/app.py",
+      "line": 251
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/{project_id}/benchmarks",
+      "file": "backend/studio_backend/app.py",
+      "line": 256
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/{project_id}/benchmarks/run",
+      "file": "backend/studio_backend/app.py",
+      "line": 260
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/{project_id}/memory",
+      "file": "backend/studio_backend/app.py",
+      "line": 264
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/{project_id}/memory",
+      "file": "backend/studio_backend/app.py",
+      "line": 268
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/{project_id}/tasks",
+      "file": "backend/studio_backend/app.py",
+      "line": 272
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/{project_id}/tasks",
+      "file": "backend/studio_backend/app.py",
+      "line": 276
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/{project_id}/workflows",
+      "file": "backend/studio_backend/app.py",
+      "line": 280
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/{project_id}/workflows",
+      "file": "backend/studio_backend/app.py",
+      "line": 284
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/{project_id}/export",
+      "file": "backend/studio_backend/app.py",
+      "line": 288
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/import",
+      "file": "backend/studio_backend/app.py",
+      "line": 292
+    },
+    {
+      "method": "GET",
+      "path": "/api/rooms/{room_id}",
+      "file": "backend/studio_backend/app.py",
+      "line": 297
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/rooms/{room_id}",
+      "file": "backend/studio_backend/app.py",
+      "line": 301
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/rooms/{room_id}",
+      "file": "backend/studio_backend/app.py",
+      "line": 305
+    },
+    {
+      "method": "POST",
+      "path": "/api/rooms/{room_id}/agents",
+      "file": "backend/studio_backend/app.py",
+      "line": 309
+    },
+    {
+      "method": "POST",
+      "path": "/api/rooms/{room_id}/files",
+      "file": "backend/studio_backend/app.py",
+      "line": 313
+    },
+    {
+      "method": "GET",
+      "path": "/api/rooms/{room_id}/messages",
+      "file": "backend/studio_backend/app.py",
+      "line": 317
+    },
+    {
+      "method": "POST",
+      "path": "/api/rooms/{room_id}/messages",
+      "file": "backend/studio_backend/app.py",
+      "line": 321
+    },
+    {
+      "method": "GET",
+      "path": "/api/rooms/{room_id}/projection",
+      "file": "backend/studio_backend/app.py",
+      "line": 325
+    },
+    {
+      "method": "POST",
+      "path": "/api/rooms/{room_id}/review",
+      "file": "backend/studio_backend/app.py",
+      "line": 329
+    },
+    {
+      "method": "GET",
+      "path": "/api/rooms/{room_id}/outbound-preview",
+      "file": "backend/studio_backend/app.py",
+      "line": 333
+    },
+    {
+      "method": "GET",
+      "path": "/api/agents",
+      "file": "backend/studio_backend/app.py",
+      "line": 338
+    },
+    {
+      "method": "GET",
+      "path": "/api/agents/tree",
+      "file": "backend/studio_backend/app.py",
+      "line": 342
+    },
+    {
+      "method": "POST",
+      "path": "/api/agents",
+      "file": "backend/studio_backend/app.py",
+      "line": 346
+    },
+    {
+      "method": "GET",
+      "path": "/api/agents/{agent_id}",
+      "file": "backend/studio_backend/app.py",
+      "line": 350
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/agents/{agent_id}",
+      "file": "backend/studio_backend/app.py",
+      "line": 354
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/agents/{agent_id}",
+      "file": "backend/studio_backend/app.py",
+      "line": 358
+    },
+    {
+      "method": "POST",
+      "path": "/api/agents/{agent_id}/action",
+      "file": "backend/studio_backend/app.py",
+      "line": 362
+    },
+    {
+      "method": "POST",
+      "path": "/api/agents/{agent_id}/message",
+      "file": "backend/studio_backend/app.py",
+      "line": 366
+    },
+    {
+      "method": "POST",
+      "path": "/api/agents/{agent_id}/room",
+      "file": "backend/studio_backend/app.py",
+      "line": 370
+    },
+    {
+      "method": "GET",
+      "path": "/api/agents/{agent_id}/subagents",
+      "file": "backend/studio_backend/app.py",
+      "line": 374
+    },
+    {
+      "method": "POST",
+      "path": "/api/agents/{agent_id}/subagents",
+      "file": "backend/studio_backend/app.py",
+      "line": 378
+    },
+    {
+      "method": "GET",
+      "path": "/api/providers",
+      "file": "backend/studio_backend/app.py",
+      "line": 383
+    },
+    {
+      "method": "POST",
+      "path": "/api/providers",
+      "file": "backend/studio_backend/app.py",
+      "line": 387
+    },
+    {
+      "method": "GET",
+      "path": "/api/providers/{provider_id}",
+      "file": "backend/studio_backend/app.py",
+      "line": 391
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/providers/{provider_id}",
+      "file": "backend/studio_backend/app.py",
+      "line": 395
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/providers/{provider_id}",
+      "file": "backend/studio_backend/app.py",
+      "line": 399
+    },
+    {
+      "method": "POST",
+      "path": "/api/providers/{provider_id}/test",
+      "file": "backend/studio_backend/app.py",
+      "line": 403
+    },
+    {
+      "method": "POST",
+      "path": "/api/providers/{provider_id}/key",
+      "file": "backend/studio_backend/app.py",
+      "line": 407
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/providers/{provider_id}/key",
+      "file": "backend/studio_backend/app.py",
+      "line": 411
+    },
+    {
+      "method": "GET",
+      "path": "/api/integrations",
+      "file": "backend/studio_backend/app.py",
+      "line": 415
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/tasks/{task_id}",
+      "file": "backend/studio_backend/app.py",
+      "line": 420
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/tasks/{task_id}",
+      "file": "backend/studio_backend/app.py",
+      "line": 424
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/memory/{entry_id}",
+      "file": "backend/studio_backend/app.py",
+      "line": 428
+    },
+    {
+      "method": "GET",
+      "path": "/api/workflows/{workflow_id}",
+      "file": "backend/studio_backend/app.py",
+      "line": 433
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/workflows/{workflow_id}",
+      "file": "backend/studio_backend/app.py",
+      "line": 440
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/workflows/{workflow_id}",
+      "file": "backend/studio_backend/app.py",
+      "line": 444
+    },
+    {
+      "method": "POST",
+      "path": "/api/workflows/{workflow_id}/run",
+      "file": "backend/studio_backend/app.py",
+      "line": 448
+    },
+    {
+      "method": "GET",
+      "path": "/api/timeline",
+      "file": "backend/studio_backend/app.py",
+      "line": 453
+    },
+    {
+      "method": "GET",
+      "path": "/api/approvals",
+      "file": "backend/studio_backend/app.py",
+      "line": 457
+    },
+    {
+      "method": "POST",
+      "path": "/api/approvals",
+      "file": "backend/studio_backend/app.py",
+      "line": 461
+    },
+    {
+      "method": "POST",
+      "path": "/api/approvals/{approval_id}/decide",
+      "file": "backend/studio_backend/app.py",
+      "line": 465
+    },
+    {
+      "method": "POST",
+      "path": "/api/snapshots/{snapshot_id}/restore-request",
+      "file": "backend/studio_backend/app.py",
+      "line": 469
+    },
+    {
+      "method": "POST",
+      "path": "/api/snapshots/{snapshot_id}/restore",
+      "file": "backend/studio_backend/app.py",
+      "line": 473
+    },
+    {
+      "method": "GET",
+      "path": "/api/audit",
+      "file": "backend/studio_backend/app.py",
+      "line": 477
+    },
+    {
+      "method": "GET",
+      "path": "/api/privacy",
+      "file": "backend/studio_backend/app.py",
+      "line": 481
+    },
+    {
+      "method": "GET",
+      "path": "/api/voice/status",
+      "file": "backend/studio_backend/app.py",
+      "line": 485
+    },
+    {
+      "method": "POST",
+      "path": "/api/voice/transcribe",
+      "file": "backend/studio_backend/app.py",
+      "line": 489
+    },
+    {
+      "method": "POST",
+      "path": "/api/voice/tts",
+      "file": "backend/studio_backend/app.py",
+      "line": 553
+    },
+    {
+      "method": "POST",
+      "path": "/api/voice/prepare",
+      "file": "backend/studio_backend/app.py",
+      "line": 568
+    },
+    {
+      "method": "GET",
+      "path": "/api/voice/voices",
+      "file": "backend/studio_backend/app.py",
+      "line": 576
+    },
+    {
+      "method": "GET",
+      "path": "/api/runs",
+      "file": "backend/studio_backend/app.py",
+      "line": 581
+    },
+    {
+      "method": "GET",
+      "path": "/api/runs/{run_id}",
+      "file": "backend/studio_backend/app.py",
+      "line": 585
+    },
+    {
+      "method": "POST",
+      "path": "/api/runs/{run_id}/cancel",
+      "file": "backend/studio_backend/app.py",
+      "line": 589
+    },
+    {
+      "method": "POST",
+      "path": "/api/control/stop",
+      "file": "backend/studio_backend/app.py",
+      "line": 593
+    },
+    {
+      "method": "GET",
+      "path": "/api/doctor",
+      "file": "backend/studio_backend/app.py",
+      "line": 597
+    },
+    {
+      "method": "GET",
+      "path": "/api/interactions",
+      "file": "backend/studio_backend/app.py",
+      "line": 601
+    },
+    {
+      "method": "GET",
+      "path": "/api/interactions/{interaction_id}",
+      "file": "backend/studio_backend/app.py",
+      "line": 605
+    },
+    {
+      "method": "POST",
+      "path": "/api/interactions/{interaction_id}/respond",
+      "file": "backend/studio_backend/app.py",
+      "line": 609
+    },
+    {
+      "method": "POST",
+      "path": "/api/rooms/{room_id}/attachments",
+      "file": "backend/studio_backend/app.py",
+      "line": 614
+    },
+    {
+      "method": "GET",
+      "path": "/api/attachments/{attachment_id}",
+      "file": "backend/studio_backend/app.py",
+      "line": 632
+    },
+    {
+      "method": "GET",
+      "path": "/api/attachments/{attachment_id}/download",
+      "file": "backend/studio_backend/app.py",
+      "line": 636
+    },
+    {
+      "method": "POST",
+      "path": "/api/providers/connect",
+      "file": "backend/studio_backend/app.py",
+      "line": 641
+    },
+    {
+      "method": "POST",
+      "path": "/api/providers/{provider_id}/set-karen",
+      "file": "backend/studio_backend/app.py",
+      "line": 645
+    },
+    {
+      "method": "GET",
+      "path": "/api/karen",
+      "file": "backend/studio_backend/app.py",
+      "line": 649
+    },
+    {
+      "method": "POST",
+      "path": "/api/karen/brain",
+      "file": "backend/studio_backend/app.py",
+      "line": 654
+    },
+    {
+      "method": "GET",
+      "path": "/api/usage",
+      "file": "backend/studio_backend/app.py",
+      "line": 658
+    },
+    {
+      "method": "GET",
+      "path": "/api/context/usage",
+      "file": "backend/studio_backend/app.py",
+      "line": 662
+    },
+    {
+      "method": "GET",
+      "path": "/api/connectors",
+      "file": "backend/studio_backend/app.py",
+      "line": 667
+    },
+    {
+      "method": "POST",
+      "path": "/api/connectors",
+      "file": "backend/studio_backend/app.py",
+      "line": 671
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/connectors/{integration_id}",
+      "file": "backend/studio_backend/app.py",
+      "line": 675
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/connectors/{integration_id}",
+      "file": "backend/studio_backend/app.py",
+      "line": 679
+    },
+    {
+      "method": "POST",
+      "path": "/api/connectors/{integration_id}/test",
+      "file": "backend/studio_backend/app.py",
+      "line": 683
+    },
+    {
+      "method": "POST",
+      "path": "/api/connectors/{integration_id}/action",
+      "file": "backend/studio_backend/app.py",
+      "line": 687
+    },
+    {
+      "method": "GET",
+      "path": "/api/references",
+      "file": "backend/studio_backend/app.py",
+      "line": 692
+    },
+    {
+      "method": "POST",
+      "path": "/api/references",
+      "file": "backend/studio_backend/app.py",
+      "line": 696
+    },
+    {
+      "method": "POST",
+      "path": "/api/references/folder",
+      "file": "backend/studio_backend/app.py",
+      "line": 703
+    },
+    {
+      "method": "GET",
+      "path": "/api/references/{source_id}",
+      "file": "backend/studio_backend/app.py",
+      "line": 712
+    },
+    {
+      "method": "POST",
+      "path": "/api/references/{source_id}/reindex",
+      "file": "backend/studio_backend/app.py",
+      "line": 716
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/references/{source_id}",
+      "file": "backend/studio_backend/app.py",
+      "line": 720
+    },
+    {
+      "method": "POST",
+      "path": "/api/references/{source_id}/search",
+      "file": "backend/studio_backend/app.py",
+      "line": 724
+    },
+    {
+      "method": "GET",
+      "path": "/api/mobile",
+      "file": "backend/studio_backend/app.py",
+      "line": 729
+    },
+    {
+      "method": "POST",
+      "path": "/api/mobile/pairing",
+      "file": "backend/studio_backend/app.py",
+      "line": 733
+    },
+    {
+      "method": "POST",
+      "path": "/api/mobile/reset",
+      "file": "backend/studio_backend/app.py",
+      "line": 737
+    },
+    {
+      "method": "PUT",
+      "path": "/api/mobile/public-url",
+      "file": "backend/studio_backend/app.py",
+      "line": 741
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/mobile/devices/{device_id}",
+      "file": "backend/studio_backend/app.py",
+      "line": 745
+    },
+    {
+      "method": "GET",
+      "path": "/api/settings",
+      "file": "backend/studio_backend/app.py",
+      "line": 750
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/settings",
+      "file": "backend/studio_backend/app.py",
+      "line": 758
+    },
+    {
+      "method": "POST",
+      "path": "/api/browser/screenshots",
+      "file": "backend/studio_backend/app.py",
+      "line": 771
+    },
+    {
+      "method": "GET",
+      "path": "/{full_path:path}",
+      "file": "backend/studio_backend/app.py",
+      "line": 817
+    },
+    {
+      "method": "GET",
+      "path": "/",
+      "file": "backend/studio_backend/app.py",
+      "line": 840
+    }
+  ],
+  "affected_models": [],
+  "migration_required": true,
   "risk": "high",
   "risk_reasons": [
-    "5 HTTP route(s)/API boundary(ies) are affected",
-    "12 file(s) import the changed code directly",
-    "14 files depend on it transitively"
+    "140 route(s) touch changed or dependent files",
+    "10 direct dependents increase blast radius",
+    "7 test file(s) related to the change"
   ],
-  "unknowns": []
+  "evolution_impact": {
+    "relevant": false,
+    "risk": "LOW",
+    "reasons": [],
+    "advisory": "No API/schema/migration/deployment evolution surface in changed files.",
+    "requires_release_plan": false
+  },
+  "note": "Static import graph only; dynamic imports/reflection/external consumers remain unknowns. Evolution impact is advisory and requires contract/migration evidence."
 }

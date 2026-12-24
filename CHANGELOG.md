@@ -4,6 +4,14 @@ All notable changes to NeuroForge Studio Beta are documented here. The bundled
 NeuroForge engine is the v2 ICM workspace engine (`2.0.0-beta.1`); see
 `runtime/runtime.lock.json`.
 
+## [Unreleased] - 2026-12-24
+
+- **NeuroForge v2 ERE runtime**: bundled engine updated to `fb461a2b494e3c7b9932d884da1812f3920d6ee9` with Evolution & Release Engineering (`ere` CLI, MCP tool, planner block, impact key, workspace `17_evolution_release_engineering/`); frozen MCP now exposes 19 tools.
+- **Full Studio mobile PWA**: rewritten shell with Chat, Agents (personal chats/subagents/model edit), Projects/rooms (create/edit/delete), Files tree/preview, Tasks/runs + board, Goals, Activity, Schedules, Memory, References, AI Hub, Connectors, Workflows/Benchmarks, Privacy/Audit, Infinity Learning and Studio Browser; image paste/upload, attachment preview/zoom/download, mention autocomplete, encrypted pairing/revocation preserved. Hosted site replaced with the full build.
+- **Workspace UX**: theme-aware Electron titlebar overlay, Agents/Projects sidebar tabs with search/recent chats, clickable agent chat pages, room delete with confirmation, hierarchical Files tree, lazy history paging (`limit=30` + `before` cursor with scroll preservation), image zoom + real download route, composer paste/undo/redo/mentions, `Ctrl+K` command palette, live Tasks badge/Goal progress, subagent parent selector and consultant cap 10,000.
+- **Agents/subagents/autonomy**: per-message concurrent dispatch (no queue/ack), run-scoped `@Agent` collaboration without room mutation, background two-round subagent huddle plus lead sync/cleanup hidden messages, independent provider/model for agents/subagents, Karen create/edit agent/subagent and delete-room planner intents, Goal Mode status explanations and exception recovery with latest-goal selection.
+- **Tests/hygiene**: hermetic test vault double, 6 new upgrade regression tests, updated concurrency/MCP-count tests, new 21-check `ui_verify_upgrade.py`, 18-check full mobile E2E, repaired hierarchical tree toggle. Full backend **92/92 PASS**, runtime **14/14**, main UI **68/68**, v3 **19/19**, upgrade **21/21**, mobile **18/18**, Electron **10/10**, installed live **19/19** with live DB hash/stats unchanged; installers rebuilt/installed. See `docs/DEC24_UX_AUTONOMY_ERE.md`.
+
 ## [Unreleased] - 2026-12-23
 
 - **Autonomy and resilience**: strip NUL/control bytes from reference extraction, prompt context and Windows process args; use word-boundary Persian/English planner intent matching and reject ratio paths; fall back to the real agent when a safe shortcut fails (security blocks remain nonrecoverable); turn unexpected dispatch exceptions into friendly user text while keeping raw causes in evidence/audit.
