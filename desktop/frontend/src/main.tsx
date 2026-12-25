@@ -7,6 +7,7 @@ import './index.css';
 import './v2.css';
 import './v3.css';
 import './theme.css';
+import './avatars.css';
 
 let initialTheme: 'dark' | 'light' = 'dark';
 try {

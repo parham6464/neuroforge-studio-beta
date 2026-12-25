@@ -119,7 +119,7 @@ export function ModelPickerFields({
   );
 }
 
-export type ConsultantConfig = { enabled: boolean; provider_id: string; model: string; max_tokens: number };
+export type ConsultantConfig = { enabled: boolean; auto?: boolean; prefer_claude?: boolean; mode?: string; provider_id: string; model: string; max_tokens: number };
 export type PromptEnhancerConfig = { enabled: boolean; provider_id: string; model: string; max_tokens: number; allow_questions: boolean };
 
 const MODEL_PROVIDER_KINDS = ['openai-compatible', 'ollama-local', 'opencode', 'claude-code', 'codex'];
@@ -166,12 +166,15 @@ export function consultantFromAgent(agent: Agent | null): ConsultantConfig {
   if (raw && typeof raw === 'object') {
     return {
       enabled: Boolean(raw.enabled),
+      auto: raw.auto === undefined ? !raw.provider_id && !raw.model : Boolean(raw.auto),
+      prefer_claude: raw.prefer_claude !== false,
+      mode: raw.mode ? String(raw.mode) : undefined,
       provider_id: String(raw.provider_id || ''),
       model: String(raw.model || ''),
       max_tokens: Math.max(64, Math.min(10000, Number(raw.max_tokens) || 220)),
     };
   }
-  return { enabled: false, provider_id: '', model: '', max_tokens: 220 };
+  return { enabled: false, auto: true, prefer_claude: true, provider_id: '', model: '', max_tokens: 600 };
 }
 
 export function promptEnhancerFromAgent(agent: Agent | null): PromptEnhancerConfig {
@@ -197,12 +200,17 @@ export function ConsultantFields({ value, onChange, providers }: { value: Consul
   const autoRef = useRef('');
   const update = (patch: Partial<ConsultantConfig>) => {
     const next = { ...value, ...patch };
-    if (next.enabled && !next.provider_id && usable.length) {
+    if (next.enabled && !next.auto && !next.provider_id && usable.length) {
       next.provider_id = usable[0].id;
       next.model = preferredModelForProvider(usable[0]);
     }
     onChange(next);
   };
+  const toggleEnabled = (enabled: boolean) => {
+    if (enabled) update({ enabled: true, auto: value.auto ?? true, prefer_claude: value.prefer_claude !== false });
+    else update({ enabled: false });
+  };
+  const autoMode = value.auto ?? false;
   const selectProvider = (nextId: string) => {
     const provider = usable.find((item) => item.id === nextId) || null;
     update({ provider_id: nextId, model: preferredModelForProvider(provider) });
@@ -223,19 +231,46 @@ export function ConsultantFields({ value, onChange, providers }: { value: Consul
   return (
     <div className={`nf-consultant-box ${value.enabled ? 'on' : ''}`}>
       <label className="checkbox-row nf-consultant-toggle">
-        <input type="checkbox" checked={value.enabled} onChange={(event) => update({ enabled: event.target.checked })} />
+        <input type="checkbox" checked={value.enabled} onChange={(event) => toggleEnabled(event.target.checked)} />
         <span>
           <strong>مشاور پنهانی ایجنت (Agent Consultant)</strong>
-          <small>یک مدل سبک و کم‌مصرف که پشت صحنه و قبل از ادامهٔ کار، مسیر، ریسک‌ها و اطلاعات کم را در چند خط بررسی می‌کند. پاسخ مشاور به شما نشان داده نمی‌شود و سقف مصرف هر نوبت به‌صورت پیش‌فرض ۲۲۰ توکن است.</small>
+          <small>یک مدل دومِ باهوش که پشت صحنه و قبل از ادامهٔ کار، معماری، ریسک‌ها، موارد جاافتاده و تست‌های لازم را در چند خط بررسی می‌کند. پاسخ مشاور به شما نشان داده نمی‌شود و فقط کارهای واقعی/پیچیده را مشاوره می‌دهد.</small>
         </span>
       </label>
       {value.enabled && (
-        usable.length === 0 ? (
-          <div className="banner banner-warn" style={{ marginTop: 8 }}>
-            <span>برای مشاور به یک پرووایدر مدل وصل‌شده نیاز است (OpenCode، Z.AI، DeepSeek، OpenRouter، Claude Code، Codex، Custom یا Ollama). اول از AI Hub یکی را وصل کن.</span>
+        <>
+          <label className="nf-consultant-auto-row">
+            <input type="checkbox" aria-label="حالت هوشمند مشاور" checked={autoMode} onChange={(event) => update({ auto: event.target.checked })} />
+            <span><strong>حالت هوشمند (Auto)</strong> — فقط برای کارهای مهندسی مهم مشاوره می‌دهد و خودش بهترین مدل جایگزین را انتخاب می‌کند؛ ترجیحاً Claude و مدلی متفاوت از مدل اصلی.</span>
+          </label>
+          <div className="nf-consultant-note">
+            {autoMode
+              ? 'در حالت هوشمند، سؤال‌های ساده و پیام‌های کوتاه بدون مشاور جواب می‌گیرند تا سرعت حفظ شود؛ برای کارهای کدنویسی، معماری، امنیت و تست، مشاور فعال می‌شود.'
+              : 'حالت دستی: پرووایدر و مدل مشاور را خودت انتخاب می‌کنی.'}
           </div>
-        ) : (
-          <>
+          {autoMode ? (
+            usable.length === 0 ? (
+              <div className="banner banner-warn" style={{ marginTop: 8 }}>
+                <span>برای حالت هوشمند حداقل یک پرووایدر مدل وصل‌شده لازم است (OpenCode، Z.AI، DeepSeek، OpenRouter، Claude Code، Codex، Custom یا Ollama). از AI Hub یکی را وصل کن.</span>
+              </div>
+            ) : (
+              <Field label="سقف توکن مشاور" hint="۶۴ تا ۱۰٬۰۰۰؛ پاسخ کوتاه و مفید است.">
+                <input
+                  className="input"
+                  type="number"
+                  min={64}
+                  max={10000}
+                  value={value.max_tokens}
+                  onChange={(event) => update({ max_tokens: Math.max(64, Math.min(10000, Number(event.target.value) || 220)) })}
+                />
+              </Field>
+            )
+          ) : usable.length === 0 ? (
+            <div className="banner banner-warn" style={{ marginTop: 8 }}>
+              <span>برای مشاور به یک پرووایدر مدل وصل‌شده نیاز است (OpenCode، Z.AI، DeepSeek، OpenRouter، Claude Code، Codex، Custom یا Ollama). اول از AI Hub یکی را وصل کن.</span>
+            </div>
+          ) : (
+            <>
             <div className="form-row" style={{ marginTop: 8 }}>
               <Field label="پرووایدر مشاور">
                 <select
@@ -279,7 +314,8 @@ export function ConsultantFields({ value, onChange, providers }: { value: Consul
             </div>
             <p className="card-sub" style={{ marginBottom: 0 }}>مشاور فقط راهنمای کوتاه تولید می‌کند و همان راهنما مخفیانه به ایجنت اصلی می‌رسد؛ در چت چیزی از او دیده نمی‌شود. اگر مشاور در دسترس نباشد، ایجنت اصلی بدون او ادامه می‌دهد.</p>
           </>
-        )
+          )}
+        </>
       )}
     </div>
   );

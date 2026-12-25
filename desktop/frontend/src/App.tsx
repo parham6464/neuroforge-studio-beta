@@ -49,6 +49,7 @@ import { WorkspacePage } from './pages/Workspace';
 import { KarenPage } from './pages/Karen';
 import { OperationsPage } from './pages/Operations';
 import { ConnectorsPage } from './pages/Connectors';
+import { EnvVaultPage } from './pages/EnvVault';
 import { ReferencesPage } from './pages/References';
 import { SchedulesPage } from './pages/Schedules';
 import { BrowserPage } from './pages/Browser';
@@ -67,6 +68,7 @@ const PRIMARY_RAIL: RailItem[] = [
   { id: 'agents', label: 'Agents', short: 'Agents', icon: Bot },
   { id: 'hub', label: 'Universal AI Hub · model backends', short: 'AI Hub', icon: PlugZap },
   { id: 'connectors', label: 'Integrations & coworker tools', short: 'Tools', icon: Cable },
+  { id: 'env', label: 'Env Vault ? shared encrypted keys for agents', short: 'Vault', icon: ShieldCheck },
   { id: 'references', label: 'Reference Learning · books & documents', short: 'Learn', icon: BookOpen },
   { id: 'schedules', label: 'Scheduled Jobs · cron automation', short: 'Cron', icon: CalendarClock },
   { id: 'browser', label: 'Studio Browser', short: 'Browser', icon: Globe },
@@ -316,6 +318,7 @@ export default function App() {
             <main className="page-scroll nf-legacy-scroll">
               {page === 'hub' && <AIHubPage />}
               {page === 'connectors' && <ConnectorsPage />}
+              {page === 'env' && <EnvVaultPage />}
               {page === 'references' && <ReferencesPage />}
               {page === 'schedules' && <SchedulesPage />}
               {page === 'browser' && <BrowserPage />}

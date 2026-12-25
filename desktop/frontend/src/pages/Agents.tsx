@@ -27,7 +27,19 @@ import {
   type ConsultantConfig,
   type PromptEnhancerConfig,
 } from '../components/AgentModelMenu';
+import { AgentAvatar, AVATAR_OPTIONS } from '../components/AgentAvatar';
 import { Badge, Button, EmptyState, ErrorNotice, Field, Modal, PageHeader, StatusBadge } from '../components/ui';
+
+function defaultAvatarForRole(role: string): string {
+  const text = String(role || '').toLowerCase();
+  if (text.includes('review') || text.includes('security')) return 'guardian';
+  if (text.includes('test') || text.includes('qa')) return 'tester';
+  if (text.includes('architect')) return 'architect';
+  if (text.includes('design')) return 'designer';
+  if (text.includes('research')) return 'researcher';
+  if (text.includes('assistant')) return 'manager';
+  return 'builder';
+}
 
 const ROLE_OPTIONS = [
   { value: 'Developer', label: 'برنامه‌نویس / Developer' },
@@ -41,9 +53,9 @@ const ROLE_OPTIONS = [
 export function AgentsPage() {
   const { agents, refreshAgents, refreshProviders, providers, selectedProjectId, openAgent, notify, setPage, connected } = useStudio();
   const [addOpen, setAddOpen] = useState(false);
-  const emptyConsultant: ConsultantConfig = { enabled: false, provider_id: '', model: '', max_tokens: 220 };
+  const emptyConsultant: ConsultantConfig = { enabled: false, auto: true, prefer_claude: true, provider_id: '', model: '', max_tokens: 600 };
   const emptyEnhancer: PromptEnhancerConfig = { enabled: false, provider_id: '', model: '', max_tokens: 800, allow_questions: true };
-  const [form, setForm] = useState({ name: '', provider_id: '', model: '', role: 'Developer', parent_agent_id: '', consultant: emptyConsultant, prompt_enhancer: emptyEnhancer });
+  const [form, setForm] = useState({ name: '', provider_id: '', model: '', role: 'Developer', avatar: 'builder', parent_agent_id: '', consultant: emptyConsultant, prompt_enhancer: emptyEnhancer });
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -93,9 +105,10 @@ export function AgentsPage() {
       provider_id: provider?.id || '',
       model: preferredModelForProvider(provider),
       role: 'Developer',
+      avatar: 'builder',
       parent_agent_id: '',
-      consultant: { enabled: false, provider_id: '', model: '', max_tokens: 220 },
-      prompt_enhancer: { enabled: false, provider_id: '', model: '', max_tokens: 800, allow_questions: true },
+      consultant: { ...emptyConsultant, enabled: true, auto: true, prefer_claude: true },
+      prompt_enhancer: { ...emptyEnhancer },
     });
     setError('');
     setModelInfo('');
@@ -132,8 +145,8 @@ export function AgentsPage() {
       setError('مدل این ایجنت را انتخاب یا وارد کن.');
       return;
     }
-    if (form.consultant.enabled && (!form.consultant.provider_id || !form.consultant.model.trim())) {
-      setError('برای مشاور پنهانی، پرووایدر و مدل مشاور را انتخاب کن یا آن را خاموش کن.');
+    if (form.consultant.enabled && !form.consultant.auto && (!form.consultant.provider_id || !form.consultant.model.trim())) {
+      setError('برای مشاور پنهانی، پرووایدر و مدل مشاور را انتخاب کن یا حالت هوشمند را روشن کن.');
       return;
     }
     if (form.prompt_enhancer.enabled && (!form.prompt_enhancer.provider_id || !form.prompt_enhancer.model.trim())) {
@@ -152,6 +165,7 @@ export function AgentsPage() {
         engine: provider.kind,
         model: form.model.trim(),
         role: form.role,
+        avatar: form.avatar,
         parent_agent_id: form.parent_agent_id || undefined,
         subagent_visibility: form.parent_agent_id ? 'full' : 'unavailable',
         config,
@@ -242,7 +256,7 @@ export function AgentsPage() {
                 onContextMenu={(event) => { event.preventDefault(); setAgentMenu({ agentId: agent.id, x: event.clientX, y: event.clientY }); }}
               >
                 <div className="agent-card-head">
-                  <div className={`agent-avatar ${agent.super_agent ? 'tone-karen' : ''}`}>{agent.super_agent ? <Crown size={17} /> : initials(agent.name)}</div>
+                  <AgentAvatar agent={agent} size="lg" working={agent.status === 'working'} showStatus />
                   <div className="grow">
                     <div className="row-wrap">
                       <h2 className="card-title">{agent.name}</h2>
@@ -274,8 +288,8 @@ export function AgentsPage() {
                 </div>
 
                 <div className="row-wrap nf-agent-actions">
-                  <Button size="sm" variant="primary" onClick={() => openAgent(agent.id, selectedProjectId || undefined)}>
-                    <MessageSquare size={13} /> گفت‌وگو
+                  <Button size="sm" variant="primary" onClick={() => openAgent(agent.id, selectedProjectId || undefined)} data-agent-chat-open={agent.id}>
+                    <MessageSquare size={13} /> گفت‌وگوی اختصاصی
                   </Button>
                   <Button size="sm" variant="accent" onClick={() => setEditAgent(agent)}>
                     <Settings2 size={13} /> تغییر مدل
@@ -319,11 +333,30 @@ export function AgentsPage() {
             <input className="input" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="مثلاً برنامه‌نویس بک‌اند" autoFocus />
           </Field>
           <Field label="نقش">
-            <select className="select" value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value })}>
+            <select className="select" value={form.role} onChange={(event) => setForm((current) => ({ ...current, role: event.target.value, avatar: defaultAvatarForRole(event.target.value) }))}>
               {ROLE_OPTIONS.map((role) => <option key={role.value} value={role.value}>{role.label}</option>)}
             </select>
           </Field>
         </div>
+        <Field label="آواتار سه‌بعدی ایجنت" hint="آواتار مخصوص هر ایجنت را انتخاب کن؛ هنگام کار کردن، آواتار زنده و متحرک می‌شود.">
+          <div className="nf-avatar-picker" role="radiogroup" aria-label="انتخاب آواتار ایجنت">
+            {AVATAR_OPTIONS.map((item) => (
+              <button
+                type="button"
+                key={item.id}
+                role="radio"
+                aria-checked={form.avatar === item.id}
+                className={`nf-avatar-option ${form.avatar === item.id ? 'selected' : ''}`}
+                onClick={() => setForm((current) => ({ ...current, avatar: item.id }))}
+                data-avatar-option={item.id}
+              >
+                <AgentAvatar agent={{ name: item.label, avatar: item.id, super_agent: item.id === 'karen' }} size="lg" working={false} />
+                <strong>{item.label}</strong>
+                <small>{item.hint}</small>
+              </button>
+            ))}
+          </div>
+        </Field>
         <Field label="والد (اختیاری — برای ساخت subagent)" hint="ایجنت مستقل یا زیرمجموعهٔ یک Agent؛ مدل و پروایدر subagent مستقل ذخیره می‌شود.">
           <select className="select" value={form.parent_agent_id} onChange={(event) => setForm({ ...form, parent_agent_id: event.target.value })}>
             <option value="">ایجنت مستقل (بدون والد)</option>

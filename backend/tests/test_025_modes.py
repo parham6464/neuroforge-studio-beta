@@ -1003,16 +1003,18 @@ def test_opencode_normal_run_attaches_neuroforge_mcp_without_breaking_existing_e
     assert "OPENCODE_CONFIG_CONTENT" in overrides
     config = json.loads(overrides["OPENCODE_CONFIG_CONTENT"])
     assert config["theme"] == "dark"
-    server = config["mcp"]["neuroforge"]
-    assert server["type"] == "local" and server["enabled"] is True
-    assert server["args"][-2:] == ["--project", str(Path(sample_project).resolve())]
+    server = config["mcp"]["servers"]["neuroforge"]
+    assert server["type"] == "local" and server["disabled"] is False and server["protocol"] == "legacy"
+    assert server["command"][-2:] == ["--project", str(Path(sample_project).resolve())]
     assert "<PROJECT_PATH>" not in json.dumps(config)
     assert server["command"]
     assert any("--model" in item for item in captured["command"])
 
     monkeypatch.setenv("OPENCODE_CONFIG_CONTENT", "{not-json")
     cli_agents.respond(agent=agent, provider=provider, prompt="بررسی کن", project_path=str(sample_project))
-    assert captured["env_overrides"] is None
+    overrides = captured["env_overrides"] or {}
+    assert "OPENCODE_CONFIG_CONTENT" not in overrides, "malformed user config must not be overwritten"
+    assert overrides.get("OPENCODE_DISABLE_MODELS_FETCH") == "1"
     assert cli_agents.neuroforge_mcp_overrides({"kind": "claude-code"}, str(sample_project)) == {}
     assert cli_agents.neuroforge_mcp_overrides(provider, "") == {}
 

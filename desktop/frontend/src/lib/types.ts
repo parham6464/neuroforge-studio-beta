@@ -3,6 +3,7 @@ export type PageId =
   | 'karen'
   | 'operations'
   | 'connectors'
+  | 'env'
   | 'references'
   | 'schedules'
   | 'browser'
@@ -22,6 +23,21 @@ export type PageId =
   | 'memory'
   | 'voice'
   | 'privacy';
+
+export interface EnvVarEntry {
+  id: string;
+  key: string;
+  project_id: string;
+  scope: 'global' | 'project';
+  description: string;
+  shared: boolean;
+  has_value: boolean;
+  preview: string;
+  created_by?: string;
+  updated_by?: string;
+  created_at?: string;
+  updated_at?: string;
+}
 
 export interface Project {
   id: string;
@@ -72,6 +88,8 @@ export interface Agent {
   builtin?: boolean;
   internal?: boolean;
   neuroforge_assisted?: boolean;
+  avatar?: string;
+  avatar_url?: string;
   brain_provider_id?: string;
   brain_model?: string;
   brain_provider_name?: string;

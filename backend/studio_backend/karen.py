@@ -36,6 +36,36 @@ ACTION_HINT_RE = re.compile(
     re.IGNORECASE,
 )
 INFINITY_RE = re.compile(r"in[fi]{2,}n[iy]?t+y|infin(?:ite)?\s*learning|اینفینیت(?:ی)?|بی[\s\u200c]*نهایت(?:ی)?", re.IGNORECASE)
+TEAM_STATUS_RE = re.compile(
+    r"(?:وظایف|وظیفه(?:‌ها|ها|های)?|کارها|کار\s*های|تسک(?:‌ها|ها|های)?|task(?:s)?)\s*(?:رو|را|رو\s*بین|را\s*بین|بین|به)?.*?(?:پخش|تقسیم|واگذار|سپرد|چی\s*شد|کجا|انجام\s*شد|پیش\s*رفت)|"
+    r"(?:پخش|تقسیم)\s*(?:وظایف|وظیفه|کارها|کار|تسک)|"
+    r"(?:وضعیت|گزارش|حال)\s*(?:تیم|ایجنت(?:‌ها|ها|های)?|عامل(?:‌ها|ها)?|agent(?:ها|ها)?|تسک(?:‌ها|ها)?)|"
+    r"(?:تیم|ایجنت(?:‌ها|ها|های)?|عامل(?:‌ها|ها)?|agent(?:ها|ها)?|تسک(?:‌ها|ها)?)\s*(?:الان\s*)?(?:چیکار|چی\s*کار|مشغول|در\s*چه\s*(?:حال|وضعیت)|چه\s*وضعیتی|چطوره|چطور\s*پیش)|"
+    r"کی\s*(?:داره|دارند|مشغول)?\s*(?:چیکار|چی\s*کار)|"
+    r"چند(?:تا|\s*تا)?\s*(?:ایجنت|عامل|agent|تسک|کار)|"
+    r"\b(?:team|agents?)\s+(?:status|doing|tasks?)\b",
+    re.IGNORECASE,
+)
+GREETING_RE = re.compile(
+    r"^(?:سلام|درود|سلام\s*علیکم|hi|hello|hey|خوبی|چطوری|چه\s*خبر|صبح\s*بخیر|عصر\s*بخیر|شب\s*بخیر)(?:[\s,،]*(?:کارن|کارن\s*جون|عزیزم|خوبی|چطوری))?[!.\s؟?]*$",
+    re.IGNORECASE,
+)
+THANKS_RE = re.compile(r"^(?:مرسی|ممنون|ممنونم|دستت\s*درد\s*نکنه|thanks|thank\s*you|thx)[!.\s]*$", re.IGNORECASE)
+SIMPLE_WORK_BLOCK_RE = re.compile(
+    r"(?:بساز|درست\s*کن|درستش\s*کن|رفع|اضافه|تغییر|ویرایش|بنویس|بازنویسی|تست|بررسی|تحلیل|بهینه|دیپلوی|استقرار|مهاجرت|راه[\s\u200c]*اندازی|پیکربندی|تنظیم|اصلاح|کامل\s*کن|ارتقا|بازبینی|پاک|حذف|اجرا\s*کن|نصب|بفرست|پست\s*کن|وصل\s*کن|ادامه\s*بده|از\s*سر\s*بگیر|"
+    r"\b(?:build|fix|repair|add|update|edit|write|refactor|test|review|analyz|analys|design|deploy|migrate|configure|setup|set\s+up|delete|remove|install|run|send|post|connect|schedule|commit|push|create|implement|debug|optimi[sz]e|open|launch|start|stop|continue|resume)\b)",
+    re.IGNORECASE,
+)
+SIMPLE_TOPIC_BLOCK_RE = re.compile(
+    r"(?:پروژه|فایل|کد|تسک|ایجنت|عامل|باگ|سرور|دیتابیس|پایگاه\s*داده|پوشه|مخزن|گیت|github|قالب|صفحه|سایت|برنامه|داکر|دیتا|حالت\s*هدف|گول|infinity|"
+    r"\b(?:agent|project|file|code|task|run|bug|database|repo|frontend|backend|deploy|docker|api)\b)",
+    re.IGNORECASE,
+)
+QUESTION_START_RE = re.compile(
+    r"^(?:چی|چیه|چرا|چطور|چگونه|کجا|کجاست|کی|کیه|چند|چنده|آیا|میشه|می‌شه|میتونی|می‌تونی|چه|کدام|"
+    r"what|why|how|when|where|who|which|is|are|do|does|can|could|would|will)\b",
+    re.IGNORECASE,
+)
 
 
 def is_quick_status_query(message: str) -> bool:
@@ -44,7 +74,41 @@ def is_quick_status_query(message: str) -> bool:
         return False
     if QUICK_BLOCK_RE.search(text):
         return False
-    return bool(QUICK_STATUS_RE.search(text))
+    return bool(QUICK_STATUS_RE.search(text) or TEAM_STATUS_RE.search(text))
+
+
+def is_greeting_message(message: str) -> bool:
+    text = _normalize(message)
+    if not text or len(text) > 80:
+        return False
+    return bool(GREETING_RE.match(text) or THANKS_RE.match(text))
+
+
+def is_simple_question(message: str) -> bool:
+    """Short conversational questions that deserve a fast direct answer, not a full engineering run."""
+    text = _normalize(message)
+    if not text or len(text) > 240:
+        return False
+    if is_greeting_message(text) or is_quick_status_query(text) or is_side_addition(text):
+        return False
+    if SIMPLE_WORK_BLOCK_RE.search(text) or SIMPLE_TOPIC_BLOCK_RE.search(text):
+        return False
+    if re.search(r"```|https?://|[A-Za-z]:\\", text):
+        return False
+    has_question = "?" in text or "؟" in text or bool(QUESTION_START_RE.search(text))
+    return has_question and len(text.split()) <= 28
+
+
+def should_enhance_prompt(message: str) -> bool:
+    """Only spend a helper model call on short, substantive requests that can actually be improved."""
+    text = _normalize(message)
+    if not text or len(text) > 280:
+        return False
+    if is_greeting_message(text) or is_quick_status_query(text) or is_side_addition(text):
+        return False
+    if "```" in text or "http://" in text or "https://" in text or re.search(r"[A-Za-z]:\\", text):
+        return False
+    return bool(SIMPLE_WORK_BLOCK_RE.search(text)) or bool(QUESTION_START_RE.search(text)) and len(text.split()) > 12
 
 
 def is_side_addition(message: str) -> bool:
@@ -147,6 +211,73 @@ def _extract_name(message: str, default: str = "") -> str:
             value = found.group(1).strip(" .،,;")
             if value and value not in stop:
                 return value[:120]
+    return default
+
+
+_DRIVE_PERSIAN_NAMES = {"دی": "D", "سی": "C", "ای": "E", "اف": "F", "جی": "G", "اچ": "H", "بی": "B", "آی": "I"}
+_DRIVE_HINT_RE = re.compile(
+    r"(?:(?:درایو|دیسک)\s*([A-Za-z])(?=[\s،,.;!؟?]|$)|(?:در|تو|توی|روی|رو|به)\s*(?:درایو\s*)?([A-Z])(?=[\s،,.;!؟?]|$)|(?:درایو|دیسک|در|تو|توی|روی|رو|به)\s*(دی|سی|ای|اف|جی|اچ|بی|آی)(?=[\s،,.;!؟?]|$))"
+)
+_PROJECT_STOP_NAMES = {"d", "c", "e", "f", "g", "h", "b", "تو", "توی", "در", "روی", "رو", "برای", "یه", "یک", "پروژه", "پروژهٔ", "project", "جدید", "new", "از", "با", "به"}
+
+
+def _extract_drive_root(message: str) -> str:
+    raw = str(message or "")
+    normalized = _normalize(raw)
+    explicit = re.search(r"(?<![A-Za-z0-9])([A-Za-z]):(?!\S)", normalized)
+    if explicit:
+        prefix = normalized[max(0, explicit.start() - 5) : explicit.start()].lower()
+        if not any(prefix.endswith(scheme) for scheme in ("http", "https", "ftp", "file")):
+            return f"{explicit.group(1).upper()}:\\"
+    match = _DRIVE_HINT_RE.search(raw) or _DRIVE_HINT_RE.search(normalized)
+    if not match:
+        return ""
+    letter = next((group for group in match.groups() if group), "")
+    if not letter:
+        return ""
+    if letter in _DRIVE_PERSIAN_NAMES:
+        letter = _DRIVE_PERSIAN_NAMES[letter]
+    if len(letter) != 1 or not letter.isalpha():
+        return ""
+    return f"{letter.upper()}:\\"
+
+
+def _valid_project_name(value: str) -> str:
+    cleaned = re.sub(r"\s+", " ", str(value or "").strip(" \"“”«»'.,،؛:")).strip()
+    cleaned = re.sub(r"\s+(?:بساز|درست\s*کن|ایجاد\s*کن|create|build)\s*$", "", cleaned, flags=re.IGNORECASE).strip()
+    if len(cleaned) < 2:
+        return ""
+    if cleaned.lower() in _PROJECT_STOP_NAMES:
+        return ""
+    if re.fullmatch(r"[A-Za-z]:?[\\/]?", cleaned):
+        return ""
+    return cleaned[:120]
+
+
+def _extract_project_name(message: str, default: str = "") -> str:
+    raw = str(message or "")
+    explicit = _valid_project_name(_extract_name(raw, default=""))
+    if explicit:
+        return explicit
+    named = re.search(
+        r"(?:به\s*اسم|به\s*نام|با\s*نام|اسمش(?:\s*رو)?|named|called)\s+[\"“«']?([^\"”»'\n،,]{2,70}?)[\"”»']?(?=\s+(?:باشه|بساز|ایجاد|در|توی|تو|روی|رو|با|و|برای|که|درایو)|[،,.;]|$)",
+        raw,
+        re.IGNORECASE,
+    )
+    if named:
+        candidate = _valid_project_name(named.group(1))
+        if candidate:
+            return candidate
+    for phrase in re.finditer(r"(?:برای|برایِ|for)\s+(?:یه\s+|یک\s+|a\s+|an\s+)?([^،,.;\n]{2,70})", raw, re.IGNORECASE):
+        candidate = _valid_project_name(phrase.group(1))
+        if candidate:
+            return candidate
+    # "پروژه X بساز" where X is not a drive/stop token.
+    generic = re.search(r"(?:پروژه|project)\s+(?:جدید\s+)?(?:به\s*اسم\s+|به\s*نام\s+)?([A-Za-z0-9_\-\u0600-\u06FF]{3,60})\s*(?:رو|را)?\s*(?:بساز|ایجاد|create)", raw, re.IGNORECASE)
+    if generic:
+        candidate = _valid_project_name(generic.group(1))
+        if candidate:
+            return candidate
     return default
 
 
@@ -498,11 +629,28 @@ def parse_intent(
         add("provider.list", {}, "List connected providers")
         return {"intent": "provider.list", "actions": actions}
 
+    # --------------------------------------------------------------- env vault
+    if re.search(r"(?:^|[\s_/])env(?=$|[\s_/])|environment|متغیر\s*محیطی|متغیرهای\s*محیطی|مخزن\s*(?:کلید|env)", lowered):
+        env_key_match = re.search(r"(?:^|[\s،,])([A-Za-z_][A-Za-z0-9_]{1,80})\s*(?:=|:)\s*[\"'`]?([^\s\"'`]+)", message)
+        if not env_key_match:
+            env_key_match = re.search(r"([A-Za-z_][A-Za-z0-9_]{1,80})\s+(?:رو|را)\s+(?:با\s+مقدار|به\s+مقدار|مقدار)\s+[\"'`]?([^\s\"'`]+)", message)
+        if env_key_match and any(word in lowered for word in ("ذخیره", "اضافه", "ثبت", "بذار", "بزار", "save", "store", "add", "set")):
+            env_project = project if project else _find_named(message, projects)
+            add("env.set", {"key": env_key_match.group(1), "value": env_key_match.group(2), "project_id": (env_project or {}).get("id") or "", "description": ""}, f"Save env {env_key_match.group(1)}")
+            return {"intent": "env.set", "actions": actions}
+        if any(word in lowered for word in ("نشان", "لیست", "list", "show", "چیا", "چی داریم", "چه کلید")):
+            add("env.list", {"project_id": current_project_id}, "List env keys")
+            return {"intent": "env.list", "actions": actions}
+
     # ---------------------------------------------------------------- projects
     if _contains(lowered, "پروژه", "project") and any(word in lowered for word in create_words) and not FILE_WORD_RE.search(lowered):
-        name = _extract_name(message, default="")
+        name = _extract_project_name(message, default="")
         path = _extract_path(message)
-        add("project.create", {"name": name, "path": path}, f"Create project: {name or 'new project'}")
+        drive_root = _extract_drive_root(message)
+        if path and re.fullmatch(r"[A-Za-z]:[\\/]?", path):
+            drive_root = drive_root or f"{path[0].upper()}:\\"
+            path = ""
+        add("project.create", {"name": name, "path": path, "drive_root": drive_root}, f"Create project: {name or 'new project'}")
         return {"intent": "project.create", "actions": actions}
 
     # ------------------------------------------------------------------- files

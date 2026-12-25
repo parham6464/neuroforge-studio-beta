@@ -1,9 +1,10 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Bot, Check, Copy, Crown, History, Loader2, RefreshCw, Sparkles, Square, Volume2 } from 'lucide-react';
+import { AlertTriangle, Bot, Check, Copy, History, Loader2, RefreshCw, Sparkles, Square, Volume2 } from 'lucide-react';
 import { get } from '../lib/api';
-import { formatWhen, initials } from '../lib/format';
+import { formatWhen } from '../lib/format';
 import type { Agent, Interaction, Message, Run } from '../lib/types';
 import { useStudioEvent } from '../state/StudioContext';
+import { AgentAvatar } from './AgentAvatar';
 import { AttachmentList } from './Attachments';
 import { InteractionCard } from './InteractionCard';
 import { MarkdownView } from './MarkdownView';
@@ -212,6 +213,13 @@ export function ChatStream({
         const artifact = message.artifact || {};
         const evidence = artifact.evidence || {};
         const ok = artifact.ok !== false;
+        const activityMeta =
+          artifact.action === 'team-dispatch' ? { label: 'تقسیم کار تیمی', cls: 'team' }
+            : artifact.action === 'team-worker-start' ? { label: 'شروع کار تیمی', cls: 'worker' }
+              : artifact.action === 'subagent-dispatch' ? { label: 'Subagent شروع شد', cls: 'subagent' }
+                : artifact.action === 'subagent-result' ? { label: ok ? 'Subagent تمام شد' : 'Subagent ناموفق', cls: ok ? 'done' : 'failed' }
+                  : artifact.action === 'side-addition-ack' ? { label: 'افزوده به تسک فعال', cls: 'team' }
+                    : null;
         const recipient = agentLabel(agents, message.recipient_id);
         const embeddedInteractions: Interaction[] = [];
         const evidenceInteractions = Array.isArray(evidence.interactions) ? evidence.interactions : [];
@@ -249,16 +257,18 @@ export function ChatStream({
         return (
           <Fragment key={message.id}>
           <div
-            className={`nf-msg-row ${isUser ? 'user' : 'agent'} ${isKaren ? 'karen' : ''} ${isPeer ? 'peer' : ''} ${ok ? '' : 'failed'}`}
+            className={`nf-msg-row ${isUser ? 'user' : 'agent'} ${isKaren ? 'karen' : ''} ${isPeer ? 'peer' : ''} ${activityMeta ? 'activity-row' : ''} ${ok ? '' : 'failed'}`}
             data-message-id={message.id}
             data-message-kind={message.kind}
             onContextMenu={!isUser && onAgentContextMenu && message.sender_id ? (event) => { event.preventDefault(); onAgentContextMenu(message.sender_id as string, event.clientX, event.clientY); } : undefined}
             title={!isUser && onAgentContextMenu && message.sender_id ? 'راست‌کلیک: تغییر مدل این ایجنت' : undefined}
           >
             {!isUser && (
-              <div className={`nf-avatar tone-${isKaren ? 'karen' : toneFor(message.sender_name)}`} aria-hidden="true">
-                {isKaren ? <Crown size={15} /> : initials(message.sender_name)}
-              </div>
+              <AgentAvatar
+                agent={agent || { name: message.sender_name, super_agent: isKaren }}
+                size="md"
+                working={agent?.status === 'working'}
+              />
             )}
             <div className={`nf-msg ${isUser ? 'user' : 'agent'} ${!isUser && !ok ? 'is-error-reply' : ''}`}>
               {!isUser && (
@@ -266,6 +276,7 @@ export function ChatStream({
                   <strong>{message.sender_name}</strong>
                   {isKaren && <span className="nf-msg-role super">Super Agent</span>}
                   {agent && !isKaren && <span className="nf-msg-role">{agent.role}</span>}
+                  {activityMeta && <span className={`nf-msg-activity ${activityMeta.cls}`}>{activityMeta.label}</span>}
                   {recipient && <span className="nf-msg-route">→ {recipient}</span>}
                   {isPeer && <span className={`nf-msg-kind ${message.kind}`}>{message.kind === 'handoff' ? 'handoff' : 'agent chat'}</span>}
                   {message.kind === 'report' && <span className="nf-msg-kind report">گزارش</span>}

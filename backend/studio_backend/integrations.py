@@ -76,6 +76,16 @@ KINDS: dict[str, dict[str, Any]] = {
         ],
         "actions": ["detect", "inspect", "list_files", "read_file", "write_file"],
     },
+    "github": {
+        "label": "GitHub",
+        "description": "GitHub REST API: profile, repositories, issues, comments and pull requests. Use a personal access token or the shared GITHUB_TOKEN in the Env Vault.",
+        "fields": [
+            {"key": "token", "label": "Personal access token (optional if GITHUB_TOKEN is saved in Env Vault)", "secret": True, "required": False},
+            {"key": "username", "label": "GitHub username (optional; defaults to the authenticated user)", "secret": False, "required": False},
+            {"key": "base_url", "label": "API base URL (optional)", "secret": False, "placeholder": "https://api.github.com"},
+        ],
+        "actions": ["test", "get_user", "list_repos", "get_repo", "list_issues", "create_issue", "create_comment", "list_pull_requests", "create_pull_request", "get_file"],
+    },
 }
 
 
@@ -85,13 +95,16 @@ def secret_target(integration_id: str, field: str) -> str:
 
 def get_field(integration: dict[str, Any], field: str) -> str:
     if field in {"token", "password"}:
-        return vault.get_secret(secret_target(integration["id"], field)) or ""
+        secret = vault.get_secret(secret_target(integration["id"], field))
+        if secret:
+            return secret
+        return str(integration.get("_env_token") or "") if field == "token" else ""
     return str((integration.get("config") or {}).get(field) or "")
 
 
 def has_field(integration: dict[str, Any], field: str) -> bool:
     if field in {"token", "password"}:
-        return vault.has_secret(secret_target(integration["id"], field))
+        return vault.has_secret(secret_target(integration["id"], field)) or (field == "token" and bool(integration.get("_env_token")))
     return bool((integration.get("config") or {}).get(field))
 
 
@@ -433,7 +446,83 @@ def _game_list(root: Path, subdir: str, limit: int = 400) -> list[dict[str, Any]
     return sorted(items, key=lambda item: item["path"])
 
 
-DISPATCH = {"telegram": _telegram, "discord": _discord, "linkedin": _linkedin, "instagram": _instagram, "cpanel": _cpanel, "ssh": _ssh, "game_engine": _game_engine}
+def _github(integration: dict[str, Any], action: str, params: dict[str, Any]) -> dict[str, Any]:
+    token = get_field(integration, "token")
+    if not token:
+        return _result(False, action, error="GitHub token is not stored. Add a GitHub personal access token in Connectors or save GITHUB_TOKEN in the Env Vault.")
+    base = (get_field(integration, "base_url") or "https://api.github.com").rstrip("/")
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "NeuroForge-Studio",
+    }
+
+    def repo_parts() -> tuple[str, str]:
+        repo = str(params.get("repo") or "").strip("/")
+        owner = str(params.get("owner") or "").strip()
+        name = str(params.get("name") or params.get("repo_name") or "").strip()
+        if "/" in repo:
+            owner, name = repo.split("/", 1)
+        if not owner or not name:
+            raise ValueError("owner and repo are required (or repo='owner/name').")
+        return owner, name
+
+    if action in {"test", "get_user", "get_profile"}:
+        status, body = _http("GET", f"{base}/user", headers=headers)
+    elif action == "list_repos":
+        username = str(params.get("username") or get_field(integration, "username") or "").strip()
+        path = f"/users/{username}/repos" if username else "/user/repos"
+        status, body = _http("GET", f"{base}{path}", headers=headers, params={"per_page": int(params.get("per_page") or 20), "sort": str(params.get("sort") or "updated")})
+    elif action == "get_repo":
+        owner, name = repo_parts()
+        status, body = _http("GET", f"{base}/repos/{owner}/{name}", headers=headers)
+    elif action == "list_issues":
+        owner, name = repo_parts()
+        status, body = _http("GET", f"{base}/repos/{owner}/{name}/issues", headers=headers, params={"state": str(params.get("state") or "open"), "per_page": int(params.get("per_page") or 20)})
+    elif action == "create_issue":
+        owner, name = repo_parts()
+        title = str(params.get("title") or "").strip()
+        if not title:
+            raise ValueError("title is required.")
+        payload: dict[str, Any] = {"title": title[:256], "body": str(params.get("body") or "")[:20000]}
+        labels = params.get("labels")
+        if isinstance(labels, list) and labels:
+            payload["labels"] = [str(item) for item in labels[:10]]
+        status, body = _http("POST", f"{base}/repos/{owner}/{name}/issues", headers=headers, json_body=payload)
+    elif action == "create_comment":
+        owner, name = repo_parts()
+        number = params.get("number") or params.get("issue_number")
+        text = str(params.get("body") or params.get("comment") or "").strip()
+        if not number or not text:
+            raise ValueError("number and body are required.")
+        status, body = _http("POST", f"{base}/repos/{owner}/{name}/issues/{int(number)}/comments", headers=headers, json_body={"body": text[:20000]})
+    elif action == "list_pull_requests":
+        owner, name = repo_parts()
+        status, body = _http("GET", f"{base}/repos/{owner}/{name}/pulls", headers=headers, params={"state": str(params.get("state") or "open"), "per_page": int(params.get("per_page") or 20)})
+    elif action == "create_pull_request":
+        owner, name = repo_parts()
+        title = str(params.get("title") or "").strip()
+        head = str(params.get("head") or "").strip()
+        base_branch = str(params.get("base") or "").strip()
+        if not title or not head or not base_branch:
+            raise ValueError("title, head and base are required.")
+        status, body = _http("POST", f"{base}/repos/{owner}/{name}/pulls", headers=headers, json_body={"title": title[:256], "head": head, "base": base_branch, "body": str(params.get("body") or "")[:20000]})
+    elif action == "get_file":
+        owner, name = repo_parts()
+        path = str(params.get("path") or "").strip("/")
+        if not path:
+            raise ValueError("path is required.")
+        status, body = _http("GET", f"{base}/repos/{owner}/{name}/contents/{path}", headers=headers, params={"ref": str(params["ref"])} if params.get("ref") else None)
+    else:
+        raise ValueError(f"Unsupported GitHub action: {action}")
+    detail = ""
+    if status >= 400:
+        detail = _scrub(str(body.get("message") if isinstance(body, dict) else body), [token])
+    return _result(status < 400, action, status=status, data=body, detail=detail)
+
+
+DISPATCH = {"telegram": _telegram, "discord": _discord, "linkedin": _linkedin, "instagram": _instagram, "cpanel": _cpanel, "ssh": _ssh, "game_engine": _game_engine, "github": _github}
 
 
 def perform(integration: dict[str, Any], action: str, params: dict[str, Any] | None = None) -> dict[str, Any]:

@@ -416,6 +416,19 @@ CREATE INDEX IF NOT EXISTS idx_run_tasks_run ON run_tasks(run_id, order_index);
 CREATE INDEX IF NOT EXISTS idx_runs_room ON runs(room_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_attachments_message ON attachments(message_id);
 CREATE INDEX IF NOT EXISTS idx_usage_provider ON provider_usage(provider_id, created_at);
+CREATE TABLE IF NOT EXISTS env_vars (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL DEFAULT '',
+    key TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    shared INTEGER NOT NULL DEFAULT 1,
+    created_by TEXT NOT NULL DEFAULT 'user',
+    updated_by TEXT NOT NULL DEFAULT 'user',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(project_id, key)
+);
+CREATE INDEX IF NOT EXISTS idx_env_vars_project ON env_vars(project_id, key);
 """
 
 

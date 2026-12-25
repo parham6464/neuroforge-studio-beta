@@ -10,7 +10,10 @@ from __future__ import annotations
 from typing import Any
 
 ACTION_CATALOG: list[dict[str, str]] = [
-    {"name": "project.create", "args": "name, path?", "description": "Create a project (folder is created in Karen's workspace when path is omitted)."},
+    {"name": "project.create", "args": "name, path?, drive_root?, description?", "description": "Create a project folder (inside the requested drive/folder or Karen's workspace when omitted)."},
+    {"name": "env.set", "args": "key, value, project_id?, description?, shared?", "description": "Save an API key or environment variable in the encrypted Env Vault shared with agents (project_id empty = global)."},
+    {"name": "env.list", "args": "project_id?", "description": "List saved Env Vault keys (values are never shown)."},
+    {"name": "env.delete", "args": "entry_id", "description": "Delete an Env Vault entry (requires approval)."},
     {"name": "project.update", "args": "project_id, name?, description?, category?", "description": "Rename or edit project metadata."},
     {"name": "project.delete", "args": "project_id", "description": "Delete a project registration (requires user approval)."},
     {"name": "room.create", "args": "project_id, name, kind?, category?, description?, agent_ids?", "description": "Create a chat room in a project."},

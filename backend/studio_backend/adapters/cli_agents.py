@@ -8,13 +8,20 @@ advanced override for tests and power users.
 
 from __future__ import annotations
 
+import atexit
 import json
 import os
 import re
+import secrets
 import shlex
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
+import time
+import urllib.error
+import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -23,6 +30,42 @@ from .base import AdapterReply, detect_executable, locate_executable, parse_suba
 
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 CLI_DEFAULTS = {"opencode": "opencode", "claude-code": "claude", "codex": "codex"}
+CONSULTANT_AGENT_ID = "consultant-lite"
+QUICK_AGENT_ID = "studio-quick"
+QUICK_AGENT_SYSTEM = (
+    "You are Studio Quick, a concise helpful assistant inside NeuroForge Studio. "
+    "Never call tools, never read files and never run commands. "
+    "Answer the user's simple question in 1-3 short natural sentences in the user's language."
+)
+CONSULTANT_AGENT_SYSTEM = (
+    "You are a senior silent consultant (second opinion) for another AI agent inside NeuroForge Studio. "
+    "Never call tools, never read files, never run commands and never speak to the user. "
+    "Reply with at most 5 compact bullets (maximum 150 words): key correctness/architecture risks or a better approach, "
+    "missing requirements/edge cases/security concerns, and concrete tests/checks to verify. "
+    "Be specific to the task. If the direction is clearly sound, reply exactly: OK: proceed"
+)
+
+
+def opencode_fast_env() -> dict[str, str]:
+    """Environment flags that remove slow remote look-ups from cold OpenCode starts.
+
+    OpenCode otherwise tries to refresh models.dev and its console config on
+    startup; behind a VPN those requests often hang for 10-20s per process.
+    Studio already resolves the model explicitly, so those fetches are pure
+    latency (and repeated for each helper call).
+    """
+    return {
+        "OPENCODE_DISABLE_MODELS_FETCH": "1",
+        "OPENCODE_DISABLE_AUTOUPDATE": "1",
+        "OPENCODE_DISABLE_LSP_DOWNLOAD": "1",
+        "OPENCODE_DISABLE_CLAUDE_CODE": "1",
+        "OPENCODE_DISABLE_EXTERNAL_SKILLS": "1",
+    }
+
+
+_WARM_LOCK = threading.RLock()
+_WARM_SERVER: dict[str, Any] | None = None
+_WARM_ATEXIT_REGISTERED = False
 TRANSIENT_CLI_RE = re.compile(
     r"(?i)(timeout|timed out|connection (?:reset|refused|closed|aborted)|econnreset|etimedout|network|socket|temporar|rate.?limit|too many requests|overloaded|503|502|504|500|bad gateway|service unavailable|unexpected eof|stream (?:error|closed))"
 )
@@ -124,14 +167,48 @@ def _explicit_command(config: dict[str, Any]) -> list[str]:
     return []
 
 
-def neuroforge_mcp_overrides(provider: dict[str, Any], project_path: str | None) -> dict[str, str]:
-    """Attach the bundled NeuroForge MCP server to normal OpenCode agent runs.
+def _neuroforge_mcp_entry(project_path: str | None = None) -> dict[str, Any]:
+    """OpenCode v2 local MCP server entry for the bundled NeuroForge engine."""
+    if bool(getattr(sys, "frozen", False)):
+        command = [sys.executable, "mcp"]
+    else:
+        command = [sys.executable, "-m", "neuroforge", "mcp"]
+    if project_path:
+        command += ["--project", str(Path(project_path).resolve())]
+    return {
+        "type": "local",
+        "command": command,
+        "disabled": False,
+        # NeuroForge's MCP server is a classic stdio server; skipping the v2
+        # protocol probe avoids a short-lived extra process and startup wait.
+        "protocol": "legacy",
+        "codemode": False,
+        "timeout": {"startup": 15000, "catalog": 15000},
+    }
 
-    The engine is the same unmodified NeuroForge package serving the 14 MCP
-    tools (plan, analyze, inspect, impact, verify, improve, repair, ...). The
-    runner keeps the user's global OpenCode config/auth and only adds the MCP
-    entry via OPENCODE_CONFIG_CONTENT; missing/invalid custom env configs are
-    left untouched rather than overwritten.
+
+def _merge_mcp_servers(config: dict[str, Any], project_path: str | None = None) -> dict[str, Any]:
+    mcp_config = config.get("mcp") if isinstance(config.get("mcp"), dict) else {}
+    servers: dict[str, Any] = {}
+    if isinstance(mcp_config.get("servers"), dict):
+        servers.update(mcp_config["servers"])
+    else:
+        # Upgrade legacy direct entries (v1 shape) without dropping user config.
+        for key, value in mcp_config.items():
+            if isinstance(value, dict) and ("command" in value or "url" in value or value.get("type") in {"local", "remote"}):
+                servers[key] = value
+    servers["neuroforge"] = _neuroforge_mcp_entry(project_path)
+    merged_mcp = dict(mcp_config)
+    merged_mcp["servers"] = servers
+    return {**config, "mcp": merged_mcp}
+
+
+def neuroforge_mcp_overrides(provider: dict[str, Any], project_path: str | None) -> dict[str, str]:
+    """Attach the bundled NeuroForge MCP server to standalone OpenCode agent runs.
+
+    OpenCode v2 expects local servers under ``mcp.servers`` and a single
+    ``command`` array; the older ``mcp.<name>`` shape was silently skipped by
+    OpenCode. Existing valid config content is preserved and merged.
     """
     if str(provider.get("kind") or "") != "opencode":
         return {}
@@ -147,18 +224,9 @@ def neuroforge_mcp_overrides(provider: dict[str, Any], project_path: str | None)
         if not isinstance(parsed, dict):
             return {}
         config = parsed
-    resolved_project = str(Path(project_path).resolve())
-    if bool(getattr(sys, "frozen", False)):
-        command = sys.executable
-        args = ["mcp", "--project", resolved_project]
-    else:
-        command = sys.executable
-        args = ["-m", "neuroforge", "mcp", "--project", resolved_project]
-    mcp_servers = config.get("mcp") if isinstance(config.get("mcp"), dict) else {}
-    mcp_servers = dict(mcp_servers)
-    mcp_servers["neuroforge"] = {"type": "local", "command": command, "args": args, "enabled": True}
-    config = {**config, "mcp": mcp_servers}
-    return {"OPENCODE_CONFIG_CONTENT": json.dumps(config, ensure_ascii=False)}
+    merged = _merge_mcp_servers(config, project_path)
+    merged.setdefault("share", "disabled")
+    return {"OPENCODE_CONFIG_CONTENT": json.dumps(merged, ensure_ascii=False)}
 
 
 def build_invocation(
@@ -168,12 +236,16 @@ def build_invocation(
     session_id: str = "",
     attachments: list[str] | None = None,
     consultant: bool = False,
+    server_url: str = "",
+    agent_name: str = "",
 ) -> list[str]:
     """Compose the invocation for a CLI without any manual command input.
 
-    Silent consultant calls use OpenCode's read-only ``plan`` agent, archive
+    Silent consultant/quick calls use a sandboxed read-only agent, archive
     their private session, never resume the user's chat session, and omit
-    ``--auto`` so shell/edit permissions cannot be auto-approved.
+    ``--auto`` so shell/edit permissions cannot be auto-approved. When a warm
+    Studio OpenCode server is available, ``server_url`` attaches to it instead
+    of cold-starting a private ``--standalone`` server.
     """
     kind = str(provider.get("kind") or "")
     executable = resolve_executable(provider)
@@ -181,9 +253,12 @@ def build_invocation(
         return []
     chosen_model = (model or str((provider.get("config") or {}).get("default_model") or "")).strip()
     if kind == "opencode":
-        args = [executable, "--standalone", "run", "--format", "json"]
+        if server_url:
+            args = [executable, "--server", server_url, "run", "--format", "json"]
+        else:
+            args = [executable, "--standalone", "run", "--format", "json"]
         if consultant:
-            args += ["--agent", "consultant-lite", "--archived"]
+            args += ["--agent", agent_name or CONSULTANT_AGENT_ID, "--archived"]
         else:
             # Studio runs CLIs non-interactively; without --auto OpenCode rejects
             # every shell/read/write permission prompt with "This non-interactive
@@ -207,6 +282,25 @@ def build_invocation(
     if kind == "codex":
         return [executable, "exec", "{prompt}"]
     return []
+
+
+def build_quick_invocation(provider: dict[str, Any], *, model: str = "", server_url: str = "") -> list[str]:
+    """Tool-less archived OpenCode invocation for the fast-lane quick answer."""
+    if str(provider.get("kind") or "") != "opencode":
+        return []
+    executable = resolve_executable(provider)
+    if not executable:
+        return []
+    if server_url:
+        args = [executable, "--server", server_url, "run", "--format", "json"]
+    else:
+        args = [executable, "--standalone", "run", "--format", "json"]
+    args += ["--agent", QUICK_AGENT_ID, "--archived"]
+    chosen_model = (model or str((provider.get("config") or {}).get("default_model") or "")).strip()
+    if chosen_model:
+        args += ["--model", chosen_model]
+    args.append("{prompt}")
+    return args
 
 
 STREAM_EVENT_TYPES = {"step_start", "step_finish", "tool_use", "text"}
@@ -413,6 +507,213 @@ def _positive_seconds(value: Any, default: float) -> float:
     return parsed if parsed > 0 else float(default)
 
 
+def _warm_server_allowed() -> bool:
+    if os.environ.get("STUDIO_OPENCODE_WARM", "1").strip().lower() in {"0", "false", "no", "off"}:
+        return False
+    if os.environ.get("STUDIO_OPENCODE_WARM_FORCE", "").strip() == "1":
+        return True
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return False
+    return True
+
+
+def _server_config_content() -> str:
+    raw = os.environ.get("OPENCODE_CONFIG_CONTENT", "").strip()
+    config: dict[str, Any] = {}
+    if raw:
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                config = parsed
+        except Exception:
+            config = {}
+    config = _merge_mcp_servers(config, None)
+    config["update"] = "disable"
+    config["share"] = "disabled"
+    agents = dict(config.get("agents") or {}) if isinstance(config.get("agents"), dict) else {}
+    deny_all = [{"action": "*", "resource": "*", "effect": "deny"}]
+    agents[CONSULTANT_AGENT_ID] = {"mode": "primary", "description": "Isolated silent consultant for NeuroForge Studio. Never uses tools.", "system": CONSULTANT_AGENT_SYSTEM, "permissions": deny_all}
+    agents[QUICK_AGENT_ID] = {"mode": "primary", "description": "Fast tool-less answer helper for NeuroForge Studio.", "system": QUICK_AGENT_SYSTEM, "permissions": deny_all}
+    config["agents"] = agents
+    return json.dumps(config, ensure_ascii=False)
+
+
+def _clean_server_extra_env(env_extra: dict[str, str] | None) -> dict[str, str]:
+    cleaned: dict[str, str] = {}
+    for key, value in (env_extra or {}).items():
+        name = str(key)
+        upper = name.upper()
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+            continue
+        if upper in {"PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "COMSPEC", "TEMP", "TMP", "TMPDIR", "PYTHONPATH", "PYTHONHOME"} or upper.startswith(("OPENCODE_", "STUDIO_", "NEUROFORGE_")):
+            continue
+        cleaned[name] = str(value)
+    return cleaned
+
+
+def _stop_warm_server_locked() -> None:
+    global _WARM_SERVER
+    state = _WARM_SERVER
+    _WARM_SERVER = None
+    if not state:
+        return
+    proc = state.get("proc")
+    if proc is not None and proc.poll() is None:
+        try:
+            proc.terminate()
+            proc.wait(timeout=2)
+        except Exception:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+    log_handle = state.get("log")
+    if log_handle is not None:
+        try:
+            log_handle.close()
+        except Exception:
+            pass
+
+
+def reset_opencode_server() -> None:
+    with _WARM_LOCK:
+        _stop_warm_server_locked()
+
+
+shutdown_opencode_server = reset_opencode_server
+
+
+def opencode_server_auth_env(server: dict[str, Any] | None) -> dict[str, str]:
+    password = str((server or {}).get("password") or "")
+    if not password:
+        return {}
+    return {"OPENCODE_PASSWORD": password, "OPENCODE_SERVER_PASSWORD": password}
+
+
+def ensure_opencode_server(provider: dict[str, Any], *, cwd: str | None = None, env_extra: dict[str, str] | None = None) -> dict[str, Any] | None:
+    """Start (or reuse) one warm Studio-owned OpenCode server.
+
+    Cold-starting ``opencode --standalone`` for every agent, consultant and
+    enhancer call repeats network/config boot each time (very slow behind a
+    VPN). One warm server keeps `serve` resident; clients attach with
+    ``--server`` in ~0.3s and share loaded providers/MCP/plugins.
+    """
+    global _WARM_SERVER, _WARM_ATEXIT_REGISTERED
+    if str(provider.get("kind") or "") != "opencode":
+        return None
+    executable = resolve_executable(provider)
+    if not executable or not Path(executable).exists():
+        return None
+    extra_env = _clean_server_extra_env(env_extra)
+    fingerprint = json.dumps({"exe": executable, "env": {key: extra_env[key] for key in sorted(extra_env)}}, sort_keys=True)
+    with _WARM_LOCK:
+        state = _WARM_SERVER
+        if state and state.get("proc") is not None and state["proc"].poll() is None and state.get("fingerprint") == fingerprint:
+            return state
+        if state:
+            _stop_warm_server_locked()
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        port = int(sock.getsockname()[1])
+        sock.close()
+        password = secrets.token_urlsafe(18)
+        env = os.environ.copy()
+        env.pop("OPENCODE_CONFIG", None)
+        env.pop("OPENCODE_CONFIG_DIR", None)
+        env.update(opencode_fast_env())
+        env["OPENCODE_CONFIG_CONTENT"] = _server_config_content()
+        env["OPENCODE_PASSWORD"] = password
+        env["OPENCODE_SERVER_PASSWORD"] = password
+        env.update(extra_env)
+        run_cwd = Path(cwd) if cwd and Path(cwd).is_dir() else Path(tempfile.gettempdir())
+        log_path = Path(tempfile.gettempdir()) / "neuroforge-studio-opencode-server.log"
+        try:
+            log_handle = log_path.open("wb")
+        except Exception:
+            log_handle = None
+        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
+        try:
+            proc = subprocess.Popen(
+                [executable, "serve", "--hostname", "127.0.0.1", "--port", str(port)],
+                cwd=str(run_cwd),
+                env=env,
+                stdout=log_handle or subprocess.DEVNULL,
+                stderr=subprocess.STDOUT,
+                creationflags=creationflags,
+            )
+        except Exception:
+            if log_handle is not None:
+                log_handle.close()
+            return None
+        url = f"http://127.0.0.1:{port}"
+        ready = False
+        deadline = time.time() + 18.0
+        while time.time() < deadline:
+            if proc.poll() is not None:
+                break
+            try:
+                urllib.request.urlopen(f"{url}/", timeout=0.5)
+                ready = True
+                break
+            except urllib.error.HTTPError:
+                ready = True
+                break
+            except Exception:
+                time.sleep(0.15)
+        if not ready:
+            try:
+                proc.terminate()
+                proc.wait(timeout=2)
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+            if log_handle is not None:
+                try:
+                    log_handle.close()
+                except Exception:
+                    pass
+            return None
+        _WARM_SERVER = {"proc": proc, "url": url, "port": port, "password": password, "executable": executable, "fingerprint": fingerprint, "log": log_handle, "started_at": time.time()}
+        if not _WARM_ATEXIT_REGISTERED:
+            _WARM_ATEXIT_REGISTERED = True
+            try:
+                atexit.register(reset_opencode_server)
+            except Exception:
+                pass
+        return _WARM_SERVER
+
+
+def quick_chat(*, provider: dict[str, Any], model: str, prompt: str, timeout: int = 12) -> dict[str, Any]:
+    """Answer one simple question with a tool-less archived OpenCode run."""
+    if str(provider.get("kind") or "") != "opencode":
+        return {"ok": False, "text": "", "error": "quick_chat is only available for OpenCode CLI providers.", "latency_ms": 0, "usage": {}}
+    server = ensure_opencode_server(provider) if _warm_server_allowed() else None
+    if server:
+        command = build_quick_invocation(provider, model=model, server_url=str(server["url"]))
+        env_overrides = {**opencode_fast_env(), **opencode_server_auth_env(server)}
+        cwd = tempfile.gettempdir()
+    else:
+        cwd, sandbox_env = _consultant_sandbox()
+        env_overrides = {**opencode_fast_env(), **sandbox_env}
+        command = build_quick_invocation(provider, model=model)
+    if not command:
+        return {"ok": False, "text": "", "error": "OpenCode CLI is not installed or no executable was found.", "latency_ms": 0, "usage": {}}
+    result = run_configured_command(command, prompt, cwd=cwd, timeout=timeout, env_overrides=env_overrides)
+    output = str(result.get("output") or "")
+    text, session_id, parse_error = _parse_output(output)
+    raw = ANSI_RE.sub("", output).strip()
+    info = _extract_opencode_stream(raw)
+    stream_failed = bool(info.get("is_stream")) and not text
+    ok = bool(result.get("ok")) and bool(text) and not stream_failed
+    error = ""
+    if not ok:
+        error = str(result.get("error") or parse_error or ("no final text" if stream_failed else "no output"))[:300]
+    return {"ok": ok, "text": text[:4000].strip(), "error": error, "latency_ms": result.get("duration_ms"), "usage": info.get("usage") if isinstance(info.get("usage"), dict) else {}, "session_id": session_id, "model": model}
+
+
+
 def respond(
     *,
     agent: dict[str, Any],
@@ -425,12 +726,33 @@ def respond(
     cancel_event: Any = None,
     max_runtime_seconds: float | None = None,
     idle_timeout_seconds: float | None = None,
+    env_extra: dict[str, str] | None = None,
 ) -> AdapterReply:
     agent_config = agent.get("config") or {}
     provider_config = provider.get("config") or {}
     detection = detect(provider)
     explicit = _explicit_command(agent_config) or _explicit_command(provider_config)
-    command = explicit or build_invocation(provider, model=str(agent.get("model") or ""), session_id=session_id, attachments=attachments)
+    is_opencode = str(provider.get("kind") or "") == "opencode"
+    timeout = _positive_seconds(provider_config.get("timeout_seconds"), 300)
+    mcp_env: dict[str, str] = {} if explicit else (neuroforge_mcp_overrides(provider, project_path) if is_opencode else {})
+    env_overrides: dict[str, str] = {}
+    warm_server: dict[str, Any] | None = None
+    server_url = ""
+    if is_opencode and not explicit:
+        env_overrides.update(opencode_fast_env())
+        if _warm_server_allowed():
+            warm_server = ensure_opencode_server(provider, cwd=project_path, env_extra=env_extra)
+            if warm_server:
+                server_url = str(warm_server.get("url") or "")
+                env_overrides.update(opencode_server_auth_env(warm_server))
+        if not server_url:
+            env_overrides.update(mcp_env)
+    if env_extra:
+        for key, value in env_extra.items():
+            name = str(key)
+            if name not in env_overrides:
+                env_overrides[name] = str(value)
+    command = explicit or build_invocation(provider, model=str(agent.get("model") or ""), session_id=session_id, attachments=attachments, server_url=server_url)
     if not command:
         executable = detection.get("executable") or provider_config.get("executable") or provider.get("kind")
         status = "installed" if detection.get("available") else "not_installed"
@@ -445,8 +767,6 @@ def respond(
             action="external-cli",
             evidence={"status": "not_executed", "reason": "not_installed" if not detection.get("available") else "command_not_configured", "detection": detection, "executable": executable, "retryable": False},
         )
-    timeout = _positive_seconds(provider_config.get("timeout_seconds"), 300)
-    mcp_env = neuroforge_mcp_overrides(provider, project_path) if not explicit else {}
     # CLI engines work best from the project folder; fall back to a safe temp cwd.
     if progress is not None and str(provider.get("kind") or "") == "opencode" and not explicit:
         idle_raw = idle_timeout_seconds if idle_timeout_seconds is not None else provider_config.get("idle_timeout_seconds")
@@ -462,10 +782,10 @@ def respond(
             idle_timeout=idle_timeout,
             on_event=progress,
             cancel_event=cancel_event,
-            env_overrides=mcp_env or None,
+            env_overrides=env_overrides or None,
         )
     else:
-        result = run_configured_command(command, prompt, cwd=project_path, timeout=timeout, cancel_event=cancel_event, env_overrides=mcp_env or None)
+        result = run_configured_command(command, prompt, cwd=project_path, timeout=timeout, cancel_event=cancel_event, env_overrides=env_overrides or None)
     output = result.get("output") or ""
     text, new_session, parse_error = _parse_output(output)
     raw_output = ANSI_RE.sub("", output).strip()
@@ -520,6 +840,7 @@ def respond(
         "timed_out": "timed out" in failure_text.lower(),
         "stream_events": int(stream_info.get("event_count") or 0),
         "vision_files_attached": len([path for path in (attachments or [])[:4] if path and Path(path).is_file()]) if not explicit else 0,
+        "warm_server": bool(server_url),
     }
     return AdapterReply(
         text=text[:20000],
@@ -530,27 +851,19 @@ def respond(
     )
 
 
-CONSULTANT_AGENT_ID = "consultant-lite"
-CONSULTANT_AGENT_SYSTEM = (
-    "You are a silent consultant for another AI agent. Never call tools, never read files, never run commands. "
-    "Reply with at most 4 short bullet points (maximum 90 words): the key correctness risks, any missing fact or ambiguity, "
-    "and one checkpoint the agent should verify. Do not solve the task yourself. "
-    "If the direction is already sound, reply exactly: OK: proceed"
-)
-
-
 def _consultant_sandbox() -> tuple[str, dict[str, str]]:
-    """Empty config dir + neutral cwd + inline deny-all-tools agent for OpenCode.
+    """Empty config dir + neutral cwd + inline deny-all-tools agents for OpenCode.
 
     Keeps the user's global/project AGENTS.md, MCP servers, plugins and skills out
-    of silent consultant runs so the model only does the short review, while
-    OpenCode's auth data directory still provides the selected model.
+    of silent consultant/quick runs so the model only does the short review/answer,
+    while OpenCode's auth data directory still provides the selected model.
     """
     root = Path(tempfile.gettempdir()) / "neuroforge-consultant"
     config_dir = root / "config"
     cwd_dir = root / "cwd"
     config_dir.mkdir(parents=True, exist_ok=True)
     cwd_dir.mkdir(parents=True, exist_ok=True)
+    deny_all = [{"action": "*", "resource": "*", "effect": "deny"}]
     inline = {
         "policies": [
             {"action": "plugin.use", "resource": "*", "effect": "deny"},
@@ -561,18 +874,26 @@ def _consultant_sandbox() -> tuple[str, dict[str, str]]:
         "agents": {
             CONSULTANT_AGENT_ID: {
                 "mode": "primary",
-                "description": "Isolated silent consultant for NeuroForge Studio Beta. Never uses tools.",
+                "description": "Isolated silent consultant for NeuroForge Studio. Never uses tools.",
                 "system": CONSULTANT_AGENT_SYSTEM,
-                "permissions": [{"action": "*", "resource": "*", "effect": "deny"}],
-            }
+                "permissions": deny_all,
+            },
+            QUICK_AGENT_ID: {
+                "mode": "primary",
+                "description": "Fast tool-less answer helper for NeuroForge Studio. Never uses tools.",
+                "system": QUICK_AGENT_SYSTEM,
+                "permissions": deny_all,
+            },
         },
+        "update": "disable",
+        "share": "disabled",
     }
     overrides = {
         "OPENCODE_CONFIG_DIR": str(config_dir),
         "OPENCODE_CONFIG_CONTENT": json.dumps(inline, ensure_ascii=False),
         "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
-        "OPENCODE_DISABLE_CLAUDE_CODE": "1",
-        "OPENCODE_DISABLE_AUTOUPDATE": "1",
+        "OPENCODE_PURE": "1",
+        **opencode_fast_env(),
     }
     return str(cwd_dir), overrides
 
@@ -589,7 +910,13 @@ def consultant_review(
     The session is archived, never resumed and never written to Studio chat.
     Usage/cost are taken from OpenCode's own step_finish events when present.
     """
-    command = build_invocation(provider, model=model, consultant=True)
+    server: dict[str, Any] | None = None
+    server_url = ""
+    if _warm_server_allowed():
+        server = ensure_opencode_server(provider)
+        if server:
+            server_url = str(server.get("url") or "")
+    command = build_invocation(provider, model=model, consultant=True, server_url=server_url)
     if not command:
         return {
             "ok": False,
@@ -601,7 +928,12 @@ def consultant_review(
             "cost": 0.0,
             "session_id": "",
         }
-    cwd_dir, env_overrides = _consultant_sandbox()
+    if server_url and server:
+        cwd_dir = tempfile.gettempdir()
+        env_overrides = {**opencode_fast_env(), **opencode_server_auth_env(server)}
+    else:
+        cwd_dir, sandbox_env = _consultant_sandbox()
+        env_overrides = {**opencode_fast_env(), **sandbox_env}
     result = run_configured_command(command, prompt, cwd=cwd_dir, timeout=timeout, env_overrides=env_overrides)
     output = str(result.get("output") or "")
     raw = ANSI_RE.sub("", output).strip()

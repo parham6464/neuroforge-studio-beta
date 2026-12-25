@@ -17,7 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__
+from . import __version__, agent_avatars, vault
 from .config import Settings
 from .store import StudioStore
 from .voice import VoiceUnavailable
@@ -667,6 +667,38 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/connectors")
     def connectors_catalog() -> dict[str, Any]:
         return store.integration_catalog()
+
+    @app.get("/api/avatars")
+    def list_avatars() -> dict[str, Any]:
+        return {"avatars": agent_avatars.catalog()}
+
+    @app.get("/api/env")
+    def list_env(project_id: str | None = None) -> dict[str, Any]:
+        return {"vars": store.list_env_vars(project_id), "vault": vault.status()}
+
+    @app.post("/api/env")
+    def save_env(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        return store.set_env_var(
+            str(payload.get("key") or ""),
+            str(payload.get("value") or ""),
+            project_id=str(payload.get("project_id") or ""),
+            description=str(payload.get("description") or ""),
+            shared=bool(payload.get("shared", True)),
+            actor="user",
+        )
+
+    @app.post("/api/env/import")
+    def import_env(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        return store.import_env_text(
+            str(payload.get("text") or ""),
+            project_id=str(payload.get("project_id") or ""),
+            shared=bool(payload.get("shared", True)),
+            actor="user",
+        )
+
+    @app.delete("/api/env/{entry_id}")
+    def remove_env(entry_id: str) -> dict[str, Any]:
+        return store.delete_env_var(entry_id)
 
     @app.post("/api/connectors")
     def create_connector(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:

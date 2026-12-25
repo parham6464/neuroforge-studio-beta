@@ -26,6 +26,7 @@ import { formatWhen, initials } from '../lib/format';
 import type { Agent, Message, Project, Room, Run } from '../lib/types';
 import { useStudio, useStudioEvent } from '../state/StudioContext';
 import { AgentContextMenu } from '../components/AgentModelMenu';
+import { AgentAvatar } from '../components/AgentAvatar';
 import { ChatStream } from '../components/ChatStream';
 import { Composer } from '../components/Composer';
 import { FileTree } from '../components/FileTree';
@@ -100,6 +101,9 @@ export function WorkspacePage() {
   const [runs, setRuns] = useState<Run[]>([]);
   const [loadingRoom, setLoadingRoom] = useState(false);
   const [agentMenu, setAgentMenu] = useState<{ agentId: string; x: number; y: number } | null>(null);
+  const [selectedAgentId, setSelectedAgentId] = useState('');
+  const [expandedAgents, setExpandedAgents] = useState<Record<string, boolean>>({});
+  const [optimisticAgent, setOptimisticAgent] = useState<{ agent: Agent; projectId: string } | null>(null);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('agents');
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>(() => (window.localStorage.getItem('nf.v2.sidebar_tab') === 'agents' ? 'agents' : 'projects'));
   const [sidebarQuery, setSidebarQuery] = useState('');
@@ -241,23 +245,78 @@ export function WorkspacePage() {
       setExpandedProjects((current) => ({ ...current, [room.project_id]: true }));
       if (options.addTab !== false) addTabForRoom(room);
       setTreeOpen(false);
+      setOptimisticAgent(null);
+      if (room.kind === 'personal' && room.agents.length === 1) {
+        const agentId = room.agents[0].id;
+        setSelectedAgentId(agentId);
+        setExpandedAgents((current) => ({ ...current, [agentId]: true }));
+      } else {
+        setSelectedAgentId('');
+      }
     },
     [addTabForRoom, setActiveRoom, setSelectedProjectId],
   );
 
+  const upsertRoom = useCallback((room: Room) => {
+    setRoomsByProject((current) => {
+      const list = current[room.project_id] || [];
+      const exists = list.some((item) => item.id === room.id);
+      return { ...current, [room.project_id]: exists ? list.map((item) => (item.id === room.id ? room : item)) : [...list, room] };
+    });
+  }, []);
+
   const ensureAgentRoom = useCallback(
     async (agentId: string, projectId?: string): Promise<Room | null> => {
       try {
-        const room = await post<Room>(`/api/agents/${agentId}/room`, { project_id: projectId || selectedProjectId || undefined });
-        await loadRooms(room.project_id);
-        await refreshProjects();
+        // Immediately show the returned room; sync project metadata in the background.
+        const room = await post<Room>(`/api/agents/${agentId}/room`, { project_id: projectId || selectedProjectId || projects[0]?.id || undefined });
+        upsertRoom(room);
+        void refreshProjects();
         return room;
       } catch (err) {
         notify(formatError(err), 'error');
         return null;
       }
     },
-    [loadRooms, notify, refreshProjects, selectedProjectId],
+    [notify, projects, refreshProjects, selectedProjectId, upsertRoom],
+  );
+
+  const openAgentRoom = useCallback(
+    async (agentId: string) => {
+      const agent = agents.find((item) => item.id === agentId);
+      if (!agent) return;
+      setSelectedAgentId(agentId);
+      setExpandedAgents((current) => ({ ...current, [agentId]: true }));
+      const projectId = activeRoom?.project_id || activeProject?.id || selectedProjectId || projects[0]?.id || '';
+      const cached = allRooms.find(
+        (room) => room.kind === 'personal' && room.project_id === projectId
+          && (room.name === `Direct: ${agent.name}` || (room.agents.length === 1 && room.agents[0]?.id === agentId)),
+      );
+      if (cached) {
+        setOptimisticAgent(null);
+        void activateRoom(cached);
+        if (cached.agents.length !== 1 || cached.agents[0]?.id !== agentId) {
+          void post<Room>(`/api/agents/${agentId}/room`, { project_id: projectId }).then((room) => upsertRoom(room)).catch(() => undefined);
+        }
+        return;
+      }
+      setOptimisticAgent({ agent, projectId });
+      try {
+        const room = await post<Room>(`/api/agents/${agentId}/room`, { project_id: projectId || undefined });
+        upsertRoom(room);
+        setActiveRoom(room.id);
+        setSelectedProjectId(room.project_id);
+        setExpandedProjects((current) => ({ ...current, [room.project_id]: true }));
+        addTabForRoom(room);
+        setTreeOpen(false);
+        setOptimisticAgent(null);
+        void refreshProjects();
+      } catch (err) {
+        setOptimisticAgent(null);
+        notify(formatError(err), 'error');
+      }
+    },
+    [activateRoom, activeProject?.id, activeRoom?.project_id, addTabForRoom, agents, allRooms, notify, projects, refreshProjects, selectedProjectId, setActiveRoom, setSelectedProjectId, upsertRoom],
   );
 
   // Handle requests from the rail / other pages (open a room or an agent chat).
@@ -289,16 +348,10 @@ export function WorkspacePage() {
 
   useEffect(() => {
     if (!pendingAgentId) return;
-    let cancelled = false;
-    (async () => {
-      const room = await ensureAgentRoom(pendingAgentId);
-      if (!cancelled && room) await activateRoom(room);
-      clearPendingAgent();
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [pendingAgentId, ensureAgentRoom, activateRoom, clearPendingAgent]);
+    const agentId = pendingAgentId;
+    clearPendingAgent();
+    void openAgentRoom(agentId);
+  }, [pendingAgentId, clearPendingAgent, openAgentRoom]);
 
   // If the stored active room was deleted elsewhere, return to the welcome screen.
   useEffect(() => {
@@ -701,11 +754,6 @@ export function WorkspacePage() {
     }
   };
 
-  const openAgentRoom = async (agentId: string) => {
-    const room = await ensureAgentRoom(agentId, activeProject?.id || selectedProjectId || undefined);
-    if (room) await activateRoom(room);
-  };
-
   const deleteRoom = async () => {
     if (!roomDeleteTarget || deletingRoom) return;
     const target = roomDeleteTarget;
@@ -786,25 +834,73 @@ export function WorkspacePage() {
               )}
               <div className="ws-agent-cards" aria-label="ایجنت‌ها و چت شخصی">
                 {filteredAgents.map((agent) => {
-                  const active = activeRoom?.name === `Direct: ${agent.name}` || (activeRoom?.kind === 'personal' && activeRoom.agents.some((item) => item.id === agent.id));
-                  const childrenCount = agents.filter((item) => item.parent_agent_id === agent.id && !item.internal).length;
+                  const active = selectedAgentId === agent.id || activeRoom?.name === `Direct: ${agent.name}` || (activeRoom?.kind === 'personal' && activeRoom.agents.some((item) => item.id === agent.id));
+                  const children = filteredAgents.filter((item) => item.parent_agent_id === agent.id && !item.internal);
+                  const allChildren = agents.filter((item) => item.parent_agent_id === agent.id && !item.internal);
+                  const childrenCount = allChildren.length;
                   const working = agent.status === 'working';
+                  const folderOpen = expandedAgents[agent.id] ?? (active || Boolean(agent.super_agent));
+                  const personalRoom = allRooms.find((room) => room.kind === 'personal' && room.project_id === (activeRoom?.project_id || selectedProjectId) && (room.name === `Direct: ${agent.name}` || (room.agents.length === 1 && room.agents[0]?.id === agent.id)));
                   return (
-                    <button
-                      type="button"
-                      key={agent.id}
-                      className={`ws-agent-card ${active ? 'active' : ''} ${agent.super_agent ? 'super' : ''}`}
-                      onClick={() => void openAgentRoom(agent.id)}
-                      title={`صفحه چت شخصی ${agent.name}`}
-                      data-agent-card={agent.id}
-                    >
-                      <span className={`nf-avatar small tone-${agent.super_agent ? 'karen' : agent.engine === 'opencode' ? 'violet' : 'blue'}`} aria-hidden="true">{agent.super_agent ? <Crown size={13} /> : initials(agent.name)}</span>
-                      <span className="grow ws-agent-card-text">
-                        <strong>{agent.name} {childrenCount > 0 && <small className="ws-subagent-count">{childrenCount} subagent</small>}</strong>
-                        <small>{agent.role} · {agent.model || agent.engine}</small>
-                      </span>
-                      <span className={`ws-agent-state-dot ${working ? 'working' : agent.status}`} title={working ? 'در حال کار' : agent.status} />
-                    </button>
+                    <div key={agent.id} className={`ws-agent-folder ${folderOpen ? 'open' : ''} ${active ? 'active' : ''}`} data-agent-folder={agent.id}>
+                      <div className="ws-agent-folder-head">
+                        <button
+                          type="button"
+                          className="ws-agent-folder-toggle"
+                          onClick={() => setExpandedAgents((current) => ({ ...current, [agent.id]: !folderOpen }))}
+                          aria-label={`${folderOpen ? 'بستن' : 'باز کردن'} پوشه ${agent.name}`}
+                          aria-expanded={folderOpen}
+                          title={folderOpen ? 'بستن پوشهٔ ایجنت' : 'نمایش چت شخصی و زیرمجموعه‌ها'}
+                        >
+                          <ChevronRight size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          className={`ws-agent-card ${active ? 'active' : ''} ${agent.super_agent ? 'super' : ''} ${working ? 'working' : ''}`}
+                          onClick={() => void openAgentRoom(agent.id)}
+                          title={`صفحه چت اختصاصی ${agent.name}`}
+                          data-agent-card={agent.id}
+                        >
+                          <AgentAvatar agent={agent} size="sm" working={working} />
+                          <span className="grow ws-agent-card-text">
+                            <strong>{agent.name} {childrenCount > 0 && <small className="ws-subagent-count">{childrenCount} subagent</small>}</strong>
+                            <small>{agent.role} · {agent.model || agent.engine}</small>
+                          </span>
+                          <span className={`ws-agent-state-dot ${working ? 'working' : agent.status}`} title={working ? 'در حال کار' : agent.status} />
+                        </button>
+                      </div>
+                      {folderOpen && (
+                        <div className="ws-agent-folder-body">
+                          <button
+                            type="button"
+                            className={`ws-agent-chat-link ws-agent-personal-chat ${personalRoom?.id === activeRoomId ? 'active' : ''}`}
+                            onClick={() => void openAgentRoom(agent.id)}
+                            data-agent-personal-chat={agent.id}
+                          >
+                            <MessageSquarePlus size={12} /> چت شخصی {agent.name}
+                            {working && <span className="ws-agent-live-tag">در حال کار…</span>}
+                          </button>
+                          {children.length > 0 && (
+                            <div className="ws-agent-folder-children">
+                              <span className="ws-agent-folder-label">زیرمجموعه‌ها</span>
+                              {children.map((child) => (
+                                <button
+                                  type="button"
+                                  key={child.id}
+                                  className="ws-agent-chat-link ws-agent-child-chat"
+                                  onClick={() => void openAgentRoom(child.id)}
+                                  data-agent-personal-chat={child.id}
+                                >
+                                  <AgentAvatar agent={child} size="xs" working={child.status === 'working'} />
+                                  <span className="truncate">چت {child.name}</span>
+                                  <small>{child.status === 'working' ? 'در حال کار' : child.role}</small>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   );
                 })}
               </div>
@@ -953,12 +1049,17 @@ export function WorkspacePage() {
               className="ws-chat-head"
               onContextMenu={targetAgent ? (event) => { event.preventDefault(); setAgentMenu({ agentId: targetAgent.id, x: event.clientX, y: event.clientY }); } : undefined}
               title={targetAgent ? 'راست‌کلیک: تغییر مدل ایجنت این گفت‌وگو' : undefined}
+              data-agent-chat={activeRoom.kind === 'personal' && activeRoom.agents.length === 1 ? activeRoom.agents[0].id : undefined}
             >
               <div className="ws-chat-title">
-                <div className={`nf-avatar tone-${activeRoom.agents[0]?.super_agent ? 'karen' : 'blue'} small`} aria-hidden="true">{activeRoom.agents[0]?.super_agent ? <Crown size={13} /> : initials(activeRoom.agents[0]?.name || activeRoom.name)}</div>
+                <AgentAvatar agent={activeRoom.agents[0] || { name: activeRoom.name }} size="md" working={activeRoom.agents[0]?.status === 'working'} showStatus={Boolean(activeRoom.agents[0])} />
                 <div>
-                  <strong>{activeRoom.name}</strong>
-                  <small>{activeRoom.project_name} · {activeRoom.kind} · {activeRoom.agents.length} agent{activeRoom.agents.length === 1 ? '' : 's'} · NeuroForge assisted</small>
+                  <strong>{activeRoom.kind === 'personal' && activeRoom.agents.length === 1 ? `چت اختصاصی ${activeRoom.agents[0].name}` : activeRoom.name}</strong>
+                  <small>
+                    {activeRoom.agents[0]?.role ? `${activeRoom.agents[0].role} · ` : ''}
+                    {activeRoom.project_name} · {activeRoom.agents.length === 1 ? 'چت شخصی' : `${activeRoom.agents.length} agents`}
+                    {activeRoom.agents[0]?.status === 'working' && <span className="agent-live-label"> · در حال کار…</span>}
+                  </small>
                 </div>
               </div>
               <div className="ws-chat-head-actions">
@@ -1012,6 +1113,15 @@ export function WorkspacePage() {
               />
             </div>
           </>
+        ) : optimisticAgent ? (
+          <div className="ws-agent-optimistic" data-agent-optimistic={optimisticAgent.agent.id}>
+            <AgentAvatar agent={optimisticAgent.agent} size="xl" working />
+            <div>
+              <strong>چت اختصاصی {optimisticAgent.agent.name}</strong>
+              <div style={{ fontSize: 12, opacity: 0.7, marginTop: 4 }}>{optimisticAgent.agent.role} · در حال باز کردن گفت‌وگو…</div>
+            </div>
+            <Spinner label="در حال باز کردن چت ایجنت…" />
+          </div>
         ) : (
           <div className="ws-welcome">
             <div className="ws-welcome-inner">
@@ -1086,7 +1196,12 @@ export function WorkspacePage() {
                     onContextMenu={(event) => { event.preventDefault(); setAgentMenu({ agentId: agent.id, x: event.clientX, y: event.clientY }); }}
                     title={agent.super_agent ? 'Talk to Karen · راست‌کلیک: تغییر مدل' : `Talk to ${agent.name} · راست‌کلیک: تغییر مدل`}
                   >
-                    <span className={`nf-avatar small tone-${agent.super_agent ? 'karen' : agent.engine === 'neuroforge' ? 'blue' : agent.engine === 'opencode' ? 'violet' : 'teal'}`} aria-hidden="true">{agent.super_agent ? <Crown size={13} /> : initials(agent.name)}</span>
+                    <AgentAvatar
+                      agent={agent}
+                      size="sm"
+                      working={agent.status === 'working'}
+                      showStatus
+                    />
                     <span className="grow ws-agent-text">
                       <strong>{agent.name}</strong>
                       <small>{agent.super_agent ? `Karen · ${agent.brain_model || 'no model'}` : `${agent.role} · ${agent.model || agent.engine}`}</small>
