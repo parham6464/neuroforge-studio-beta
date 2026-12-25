@@ -108,6 +108,18 @@ for model_name in ("base", "small"):
 hiddenimports += collect_submodules("studio_backend")
 hiddenimports = sorted(set(hiddenimports))
 
+# Bundle a modern MSVC++ runtime (14.4x from System32) next to the exe inside _MEIPASS.
+# ctranslate2 (faster-whisper) needs a current MSVCP140; some machines have an old copy earlier on PATH
+# (e.g. a JDK 11 bin folder with 14.16), which caused an access violation on model load.
+_sys32 = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
+for _dll_name in ("msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "msvcp140_atomic_wait.dll", "msvcp140_codecvt_ids.dll", "vcruntime140.dll", "vcruntime140_1.dll", "concrt140.dll"):
+    _dll_path = _sys32 / _dll_name
+    if _dll_path.is_file():
+        binaries.append((str(_dll_path), "."))
+        print(f"[runtime.spec] bundled VC++ runtime: {_dll_name} ({_dll_path.stat().st_size // 1024} KB)")
+    else:
+        print(f"[runtime.spec] WARNING: VC++ runtime not found in System32: {_dll_name}")
+
 a = Analysis(
     [str(ROOT / "packaging" / "runtime_entry.py")],
     pathex=[str(ROOT / "backend"), str(SOURCE / "src")],

@@ -83,7 +83,7 @@
         "base",
         "small"
       ],
-      "path": "D:\\NeuroForge-Studio-Beta\\build\\runtime-tmp\\_MEI000021742\\models\\faster-whisper-base",
+      "path": "D:\\NeuroForge-Studio-Beta\\build\\runtime-tmp\\_MEI0000918c2\\models\\faster-whisper-base",
       "mode": "record_then_transcribe",
       "note": "ضبط در پس‌زمینه انجام می‌شود و متن کامل پس از پایان ضبط با مدل bundled (int8 روی CPU) استخراج می‌شود؛ هیچ ارجاعی به مسیر بیرونی لازم نیست. مدل base پیش‌فرض سریع است و با STUDIO_WHISPER_MODEL=small مدل دقیق‌تر bundled استفاده می‌شود."
     }

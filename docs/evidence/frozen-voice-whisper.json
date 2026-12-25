@@ -1,0 +1,36 @@
+{
+  "ok": true,
+  "checks": {
+    "frozen_status_bundled_whisper": true,
+    "frozen_transcribes_full_clip_with_bundled_model": true,
+    "frozen_transcription_has_no_external_path_leak": true
+  },
+  "sample": "D:\\ai-video\\samples\\test-speech-en.wav",
+  "timestamp": "2026-12-25T07:42:53Z",
+  "voice_status": {
+    "engine": "faster-whisper-base",
+    "mode": "record_then_transcribe",
+    "whisper": {
+      "available": true,
+      "engine": "faster-whisper",
+      "model": "base",
+      "bundled": true,
+      "bundled_models": [
+        "base",
+        "small"
+      ],
+      "path": "D:\\NeuroForge-Studio-Beta\\build\\runtime-tmp\\_MEI000065942\\models\\faster-whisper-base",
+      "mode": "record_then_transcribe",
+      "note": "ضبط در پس‌زمینه انجام می‌شود و متن کامل پس از پایان ضبط با مدل bundled (int8 روی CPU) استخراج می‌شود؛ هیچ ارجاعی به مسیر بیرونی لازم نیست. مدل base پیش‌فرض سریع است و با STUDIO_WHISPER_MODEL=small مدل دقیق‌تر bundled استفاده می‌شود."
+    }
+  },
+  "transcription": {
+    "status_code": 200,
+    "elapsed_s": 4.46,
+    "engine": "faster-whisper-base",
+    "model": "faster-whisper-base (int8, CPU, bundled)",
+    "mode": "record_then_transcribe",
+    "language": "en",
+    "text": "Hello, this is a short English test for Instagram video. Arias of Spadina"
+  }
+}
