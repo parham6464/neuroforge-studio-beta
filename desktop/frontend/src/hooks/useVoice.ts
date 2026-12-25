@@ -197,12 +197,6 @@ function encodeWav(samples: Float32Array): Blob {
   return new Blob([view], { type: 'audio/wav' });
 }
 
-function streamUrl(language: string, hints: string): string {
-  const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
-  const params = new URLSearchParams({ token: TOKEN, language, hints: hints.slice(0, 500) });
-  return `${proto}://${window.location.host}/api/voice/stream?${params.toString()}`;
-}
-
 type RecorderState = {
   stream: MediaStream;
   context: AudioContext;
@@ -280,37 +274,6 @@ export function useVoice(defaults: { language?: string; voice?: string; hints?: 
       /* ignore */
     }
 
-    const ws = rec.ws;
-    const wsOpen = Boolean(ws && ws.readyState === WebSocket.OPEN && !rec.wsFailed);
-    let streamText: string | null = null;
-    if (wsOpen && ws) {
-      setTranscribing(true);
-      streamText = await new Promise<string | null>((resolve) => {
-        let done = false;
-        const finish = (value: string | null) => {
-          if (done) return;
-          done = true;
-          window.clearTimeout(timeout);
-          rec.finalResolver = null;
-          resolve(value);
-        };
-        let timeout = window.setTimeout(() => finish(null), 2600);
-        rec.finalResolver = finish;
-        try {
-          ws.send('end');
-        } catch {
-          finish(null);
-        }
-      });
-    }
-    if (ws) {
-      try {
-        if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) ws.close();
-      } catch {
-        /* ignore */
-      }
-    }
-
     const total = rec.buffers.reduce((sum, item) => sum + item.length, 0);
     if (total < 1600) {
       setTranscribing(false);
@@ -321,23 +284,22 @@ export function useVoice(defaults: { language?: string; voice?: string; hints?: 
 
     setTranscribing(true);
     setError('');
-    let text = (streamText || '').trim();
+    let text = '';
     try {
-      if (!text) {
-        const merged = new Float32Array(total);
-        let offset = 0;
-        for (const chunk of rec.buffers) {
-          merged.set(chunk, offset);
-          offset += chunk.length;
-        }
-        const wav = encodeWav(resampleTo16k(merged, rec.sampleRate));
-        const form = new FormData();
-        form.append('file', wav, 'recording.wav');
-        form.append('language', rec.language);
-        form.append('hints', rec.hints);
-        const result = await post<{ ok: boolean; text: string; empty?: boolean }>('/api/voice/transcribe', form);
-        text = String(result.text || '').trim();
+      // Always transcribe the complete merged clip once the recording stops (better accuracy than streaming partials).
+      const merged = new Float32Array(total);
+      let offset = 0;
+      for (const chunk of rec.buffers) {
+        merged.set(chunk, offset);
+        offset += chunk.length;
       }
+      const wav = encodeWav(resampleTo16k(merged, rec.sampleRate));
+      const form = new FormData();
+      form.append('file', wav, 'recording.wav');
+      form.append('language', rec.language);
+      form.append('hints', rec.hints);
+      const result = await post<{ ok: boolean; text: string; empty?: boolean; engine?: string }>('/api/voice/transcribe', form);
+      text = String(result.text || '').trim();
       setTranscribing(false);
       setInterimText('');
       if (!text) {
@@ -425,14 +387,8 @@ export function useVoice(defaults: { language?: string; voice?: string; hints?: 
       sink.gain.value = 0;
       const language = languageRef.current === 'en' ? 'en' : 'fa';
       const hints = hintsRef.current || '';
-      let ws: WebSocket | null = null;
-      let wsFailed = false;
-      try {
-        ws = new WebSocket(streamUrl(language, hints));
-        ws.binaryType = 'arraybuffer';
-      } catch {
-        wsFailed = true;
-      }
+      // Record-then-transcribe: capture the whole clip in the background first, then transcribe the full WAV once
+      // after stopping for higher accuracy (bundled faster-whisper). No streaming partials / interim WebSocket.
       const rec: RecorderState = {
         stream,
         context,
@@ -445,42 +401,10 @@ export function useVoice(defaults: { language?: string; voice?: string; hints?: 
         hints,
         owner,
         startedAt: Date.now(),
-        ws,
-        wsFailed,
+        ws: null,
+        wsFailed: true,
         finalResolver: null,
       };
-      if (ws) {
-        ws.onmessage = (event) => {
-          try {
-            const data = JSON.parse(String(event.data || '{}'));
-            if (data.type === 'partial') {
-              if (recorderRef.current === rec) setInterimText(String(data.text || ''));
-            } else if (data.type === 'final') {
-              const resolve = rec.finalResolver;
-              rec.finalResolver = null;
-              if (resolve) resolve(String(data.text || ''));
-            } else if (data.type === 'error') {
-              rec.wsFailed = true;
-              const resolve = rec.finalResolver;
-              rec.finalResolver = null;
-              if (resolve) resolve(null);
-            }
-          } catch {
-            /* ignore malformed partial */
-          }
-        };
-        ws.onerror = () => {
-          rec.wsFailed = true;
-          const resolve = rec.finalResolver;
-          rec.finalResolver = null;
-          if (resolve) resolve(null);
-        };
-        ws.onclose = () => {
-          const resolve = rec.finalResolver;
-          rec.finalResolver = null;
-          if (resolve) resolve(null);
-        };
-      }
       vadRef.current = { hasSpeech: false, lastVoiceAt: Date.now(), noiseFloor: 0.004 };
       processor.onaudioprocess = (event) => {
         if (recorderRef.current !== rec) return;
@@ -497,14 +421,6 @@ export function useVoice(defaults: { language?: string; voice?: string; hints?: 
           vad.lastVoiceAt = Date.now();
         } else if (!vad.hasSpeech) {
           vad.noiseFloor = Math.max(0.002, vad.noiseFloor * 0.92 + rms * 0.08);
-        }
-        if (rec.ws && rec.ws.readyState === WebSocket.OPEN && !rec.wsFailed) {
-          try {
-            const pcm = encodePcm16(resampleTo16k(copy, rec.sampleRate));
-            if (pcm.byteLength && rec.ws.bufferedAmount < 1_000_000) rec.ws.send(pcm);
-          } catch {
-            rec.wsFailed = true;
-          }
         }
       };
       source.connect(processor);

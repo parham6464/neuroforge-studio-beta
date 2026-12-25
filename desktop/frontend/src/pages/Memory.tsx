@@ -8,9 +8,21 @@ import { Badge, Button, EmptyState, ErrorNotice, Field, Modal, PageHeader } from
 
 const KINDS = ['decision', 'architecture', 'failure', 'preference', 'note'];
 
+interface NeuroforgeMemoryDoc {
+  id: string;
+  title: string;
+  kind: string;
+  date: string;
+  body: string;
+  relative: string;
+  project_id?: string;
+  project_name?: string;
+}
+
 export function MemoryPage() {
   const { selectedProject, selectedProjectId, refreshProjects, setSelectedProjectId, notify } = useStudio();
   const [entries, setEntries] = useState<MemoryEntry[]>([]);
+  const [nfDocs, setNfDocs] = useState<NeuroforgeMemoryDoc[]>([]);
   const [query, setQuery] = useState('');
   const [error, setError] = useState('');
   const [addOpen, setAddOpen] = useState(false);
@@ -21,13 +33,19 @@ export function MemoryPage() {
   const load = useCallback(async () => {
     if (!selectedProjectId) {
       setEntries([]);
+      setNfDocs([]);
       return;
     }
     try {
       const params = new URLSearchParams();
       if (query.trim()) params.set('q', query.trim());
       params.set('include_shared', '1');
-      setEntries(await get<MemoryEntry[]>(`/api/projects/${selectedProjectId}/memory?${params.toString()}`));
+      const [studioEntries, nfPayload] = await Promise.all([
+        get<MemoryEntry[]>(`/api/projects/${selectedProjectId}/memory?${params.toString()}`),
+        get<{ items: NeuroforgeMemoryDoc[] }>(`/api/projects/${selectedProjectId}/memory/neuroforge?${params.toString()}`),
+      ]);
+      setEntries(studioEntries);
+      setNfDocs(nfPayload.items || []);
       setError('');
     } catch (err) {
       setError(formatError(err));
@@ -136,6 +154,34 @@ export function MemoryPage() {
           <input className="input grow" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search decisions, architecture notes, failures..." aria-label="Search project memory" style={{ minWidth: 220 }} />
           <Badge tone="neutral">{entries.length} entry(s)</Badge>
         </div>
+      </div>
+
+      <div className="card" style={{ marginBottom: 14 }} data-testid="memory-neuroforge-section">
+        <div className="row-between" style={{ alignItems: 'center', marginBottom: 8, gap: 10, flexWrap: 'wrap' }}>
+          <div>
+            <strong>NeuroForge memory · حافظهٔ NeuroForge</strong>
+            <div className="text-xs text-muted">Documents saved by chat agents through NeuroForge MCP (<span className="mono">record_decision</span> / memory tools) in <span className="mono">.neuroforge/memory</span> — ADRs, lessons, sessions and notes, shown read-only.</div>
+          </div>
+          <Badge tone="info">{nfDocs.length} doc(s)</Badge>
+        </div>
+        {!nfDocs.length ? (
+          <p className="text-sm text-muted" style={{ margin: 0 }}>{query ? 'No NeuroForge memory documents match this search.' : 'No NeuroForge memory documents yet for this project. When an agent saves a decision or note to memory during chat it appears here automatically.'}</p>
+        ) : (
+          <div className="nf-memory-list" style={{ marginTop: 6 }}>
+            {nfDocs.map((doc) => (
+              <article className="nf-memory-card" key={`${doc.id}-${doc.relative}`} data-testid="memory-page-neuroforge-card">
+                <div className="row-wrap" style={{ marginBottom: 4 }}>
+                  <Badge tone="info">{doc.kind || 'memory'}</Badge>
+                  <Badge tone="outline">{doc.id}</Badge>
+                  {doc.date && <span className="text-xs text-muted">{doc.date}</span>}
+                </div>
+                <strong className="nf-memory-title">{doc.title}</strong>
+                <p className="text-sm break" style={{ whiteSpace: 'pre-wrap', margin: '6px 0' }}>{doc.body || '—'}</p>
+                <div className="text-xs text-muted mono">{doc.relative}</div>
+              </article>
+            ))}
+          </div>
+        )}
       </div>
 
       {!entries.length ? (

@@ -35,6 +35,39 @@ if (-not $SkipInstall) {
 $version = & $py -c "import neuroforge; print(neuroforge.__version__)"
 if ($LASTEXITCODE -ne 0) { throw 'Could not import NeuroForge in the build venv' }
 Write-Host "[build_runtime] NeuroForge $version from $NeuroForgeSource"
+# Stage bundled faster-whisper models (base = fast default, small = higher accuracy) so the frozen runtime is self-contained.
+foreach ($modelName in @('base', 'small')) {
+    $modelDir = Join-Path $root "runtime\models\faster-whisper-$modelName"
+    if (-not (Test-Path (Join-Path $modelDir 'model.bin'))) {
+        $srcModel = [Environment]::GetEnvironmentVariable("STUDIO_WHISPER_${modelName}_SOURCE")
+        if (-not $srcModel) {
+            foreach ($rootCache in @((Join-Path $env:USERPROFILE "ai-video\cache\huggingface"), 'D:\ai-video\cache\huggingface')) {
+                $snap = Join-Path $rootCache "models--Systran--faster-whisper-$modelName\snapshots"
+                if (Test-Path $snap) {
+                    $latest = Get-ChildItem $snap -Directory | Select-Object -First 1
+                    if ($latest) { $srcModel = $latest.FullName; break }
+                }
+            }
+        }
+        New-Item -ItemType Directory -Force -Path $modelDir | Out-Null
+        if ($srcModel -and (Test-Path (Join-Path $srcModel 'model.bin'))) {
+            Write-Host "[build_runtime] Staging faster-whisper-$modelName model from $srcModel"
+            Copy-Item (Join-Path $srcModel 'model.bin') $modelDir -Force
+            foreach ($f in @('config.json','tokenizer.json','vocabulary.txt','preprocessor_config.json')) {
+                $srcF = Join-Path $srcModel $f
+                if (Test-Path $srcF) { Copy-Item $srcF $modelDir -Force }
+            }
+        } else {
+            Write-Host "[build_runtime] Downloading faster-whisper-$modelName model (Hugging Face)..."
+            $base = "https://huggingface.co/Systran/faster-whisper-$modelName/resolve/main"
+            foreach ($f in @('config.json','tokenizer.json','vocabulary.txt','model.bin')) {
+                Invoke-WebRequest -Uri "$base/$f" -OutFile (Join-Path $modelDir $f) -UseBasicParsing
+            }
+        }
+    }
+    $modelSizeMb = [math]::Round(((Get-ChildItem $modelDir -File | Measure-Object Length -Sum).Sum) / 1MB, 1)
+    Write-Host "[build_runtime] Bundled faster-whisper-$modelName model staged ($modelSizeMb MB)"
+}
 if (Test-Path (Join-Path $root 'runtime-dist')) { Remove-Item -Recurse -Force (Join-Path $root 'runtime-dist') }
 if (Test-Path (Join-Path $root 'build\pyinstaller')) { Remove-Item -Recurse -Force (Join-Path $root 'build\pyinstaller') }
 & $py -m PyInstaller --noconfirm --clean --distpath (Join-Path $root 'runtime-dist') --workpath (Join-Path $root 'build\pyinstaller') (Join-Path $root 'packaging\runtime.spec')

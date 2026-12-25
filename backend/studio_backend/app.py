@@ -5,7 +5,11 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import json
 import mimetypes
+import os
+import subprocess
+import threading
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -18,6 +22,9 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__, agent_avatars, vault
+from . import gitflow as gfi
+from . import integrations as integration_hub
+from . import nce as nce_engine
 from .config import Settings
 from .store import StudioStore
 from .voice import VoiceUnavailable
@@ -248,6 +255,308 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def create_snapshot(project_id: str, payload: dict[str, Any] = Body(...)) -> list[dict[str, Any]]:
         return store.create_snapshot(project_id, [str(item) for item in (payload.get("paths") or [])], str(payload.get("note") or ""))
 
+    @app.get("/api/projects/{project_id}/graph")
+    def project_graph(project_id: str, refresh: bool = True, diff: str = "", max_nodes: int = 300) -> dict[str, Any]:
+        return store.project_graph(project_id, refresh=refresh, diff_text=diff, max_nodes=max_nodes)
+
+    @app.get("/api/projects/{project_id}/git")
+    def project_git(project_id: str) -> dict[str, Any]:
+        return store.project_git(project_id)
+
+    @app.post("/api/projects/{project_id}/git/checkpoint")
+    def project_git_checkpoint(project_id: str, payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+        return store.project_git_checkpoint(project_id, str(payload.get("message") or ""))
+
+    @app.post("/api/projects/{project_id}/git/restore")
+    def project_git_restore(project_id: str, payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+        return store.project_git_restore(project_id, str(payload.get("ref") or ""), confirm=bool(payload.get("confirm")), keep_backup=bool(payload.get("keep_backup", True)))
+
+    @app.get("/api/projects/{project_id}/peig")
+    def project_peig(project_id: str, request: str = "") -> dict[str, Any]:
+        return store.project_peig_audit(project_id, request=request)
+
+    # ------------------------------------------------------------------ NCE (Code Environment: files, editor services, toolchain, run, debug, AI)
+    def _nce_project(project_id: str) -> Path:
+        return store._project_dir(project_id)
+
+    def _gh_token() -> str:
+        try:
+            env = store.resolve_env(None)
+            token = env.get("GITHUB_TOKEN") or env.get("GH_TOKEN") or ""
+            if token:
+                return token
+            for item in store.list_integrations():
+                if item.get("kind") == "github":
+                    secret = vault.get_secret(integration_hub.secret_target(str(item.get("id") or ""), "token"))
+                    if secret:
+                        return secret
+        except Exception:
+            pass
+        return ""
+
+    @app.get("/api/projects/{project_id}/nce/entries")
+    def nce_entries(project_id: str, include_hidden: bool = True) -> dict[str, Any]:
+        return nce_engine.list_entries(_nce_project(project_id), include_hidden=include_hidden)
+
+    @app.get("/api/projects/{project_id}/nce/file")
+    def nce_read_file(project_id: str, path: str) -> dict[str, Any]:
+        return nce_engine.read_file(_nce_project(project_id), path)
+
+    @app.put("/api/projects/{project_id}/nce/file")
+    def nce_save_file(project_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        return nce_engine.save_file(_nce_project(project_id), str(payload.get("path") or ""), str(payload.get("content") if payload.get("content") is not None else ""), expected_mtime=payload.get("expected_mtime"), create=bool(payload.get("create")))
+
+    @app.post("/api/projects/{project_id}/nce/entries")
+    def nce_create_entry(project_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        return nce_engine.create_entry(_nce_project(project_id), str(payload.get("path") or ""), kind=str(payload.get("kind") or "file"), content=str(payload.get("content") or ""))
+
+    @app.post("/api/projects/{project_id}/nce/rename")
+    def nce_rename_entry(project_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        return nce_engine.rename_entry(_nce_project(project_id), str(payload.get("from_path") or ""), str(payload.get("to_path") or ""))
+
+    @app.post("/api/projects/{project_id}/nce/delete")
+    def nce_delete_entry(project_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        return nce_engine.delete_entry(_nce_project(project_id), str(payload.get("path") or ""), confirm=bool(payload.get("confirm")))
+
+    @app.get("/api/projects/{project_id}/nce/search")
+    def nce_search(project_id: str, q: str = "", regex: bool = False, case_sensitive: bool = False, include: str = "", limit: int = 200) -> dict[str, Any]:
+        return nce_engine.search(_nce_project(project_id), q, regex=regex, case_sensitive=case_sensitive, include=include, limit=max(1, min(int(limit or 200), 500)))
+
+    @app.get("/api/projects/{project_id}/nce/definition")
+    def nce_definition(project_id: str, symbol: str = "") -> dict[str, Any]:
+        return nce_engine.definition(_nce_project(project_id), symbol)
+
+    @app.get("/api/projects/{project_id}/nce/references")
+    def nce_references(project_id: str, symbol: str = "") -> dict[str, Any]:
+        return nce_engine.references(_nce_project(project_id), symbol)
+
+    @app.post("/api/projects/{project_id}/nce/diagnostics")
+    def nce_diagnostics(project_id: str, payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+        content = payload.get("content")
+        return nce_engine.diagnostics(_nce_project(project_id), str(payload.get("path") or ""), content=str(content) if content is not None else None)
+
+    @app.post("/api/projects/{project_id}/nce/format")
+    def nce_format(project_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        return nce_engine.format_code(_nce_project(project_id), str(payload.get("path") or ""), str(payload.get("content") or ""))
+
+    @app.get("/api/projects/{project_id}/nce/toolchain")
+    def nce_toolchain(project_id: str, refresh: bool = False) -> dict[str, Any]:
+        return nce_engine.discover_toolchain(_nce_project(project_id), refresh=refresh)
+
+    @app.post("/api/projects/{project_id}/nce/toolchain/config")
+    def nce_toolchain_config(project_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        return nce_engine.save_toolchain_config(_nce_project(project_id), payload)
+
+    @app.post("/api/projects/{project_id}/nce/toolchain/assistant")
+    def nce_toolchain_assistant(project_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        return nce_engine.toolchain_assistant(_nce_project(project_id), str(payload.get("text") or ""))
+
+    @app.get("/api/projects/{project_id}/nce/run-configs")
+    def nce_run_configs(project_id: str) -> dict[str, Any]:
+        return nce_engine.run_configs(_nce_project(project_id))
+
+    @app.post("/api/projects/{project_id}/nce/run")
+    def nce_run(project_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        return nce_engine.run_project(_nce_project(project_id), str(payload.get("run_id") or ""), custom_command=str(payload.get("custom_command") or ""))
+
+    @app.get("/api/projects/{project_id}/nce/run/{run_id}")
+    def nce_run_status(project_id: str, run_id: str, from_index: int = 0) -> dict[str, Any]:
+        store.get_project(project_id)
+        return nce_engine.PROCESSES.status(run_id, from_index=from_index)
+
+    @app.post("/api/projects/{project_id}/nce/run/{run_id}/stop")
+    def nce_run_stop(project_id: str, run_id: str) -> dict[str, Any]:
+        store.get_project(project_id)
+        return nce_engine.PROCESSES.stop(run_id)
+
+    @app.post("/api/projects/{project_id}/nce/debug/start")
+    def nce_debug_start(project_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        breakpoints = payload.get("breakpoints") if isinstance(payload.get("breakpoints"), list) else []
+        args = payload.get("args") if isinstance(payload.get("args"), list) else []
+        return nce_engine.PROCESSES.start_debug(_nce_project(project_id), str(payload.get("file") or ""), breakpoints=breakpoints, args=args, auto_continue=bool(payload.get("auto_continue", True)))
+
+    @app.post("/api/projects/{project_id}/nce/debug/command")
+    def nce_debug_command(project_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        store.get_project(project_id)
+        return nce_engine.PROCESSES.debug_command(str(payload.get("session_id") or ""), str(payload.get("command") or ""))
+
+    @app.post("/api/projects/{project_id}/nce/ai")
+    def nce_ai(project_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        store.get_project(project_id)
+        return store.nce_ai_edit(project_id, str(payload.get("path") or ""), str(payload.get("content") or ""), str(payload.get("instruction") or ""), mode=str(payload.get("mode") or "edit"), selection=str(payload.get("selection") or ""), language=str(payload.get("language") or "text"))
+
+    @app.websocket("/api/projects/{project_id}/terminal")
+    async def nce_terminal(websocket: WebSocket, project_id: str) -> None:
+        if settings.token:
+            supplied = websocket.query_params.get("token") or websocket.headers.get("x-studio-token") or ""
+            if supplied != settings.token:
+                await websocket.close(code=4401)
+                return
+        try:
+            project_dir = _nce_project(project_id)
+        except Exception as exc:  # noqa: BLE001
+            await websocket.close(code=4404)
+            _ = exc
+            return
+        await websocket.accept()
+        shell_cmd = ["cmd.exe", "/Q", "/K"] if os.name == "nt" else ["/bin/bash"]
+        env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
+        try:
+            shell = subprocess.Popen(shell_cmd, cwd=str(project_dir), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", bufsize=1, env=env)
+        except Exception as exc:  # noqa: BLE001
+            await websocket.send_json({"type": "output", "data": f"Could not start shell: {exc}"})
+            await websocket.close()
+            return
+        loop = asyncio.get_running_loop()
+        queue: asyncio.Queue[str] = asyncio.Queue()
+
+        def _pump() -> None:
+            try:
+                assert shell.stdout is not None
+                for line in shell.stdout:
+                    loop.call_soon_threadsafe(queue.put_nowait, line.rstrip("\r\n"))
+            except Exception:
+                pass
+            loop.call_soon_threadsafe(queue.put_nowait, "__SHELL_EXIT__")
+
+        threading.Thread(target=_pump, daemon=True).start()
+
+        async def _sender() -> None:
+            while True:
+                item = await queue.get()
+                if item == "__SHELL_EXIT__":
+                    await websocket.send_json({"type": "exit"})
+                    break
+                await websocket.send_json({"type": "output", "data": item})
+
+        sender = asyncio.create_task(_sender())
+        await websocket.send_json({"type": "ready", "cwd": str(project_dir), "shell": "cmd.exe" if os.name == "nt" else "bash", "note": "Real shell process connected to the project folder. Full-screen TUI apps may be limited; line commands, tests, package managers and scripts run natively."})
+        if os.name == "nt":
+            try:
+                shell.stdin.write("chcp 65001>nul\r\n")
+                shell.stdin.flush()
+            except Exception:
+                pass
+        try:
+            while True:
+                raw = await websocket.receive_text()
+                try:
+                    message = json.loads(raw)
+                except Exception:
+                    message = {"type": "input", "line": raw}
+                if message.get("type") == "input":
+                    line = str(message.get("line") or "")
+                    if shell.poll() is not None or shell.stdin is None:
+                        await websocket.send_json({"type": "output", "data": "[shell has exited]"})
+                        continue
+                    if len(line) > 4000:
+                        await websocket.send_json({"type": "output", "data": "[command too long]"})
+                        continue
+                    try:
+                        shell.stdin.write(line + "\r\n")
+                        shell.stdin.flush()
+                    except Exception as exc:  # noqa: BLE001
+                        await websocket.send_json({"type": "output", "data": f"[write error: {exc}]"})
+                elif message.get("type") == "ping":
+                    await websocket.send_json({"type": "pong"})
+        except WebSocketDisconnect:
+            pass
+        except Exception:
+            pass
+        finally:
+            sender.cancel()
+            try:
+                if shell.poll() is None:
+                    shell.terminate()
+            except Exception:
+                pass
+
+    # ------------------------------------------------------------------ GitFlow Intelligence (GFI)
+    @app.get("/api/projects/{project_id}/gitflow")
+    def gfi_overview(project_id: str) -> dict[str, Any]:
+        return gfi.rich_overview(_nce_project(project_id), github_token=_gh_token())
+
+    @app.post("/api/projects/{project_id}/gitflow/init")
+    def gfi_init(project_id: str, payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+        return gfi.init_repo(_nce_project(project_id), confirm=bool(payload.get("confirm")))
+
+    @app.get("/api/projects/{project_id}/gitflow/terms")
+    def gfi_terms(project_id: str) -> dict[str, Any]:
+        store.get_project(project_id)
+        return gfi.terms()
+
+    @app.get("/api/projects/{project_id}/gitflow/branches")
+    def gfi_branches(project_id: str) -> dict[str, Any]:
+        return gfi.branches(_nce_project(project_id))
+
+    @app.post("/api/projects/{project_id}/gitflow/branches")
+    def gfi_branch_action(project_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        return gfi.branch_action(_nce_project(project_id), str(payload.get("action") or ""), str(payload.get("name") or ""), base=str(payload.get("base") or ""), confirm=bool(payload.get("confirm")), force=bool(payload.get("force")))
+
+    @app.get("/api/projects/{project_id}/gitflow/compare")
+    def gfi_compare(project_id: str, base: str = "", head: str = "") -> dict[str, Any]:
+        return gfi.compare(_nce_project(project_id), base, head)
+
+    @app.post("/api/projects/{project_id}/gitflow/merge")
+    def gfi_merge(project_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        return gfi.merge(_nce_project(project_id), str(payload.get("source") or ""), str(payload.get("target") or ""), confirm=bool(payload.get("confirm")), message=str(payload.get("message") or ""))
+
+    @app.get("/api/projects/{project_id}/gitflow/history")
+    def gfi_history(project_id: str, limit: int = 30, file: str = "") -> dict[str, Any]:
+        return gfi.history(_nce_project(project_id), limit=limit, file=file)
+
+    @app.get("/api/projects/{project_id}/gitflow/blame")
+    def gfi_blame(project_id: str, file: str) -> dict[str, Any]:
+        return gfi.blame(_nce_project(project_id), file)
+
+    @app.get("/api/projects/{project_id}/gitflow/file-diff")
+    def gfi_file_diff(project_id: str, path: str, base: str = "", head: str = "") -> dict[str, Any]:
+        return gfi.diff_file(_nce_project(project_id), path, base=base, head=head)
+
+    @app.get("/api/projects/{project_id}/gitflow/contributors")
+    def gfi_contributors(project_id: str) -> dict[str, Any]:
+        return gfi.contributors_summary(_nce_project(project_id), limit=25)
+
+    @app.get("/api/projects/{project_id}/gitflow/contributor")
+    def gfi_contributor(project_id: str, who: str, limit: int = 20) -> dict[str, Any]:
+        return gfi.contributor_detail(_nce_project(project_id), who, limit=limit)
+
+    @app.get("/api/projects/{project_id}/gitflow/sync")
+    def gfi_sync_preview(project_id: str) -> dict[str, Any]:
+        return gfi.sync_preview(_nce_project(project_id))
+
+    @app.post("/api/projects/{project_id}/gitflow/sync")
+    def gfi_sync_action(project_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        return gfi.sync_action(_nce_project(project_id), str(payload.get("action") or ""), confirm=bool(payload.get("confirm")), remote=str(payload.get("remote") or "origin"))
+
+    @app.get("/api/projects/{project_id}/gitflow/stash")
+    def gfi_stash_list(project_id: str) -> dict[str, Any]:
+        return gfi.stash_list(_nce_project(project_id))
+
+    @app.post("/api/projects/{project_id}/gitflow/stash")
+    def gfi_stash_action(project_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        return gfi.stash_action(_nce_project(project_id), str(payload.get("action") or ""), message=str(payload.get("message") or ""), index=int(payload.get("index") or 0), confirm=bool(payload.get("confirm")))
+
+    @app.post("/api/projects/{project_id}/gitflow/commit")
+    def gfi_commit(project_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        return gfi.commit_action(_nce_project(project_id), str(payload.get("message") or ""), confirm=bool(payload.get("confirm")))
+
+    @app.post("/api/projects/{project_id}/gitflow/recovery")
+    def gfi_recovery(project_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        return gfi.recovery_action(_nce_project(project_id), str(payload.get("action") or ""), ref=str(payload.get("ref") or ""), path=str(payload.get("path") or ""), confirm=bool(payload.get("confirm")), message=str(payload.get("message") or ""), keep_backup=bool(payload.get("keep_backup", True)))
+
+    @app.post("/api/projects/{project_id}/gitflow/assistant")
+    def gfi_assistant(project_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        return gfi.assistant(_nce_project(project_id), str(payload.get("text") or ""), github_token=_gh_token())
+
+    @app.get("/api/projects/{project_id}/gitflow/github/pulls")
+    def gfi_github_pulls(project_id: str, state: str = "open", limit: int = 20) -> dict[str, Any]:
+        return gfi.github_pulls(_nce_project(project_id), token=_gh_token(), state=state, limit=limit)
+
+    @app.get("/api/projects/{project_id}/gitflow/github/pulls/{number}")
+    def gfi_github_pull_detail(project_id: str, number: int) -> dict[str, Any]:
+        return gfi.github_pull_detail(_nce_project(project_id), number, token=_gh_token())
+
     @app.get("/api/projects/{project_id}/approvals")
     def list_approvals(project_id: str) -> list[dict[str, Any]]:
         store.get_project(project_id)
@@ -264,6 +573,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/projects/{project_id}/memory")
     def list_memory(project_id: str, q: str | None = None, include_shared: bool = False) -> list[dict[str, Any]]:
         return store.list_memory(project_id, q, include_shared=include_shared)
+
+    @app.get("/api/projects/{project_id}/memory/neuroforge")
+    def project_neuroforge_memory(project_id: str, q: str | None = None) -> dict[str, Any]:
+        return store.neuroforge_memory(project_id, q or "")
+
+    @app.get("/api/memory/overview")
+    def memory_overview(project_id: str | None = None, q: str | None = None) -> dict[str, Any]:
+        return store.memory_overview(project_id, q or "")
 
     @app.post("/api/projects/{project_id}/memory")
     def add_memory(project_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:

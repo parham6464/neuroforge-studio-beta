@@ -16,6 +16,7 @@ import os
 import re
 import shutil
 import sys
+import tempfile
 import threading
 import time
 import wave
@@ -278,6 +279,14 @@ class VoiceService:
         self._downloads: dict[str, dict[str, Any]] = {}
         self._models: dict[str, Any] = {}
         self._models_lock = threading.Lock()
+        self._whisper_model: Any = None
+        self._whisper_lock = threading.Lock()
+        self._whisper_dirs = self._find_whisper_dirs()
+        preferred = os.environ.get("STUDIO_WHISPER_MODEL", "base").strip().lower()
+        if preferred not in {"base", "small"}:
+            preferred = "base"
+        self._whisper_name = preferred if preferred in self._whisper_dirs else ("base" if "base" in self._whisper_dirs else ("small" if "small" in self._whisper_dirs else ""))
+        self._whisper_dir = self._whisper_dirs.get(self._whisper_name)
         self._tts_cache: OrderedDict[str, bytes] = OrderedDict()
         self._tts_cache_lock = threading.Lock()
         if self.auto_download:
@@ -382,6 +391,95 @@ class VoiceService:
             state["downloading"] = False
 
     # ------------------------------------------------------------------ status
+    # -------------------------------------------- bundled faster-whisper (record-then-transcribe)
+    def _find_whisper_dirs(self) -> dict[str, Path]:
+        """Locate bundled faster-whisper models (PyInstaller _MEIPASS or repo runtime/models). No external path reference at runtime."""
+        found: dict[str, Path] = {}
+        roots: list[Path] = []
+        if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+            roots.append(Path(sys._MEIPASS) / "models")
+        roots.append(Path(__file__).resolve().parents[2] / "runtime" / "models")
+        roots.append(self.data_dir / "voice-models")
+        for name in ("base", "small"):
+            override = os.environ.get(f"STUDIO_WHISPER_{name.upper()}_DIR") or (os.environ.get("STUDIO_WHISPER_MODEL_DIR") if getattr(self, "_whisper_name", None) == name else "")
+            candidates: list[Path] = ([Path(override)] if override else []) + [root / f"faster-whisper-{name}" for root in roots]
+            for cand in candidates:
+                try:
+                    if (cand / "model.bin").is_file() and (cand / "tokenizer.json").is_file() and (cand / "config.json").is_file():
+                        found[name] = cand
+                        break
+                except OSError:
+                    continue
+        return found
+
+    def _whisper_available(self) -> bool:
+        if self._whisper_dir is None:
+            return False
+        try:
+            import ctranslate2  # type: ignore  # noqa: F401
+            import faster_whisper  # type: ignore  # noqa: F401
+            return True
+        except Exception:
+            return False
+
+    def _get_whisper_model(self) -> Any:
+        if self._whisper_model is not None:
+            return self._whisper_model
+        with self._whisper_lock:
+            if self._whisper_model is not None:
+                return self._whisper_model
+            if self._whisper_dir is None:
+                raise VoiceUnavailable("Bundled speech model is missing from this build.")
+            from faster_whisper import WhisperModel  # type: ignore
+
+            threads = max(2, min(8, os.cpu_count() or 4))
+            self._whisper_model = WhisperModel(str(self._whisper_dir), device="cpu", compute_type="int8", cpu_threads=threads, local_files_only=True)
+            return self._whisper_model
+
+    def _transcribe_whisper(self, audio: bytes, *, filename: str, lang: str, hints: str, started: float) -> dict[str, Any]:
+        model = self._get_whisper_model()
+        suffix = Path(filename or "recording.wav").suffix.lower() or ".wav"
+        if suffix not in {".wav", ".webm", ".ogg", ".mp3", ".m4a", ".mp4", ".flac"}:
+            suffix = ".wav"
+        tmp_path = ""
+        try:
+            with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as handle:
+                handle.write(audio)
+                tmp_path = handle.name
+            language = None if lang not in {"fa", "en"} else lang
+            segments, info = model.transcribe(
+                tmp_path,
+                language=language,
+                beam_size=5,
+                vad_filter=True,
+                condition_on_previous_text=False,
+                initial_prompt=(hints[:300] or None),
+            )
+            parts = [str(getattr(seg, "text", "") or "").strip() for seg in segments]
+            raw_text = " ".join(part for part in parts if part).strip()
+            detected = str(getattr(info, "language", None) or lang or "fa")
+            text = postprocess_transcript(raw_text, detected[:2] if detected[:2] in {"fa", "en"} else lang, hints)
+            return {
+                "ok": True,
+                "text": text,
+                "empty": not bool(text),
+                "language": detected,
+                "requested_language": lang,
+                "language_probability": round(float(getattr(info, "language_probability", 0.0) or 0.0), 3),
+                "engine": f"faster-whisper-{self._whisper_name}",
+                "model": f"faster-whisper-{self._whisper_name} (int8, CPU, bundled)",
+                "filename": filename,
+                "duration_ms": int((time.perf_counter() - started) * 1000),
+                "audio_seconds": round(float(getattr(info, "duration", 0.0) or 0.0), 2),
+                "mode": "record_then_transcribe",
+            }
+        finally:
+            if tmp_path:
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
+
     def status(self) -> dict[str, Any]:
         models: dict[str, Any] = {}
         ready: list[str] = []
@@ -412,15 +510,20 @@ class VoiceService:
             tts_ok = True
         except Exception:
             tts_ok = False
+        whisper_ok = self._whisper_available()
+        home_env = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "NeuroForge Studio Beta" / "resources" / "runtime" / "_MEI"
+        _ = home_env
         return {
             "languages": ["fa", "en"],
             "stt": {
-                "engine": "vosk-local",
-                "available": engine_ok and bool(ready),
-                "engine_installed": engine_ok,
-                "ready_languages": ready,
+                "engine": f"faster-whisper-{self._whisper_name}" if whisper_ok else "vosk-local",
+                "available": bool(whisper_ok or (engine_ok and bool(ready))),
+                "engine_installed": bool(whisper_ok or engine_ok),
+                "ready_languages": ["fa", "en"] if whisper_ok else ready,
                 "models": models,
-                "note": "Local offline speech recognition. Models download once and stay on this computer.",
+                "mode": "record_then_transcribe" if whisper_ok else "vosk-full-recording-fallback",
+                "whisper": {"available": whisper_ok, "engine": "faster-whisper", "model": self._whisper_name, "bundled": True, "bundled_models": sorted(self._whisper_dirs), "path": str(self._whisper_dir) if self._whisper_dir else "", "mode": "record_then_transcribe", "note": "ضبط در پس‌زمینه انجام می‌شود و متن کامل پس از پایان ضبط با مدل bundled (int8 روی CPU) استخراج می‌شود؛ هیچ ارجاعی به مسیر بیرونی لازم نیست. مدل base پیش‌فرض سریع است و با STUDIO_WHISPER_MODEL=small مدل دقیق‌تر bundled استفاده می‌شود."},
+                "note": "Local offline speech recognition. Recording happens in the background and the full clip is transcribed right after you stop, for higher accuracy.",
             },
             "tts": {
                 "engine": "edge-tts" if tts_ok else "browser-speechSynthesis",
@@ -450,6 +553,18 @@ class VoiceService:
         lang = (language or "fa").lower()[:2]
         if lang not in VOSK_MODELS:
             raise VoiceUnavailable("Only Persian (fa) and English (en) speech recognition are supported.")
+        if not audio:
+            raise VoiceUnavailable("Empty recording.")
+        if self._whisper_available():
+            try:
+                return self._transcribe_whisper(audio, filename=filename, lang=lang, hints=hints, started=started)
+            except Exception as exc:  # noqa: BLE001
+                # Fall through to Vosk only if it is installed and ready; otherwise report honestly.
+                fallback_error = f"{type(exc).__name__}: {exc}"
+                try:
+                    import vosk  # type: ignore  # noqa: F401
+                except Exception:
+                    raise VoiceUnavailable(f"Speech recognition failed: {fallback_error[:200]}") from exc
         try:
             import vosk  # type: ignore  # noqa: F401
         except Exception as exc:

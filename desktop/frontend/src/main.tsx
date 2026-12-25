@@ -8,6 +8,7 @@ import './v2.css';
 import './v3.css';
 import './theme.css';
 import './avatars.css';
+import './graph.css';
 
 let initialTheme: 'dark' | 'light' = 'dark';
 try {

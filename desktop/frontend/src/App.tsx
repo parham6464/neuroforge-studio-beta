@@ -21,6 +21,7 @@ import {
   LayoutGrid,
   MessagesSquare,
   Mic,
+  Network,
   Moon,
   PlugZap,
   Plus,
@@ -50,6 +51,10 @@ import { KarenPage } from './pages/Karen';
 import { OperationsPage } from './pages/Operations';
 import { ConnectorsPage } from './pages/Connectors';
 import { EnvVaultPage } from './pages/EnvVault';
+import { GraphPage } from './pages/Graph';
+import { CodeEnvironmentPage } from './pages/CodeEnvironment';
+import { GitFlowPage } from './pages/GitFlow';
+import { Code2 as CodePageIcon, GitBranch as GitFlowIcon } from 'lucide-react';
 import { ReferencesPage } from './pages/References';
 import { SchedulesPage } from './pages/Schedules';
 import { BrowserPage } from './pages/Browser';
@@ -65,6 +70,9 @@ const PRIMARY_RAIL: RailItem[] = [
   { id: 'workspace', label: 'Workspace · chat, voice, files', short: 'Chat', icon: MessagesSquare },
   { id: 'karen', label: 'Karen · Super Agent HUD', short: 'Karen', icon: Crown },
   { id: 'operations', label: 'Operations · terminal grid', short: 'Ops', icon: Terminal },
+  { id: 'graph', label: 'Causal graph · dependency map and blast radius', short: 'Graph', icon: Network },
+  { id: 'code', label: 'Code Environment · editor, terminal, run & debug', short: 'Code', icon: CodePageIcon },
+  { id: 'gitflow', label: 'GitFlow · simple Git and GitHub', short: 'Git', icon: GitFlowIcon },
   { id: 'agents', label: 'Agents', short: 'Agents', icon: Bot },
   { id: 'hub', label: 'Universal AI Hub · model backends', short: 'AI Hub', icon: PlugZap },
   { id: 'connectors', label: 'Integrations & coworker tools', short: 'Tools', icon: Cable },
@@ -319,6 +327,9 @@ export default function App() {
               {page === 'hub' && <AIHubPage />}
               {page === 'connectors' && <ConnectorsPage />}
               {page === 'env' && <EnvVaultPage />}
+              {page === 'graph' && <GraphPage />}
+              {page === 'code' && <CodeEnvironmentPage />}
+              {page === 'gitflow' && <GitFlowPage />}
               {page === 'references' && <ReferencesPage />}
               {page === 'schedules' && <SchedulesPage />}
               {page === 'browser' && <BrowserPage />}

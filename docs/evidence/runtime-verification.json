@@ -4,7 +4,10 @@
     "version": true,
     "engine_identity": true,
     "cli_plan_persian_json": true,
-    "mcp_stdio_19_tools": true,
+    "mcp_stdio_34_tools": true,
+    "mcp_gvei_tool_call": true,
+    "mcp_gpci_tool_call": true,
+    "mcp_qep_tool_call": true,
     "mcp_real_tool_call": true,
     "mcp_ere_tool_call": true,
     "frozen_ere_cli": true,
@@ -14,7 +17,8 @@
     "frozen_mcp_command": true,
     "static_ui_served": true,
     "static_mobile_pwa_served": true,
-    "voice_engines_loaded": true
+    "voice_engines_loaded": true,
+    "voice_whisper_bundled": true
   },
   "errors": [],
   "engine": {
@@ -26,36 +30,67 @@
     "tools": [
       "aeaf",
       "analyze",
+      "arch",
+      "cei",
+      "csae",
       "dsi",
+      "econ",
       "ere",
+      "git",
+      "gpci",
+      "graph",
+      "gvei",
       "impact",
       "improve",
       "inspect",
+      "knowledge",
       "maturity",
       "memory_search",
       "mission_status",
+      "observe",
+      "peig",
       "pesm",
       "plan",
       "pxi",
+      "qep",
       "record_decision",
       "repair",
+      "repro",
       "research_latest",
       "resume",
       "tech_recommend",
+      "trust",
+      "twin",
       "verify"
     ],
     "analyze_json_chars": 1092,
-    "ere_json_chars": 2931
+    "ere_json_chars": 2931,
+    "gvei_json_chars": 864,
+    "gpci_json_chars": 1685,
+    "qep_json_chars": 5465
   },
   "voice": {
-    "stt_engine": "vosk-local",
+    "stt_engine": "faster-whisper-base",
     "stt_engine_installed": true,
     "tts_engine": "edge-tts",
-    "voices": 8
+    "voices": 8,
+    "whisper": {
+      "available": true,
+      "engine": "faster-whisper",
+      "model": "base",
+      "bundled": true,
+      "bundled_models": [
+        "base",
+        "small"
+      ],
+      "path": "D:\\NeuroForge-Studio-Beta\\build\\runtime-tmp\\_MEI000021742\\models\\faster-whisper-base",
+      "mode": "record_then_transcribe",
+      "note": "ضبط در پس‌زمینه انجام می‌شود و متن کامل پس از پایان ضبط با مدل bundled (int8 روی CPU) استخراج می‌شود؛ هیچ ارجاعی به مسیر بیرونی لازم نیست. مدل base پیش‌فرض سریع است و با STUDIO_WHISPER_MODEL=small مدل دقیق‌تر bundled استفاده می‌شود."
+    }
   },
   "runtime_info": {
     "version": "2.0.0-beta.1",
     "source": "bundled-runtime",
-    "tools": 19
+    "tools": 34
   }
 }

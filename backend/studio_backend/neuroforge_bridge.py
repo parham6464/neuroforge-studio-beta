@@ -200,5 +200,22 @@ class NeuroForgeBridge:
     def assist(self, project_path: str, timeout: int = 60) -> dict[str, Any]:
         return self.run_json(["assist", "--project", project_path], cwd=project_path, timeout=timeout)
 
+    def graph(self, project_path: str, *, refresh: bool = True, diff: str = "", max_nodes: int = 300, timeout: int = 150) -> dict[str, Any]:
+        args = ["graph", "--project", project_path, "--max-nodes", str(max_nodes)]
+        if not refresh:
+            args.append("--no-build")
+        if diff:
+            args += ["--diff", diff[:80000]]
+        return self.run_json(args, cwd=project_path, timeout=timeout)
+
+    def git_status(self, project_path: str, timeout: int = 60) -> dict[str, Any]:
+        return self.run_json(["git", "status", "--project", project_path], cwd=project_path, timeout=timeout)
+
+    def peig(self, project_path: str, request: str = "", action: str = "audit", timeout: int = 180) -> dict[str, Any]:
+        args = ["peig", action, "--project", project_path]
+        if request:
+            args += ["--request", request]
+        return self.run_json(args, cwd=project_path, timeout=timeout)
+
     def benchmark_ai_first(self, project_path: str, runs: int = 3, timeout: int = 240) -> dict[str, Any]:
         return self.run_json(["benchmark-ai-first", "--project", project_path, "--runs", str(runs)], cwd=project_path, timeout=timeout)

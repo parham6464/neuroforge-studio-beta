@@ -620,5 +620,5 @@ def test_mcp_stdio_lists_neuroforge_tools(sample_project: Path) -> None:
     by_id = {item.get("id"): item for item in responses}
     assert by_id[1]["result"]["serverInfo"]["name"] == "neuroforge"
     tool_names = {tool["name"] for tool in by_id[2]["result"]["tools"]}
-    assert {"plan", "analyze", "impact", "verify", "dsi", "pesm", "aeaf", "pxi", "ere"}.issubset(tool_names)
-    assert len(tool_names) == 19
+    assert {"plan", "analyze", "impact", "verify", "dsi", "pesm", "aeaf", "pxi", "ere", "peig", "csae", "cei", "gvei", "gpci", "qep", "graph", "git", "observe", "trust", "twin", "knowledge", "repro", "arch", "econ"}.issubset(tool_names)
+    assert len(tool_names) == 34

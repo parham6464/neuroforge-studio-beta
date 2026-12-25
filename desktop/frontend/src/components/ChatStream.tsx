@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Bot, Check, Copy, History, Loader2, RefreshCw, Sparkles, Square, Volume2 } from 'lucide-react';
+import { AlertTriangle, Bot, Brain, Check, Copy, History, Loader2, RefreshCw, Sparkles, Square, Volume2 } from 'lucide-react';
 import { get } from '../lib/api';
 import { formatWhen } from '../lib/format';
 import type { Agent, Interaction, Message, Run } from '../lib/types';
@@ -8,6 +8,7 @@ import { AgentAvatar } from './AgentAvatar';
 import { AttachmentList } from './Attachments';
 import { InteractionCard } from './InteractionCard';
 import { MarkdownView } from './MarkdownView';
+import { MemoryViewer } from './MemoryViewer';
 import { RunPlanCard } from './RunPlanCard';
 import { TaskPanel } from './TaskPanel';
 
@@ -89,6 +90,7 @@ export function ChatStream({
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [interactions, setInteractions] = useState<Record<string, Interaction>>({});
   const [copiedId, setCopiedId] = useState('');
+  const [memoryOpen, setMemoryOpen] = useState(false);
   const pendingScrollRef = useRef<{ height: number; top: number } | null>(null);
   const lastRoomRef = useRef<string>('');
   const prevCountRef = useRef(0);
@@ -213,13 +215,16 @@ export function ChatStream({
         const artifact = message.artifact || {};
         const evidence = artifact.evidence || {};
         const ok = artifact.ok !== false;
+        const memoryActivity = artifact.action === 'memory-saved' ? { label: 'Memory saved', cls: 'memory' }
+          : artifact.action === 'memory-searched' ? { label: 'Memory checked', cls: 'memory' }
+            : artifact.action === 'memory-failed' ? { label: 'Memory failed', cls: 'memory failed' } : null;
         const activityMeta =
           artifact.action === 'team-dispatch' ? { label: 'تقسیم کار تیمی', cls: 'team' }
             : artifact.action === 'team-worker-start' ? { label: 'شروع کار تیمی', cls: 'worker' }
               : artifact.action === 'subagent-dispatch' ? { label: 'Subagent شروع شد', cls: 'subagent' }
                 : artifact.action === 'subagent-result' ? { label: ok ? 'Subagent تمام شد' : 'Subagent ناموفق', cls: ok ? 'done' : 'failed' }
                   : artifact.action === 'side-addition-ack' ? { label: 'افزوده به تسک فعال', cls: 'team' }
-                    : null;
+                    : memoryActivity;
         const recipient = agentLabel(agents, message.recipient_id);
         const embeddedInteractions: Interaction[] = [];
         const evidenceInteractions = Array.isArray(evidence.interactions) ? evidence.interactions : [];
@@ -276,7 +281,13 @@ export function ChatStream({
                   <strong>{message.sender_name}</strong>
                   {isKaren && <span className="nf-msg-role super">Super Agent</span>}
                   {agent && !isKaren && <span className="nf-msg-role">{agent.role}</span>}
-                  {activityMeta && <span className={`nf-msg-activity ${activityMeta.cls}`}>{activityMeta.label}</span>}
+                  {activityMeta && (memoryActivity ? (
+                    <button type="button" className={`nf-msg-activity ${activityMeta.cls} clickable`} onClick={() => setMemoryOpen(true)} title="View memory / مشاهدهٔ حافظه‌ها">
+                      <Brain size={11} aria-hidden="true" /> {activityMeta.label}
+                    </button>
+                  ) : (
+                    <span className={`nf-msg-activity ${activityMeta.cls}`}>{activityMeta.label}</span>
+                  ))}
                   {recipient && <span className="nf-msg-route">→ {recipient}</span>}
                   {isPeer && <span className={`nf-msg-kind ${message.kind}`}>{message.kind === 'handoff' ? 'handoff' : 'agent chat'}</span>}
                   {message.kind === 'report' && <span className="nf-msg-kind report">گزارش</span>}
@@ -332,6 +343,7 @@ export function ChatStream({
         </div>
       ))}
       {busy && <ThinkingIndicator label={busyLabel} run={activeRun} dark={dark} />}
+      {memoryOpen && <MemoryViewer open={memoryOpen} onClose={() => setMemoryOpen(false)} />}
     </div>
   );
 }

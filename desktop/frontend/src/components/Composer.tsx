@@ -1,10 +1,12 @@
 import { type ClipboardEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { AtSign, Loader2, Mic, Paperclip, Redo2, Send, Square, Undo2, Volume2, VolumeX, X } from 'lucide-react';
-import { formatError, post } from '../lib/api';
+import { createPortal } from 'react-dom';
+import { AtSign, Brain, Download, FileText, Film, Loader2, Mic, Paperclip, Play, Redo2, Send, Square, Undo2, Volume2, VolumeX, X, ZoomIn } from 'lucide-react';
+import { downloadFile, formatError, post, withToken } from '../lib/api';
 import type { Agent, Attachment, Message } from '../lib/types';
 import type { useVoice } from '../hooks/useVoice';
 import { formatBytes } from './Attachments';
 import { Button } from './ui';
+import { MemoryViewer } from './MemoryViewer';
 
 type VoiceController = ReturnType<typeof useVoice>;
 
@@ -54,6 +56,9 @@ export function Composer({
   const [undoCount, setUndoCount] = useState(0);
   const [redoCount, setRedoCount] = useState(0);
   const [mention, setMention] = useState<{ start: number; query: string; index: number } | null>(null);
+  const [previewAttachment, setPreviewAttachment] = useState<Attachment | null>(null);
+  const [memoryOpen, setMemoryOpen] = useState(false);
+  const [previewZoom, setPreviewZoom] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const handledAutoRef = useRef(0);
@@ -82,6 +87,7 @@ export function Composer({
     setText('');
     textRef.current = '';
     setAttachments([]);
+    setPreviewAttachment(null);
     setLocalError('');
     historyRef.current = [];
     redoRef.current = [];
@@ -300,14 +306,81 @@ export function Composer({
         </div>
       )}
       {attachments.length > 0 && (
-        <div className="nf-composer-attachments">
-          {attachments.map((item) => (
-            <span className="nf-pending-attachment" key={item.id}>
-              <Paperclip size={12} /> <span className="truncate">{item.name}</span> <small>{formatBytes(item.size)}</small>
-              <button type="button" aria-label={`Remove ${item.name}`} onClick={() => setAttachments((current) => current.filter((entry) => entry.id !== item.id))}><X size={12} /></button>
-            </span>
-          ))}
+        <div className="nf-composer-attachments nf-pending-grid" data-testid="pending-attachments" aria-label={`${attachments.length} attachment(s) ready to send`}>
+          {attachments.map((item) => {
+            const mediaUrl = withToken(item.url);
+            const kind = item.kind || (String(item.mime || '').startsWith('image/') ? 'image' : String(item.mime || '').startsWith('video/') ? 'video' : String(item.mime || '').startsWith('audio/') ? 'audio' : 'file');
+            return (
+              <div className={`nf-pending-card nf-pending-${kind}`} key={item.id} data-testid="pending-attachment-card" data-kind={kind} data-name={item.name}>
+                <button
+                  type="button"
+                  className="nf-pending-preview"
+                  title={`Open preview: ${item.name}`}
+                  aria-label={`Preview ${item.name}`}
+                  onClick={() => {
+                    if (kind === 'image' || kind === 'video' || kind === 'audio') {
+                      setPreviewZoom(false);
+                      setPreviewAttachment(item);
+                    } else {
+                      window.open(mediaUrl, '_blank', 'noopener');
+                    }
+                  }}
+                >
+                  {kind === 'image' && <img src={mediaUrl} alt={item.name} loading="lazy" />}
+                  {kind === 'video' && (
+                    <>
+                      <video src={mediaUrl} muted preload="metadata" />
+                      <span className="nf-pending-play"><Play size={15} /></span>
+                    </>
+                  )}
+                  {kind === 'audio' && <span className="nf-pending-file-icon"><Volume2 size={18} /></span>}
+                  {kind === 'file' && <span className="nf-pending-file-icon">{/pdf$/i.test(item.name) ? <FileText size={18} /> : <Paperclip size={18} />}</span>}
+                  {kind === 'image' && <span className="nf-pending-zoom"><ZoomIn size={12} /></span>}
+                </button>
+                <div className="nf-pending-meta">
+                  <strong className="truncate" title={item.name}>{item.name}</strong>
+                  <small>{kind.toUpperCase()} · {formatBytes(item.size)}</small>
+                </div>
+                <button
+                  type="button"
+                  className="nf-pending-remove"
+                  aria-label={`Remove ${item.name}`}
+                  title="Remove from message"
+                  data-testid="pending-remove"
+                  onClick={() => setAttachments((current) => current.filter((entry) => entry.id !== item.id))}
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            );
+          })}
+          <span className="nf-pending-count">{attachments.length} فایل آمادهٔ ارسال — قبل از Send بررسی کن</span>
         </div>
+      )}
+      {previewAttachment && createPortal(
+        <div className="nf-att-preview-backdrop nf-pending-lightbox" role="presentation" data-testid="pending-lightbox" onMouseDown={(event) => { if (event.target === event.currentTarget) setPreviewAttachment(null); }}>
+          <div className={`nf-att-preview-panel ${previewZoom ? 'zoomed' : ''}`} role="dialog" aria-modal="true" aria-label={`Attachment preview ${previewAttachment.name}`}>
+            <header className="nf-att-preview-head">
+              <div className="grow">
+                <strong>{previewAttachment.name}</strong>
+                <small>{(previewAttachment.mime || previewAttachment.kind || 'file')} · {formatBytes(previewAttachment.size)} — هنوز ارسال نشده</small>
+              </div>
+              {previewAttachment.kind === 'image' && (
+                <button type="button" className="btn btn-sm" onClick={() => setPreviewZoom((value) => !value)} aria-label="Toggle zoom" data-testid="pending-lightbox-zoom"><ZoomIn size={13} /> {previewZoom ? 'کوچک‌تر' : 'بزرگ‌نمایی'}</button>
+              )}
+              <button type="button" className="btn btn-sm" onClick={() => void downloadFile(previewAttachment.download_url || `${previewAttachment.url.replace(/\/$/, '')}/download`, previewAttachment.name)}><Download size={13} /> دانلود</button>
+              <button type="button" className="btn btn-sm btn-ghost btn-icon" onClick={() => setPreviewAttachment(null)} aria-label="Close preview"><X size={16} /></button>
+            </header>
+            <div className="nf-att-preview-body">
+              {previewAttachment.kind === 'image' && (
+                <button type="button" className={`nf-att-preview-image-btn ${previewZoom ? 'zoomed' : ''}`} onClick={() => setPreviewZoom((value) => !value)} title="Click to zoom"><img className="nf-att-preview-image" src={withToken(previewAttachment.url)} alt={previewAttachment.name} /></button>
+              )}
+              {previewAttachment.kind === 'video' && <video className="nf-att-preview-video" controls autoPlay src={withToken(previewAttachment.url)} />}
+              {previewAttachment.kind === 'audio' && <audio className="nf-att-preview-audio" controls autoPlay src={withToken(previewAttachment.url)} />}
+            </div>
+          </div>
+        </div>,
+        document.body,
       )}
       {errorText && (
         <div className="nf-composer-error" role="alert">
@@ -399,6 +472,7 @@ export function Composer({
           >
             <AtSign size={16} />
           </button>
+          <button type="button" className="nf-icon-btn" onClick={() => setMemoryOpen(true)} aria-label="Open memory viewer" title="مشاهدهٔ حافظه‌ها (Studio vault + NeuroForge memory)" data-testid="composer-memory-btn"><Brain size={16} /></button>
           <button type="button" className="nf-icon-btn" onClick={undo} disabled={!undoCount} aria-label="Undo typing (Ctrl+Z)" title="Undo (Ctrl+Z)"><Undo2 size={16} /></button>
           <button type="button" className="nf-icon-btn" onClick={redo} disabled={!redoCount} aria-label="Redo typing (Ctrl+Y)" title="Redo (Ctrl+Y)"><Redo2 size={16} /></button>
           <button
@@ -424,6 +498,7 @@ export function Composer({
           </Button>
         </div>
       </div>
+      <MemoryViewer open={memoryOpen} onClose={() => setMemoryOpen(false)} />
       <div className="nf-composer-hint">
         {voice.recording
           ? `در حال ضبط… ${voice.recordingSeconds}s — دوباره بزن تا متوقف و ارسال شود${voice.silenceRemaining !== null && voice.silenceRemaining !== undefined ? ` · سکوت تا ارسال: ${voice.silenceRemaining} ثانیه` : ''}`

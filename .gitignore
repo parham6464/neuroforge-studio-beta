@@ -9,6 +9,7 @@ build/
 dist/
 runtime-dist/
 release/
+runtime/models/
 
 # Node / Electron
 node_modules/

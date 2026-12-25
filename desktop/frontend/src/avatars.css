@@ -141,3 +141,17 @@
   .env-grid { grid-template-columns: 1fr; }
   .nf-avatar-picker { grid-template-columns: repeat(3, 1fr); }
 }
+
+/* ---- QoL: memory saved activity chip + memory viewer ---- */
+.nf-msg-activity.clickable { border: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font: inherit; }
+.nf-msg-activity.memory { background: rgba(45, 212, 191, 0.16); color: #5eead4; }
+.nf-msg-activity.memory.clickable:hover { background: rgba(45, 212, 191, 0.28); }
+.nf-msg-activity.memory.failed { background: rgba(248, 113, 113, 0.18); color: #fca5a5; }
+.nf-memory-viewer { display: flex; flex-direction: column; gap: 12px; max-height: 66vh; overflow-y: auto; padding-right: 4px; }
+.nf-memory-viewer-bar { gap: 8px; }
+.nf-memory-section { display: flex; flex-direction: column; gap: 8px; }
+.nf-memory-heading { display: flex; align-items: center; gap: 6px; font-size: 13px; margin: 4px 0 0; color: var(--text, inherit); }
+.nf-memory-list { display: flex; flex-direction: column; gap: 8px; }
+.nf-memory-card { border: 1px solid rgba(148, 163, 184, 0.22); border-radius: 12px; padding: 10px 12px; background: rgba(148, 163, 184, 0.06); }
+.nf-memory-title { display: block; font-size: 13px; }
+.nf-memory-body.clamped { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

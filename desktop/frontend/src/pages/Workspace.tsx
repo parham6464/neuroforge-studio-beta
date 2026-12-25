@@ -11,6 +11,7 @@ import {
   Infinity as InfinityIcon,
   Menu,
   MessageSquarePlus,
+  Network,
   PanelRight,
   Plus,
   Search,
@@ -250,6 +251,9 @@ export function WorkspacePage() {
         const agentId = room.agents[0].id;
         setSelectedAgentId(agentId);
         setExpandedAgents((current) => ({ ...current, [agentId]: true }));
+        // Opening a dedicated agent chat reveals that agent's folder (personal chat + subagents) in the sidebar.
+        setSidebarTab('agents');
+        try { window.localStorage.setItem('nf.v2.sidebar_tab', 'agents'); } catch { /* ignore */ }
       } else {
         setSelectedAgentId('');
       }
@@ -308,6 +312,10 @@ export function WorkspacePage() {
         setSelectedProjectId(room.project_id);
         setExpandedProjects((current) => ({ ...current, [room.project_id]: true }));
         addTabForRoom(room);
+        setSelectedAgentId(agentId);
+        setExpandedAgents((current) => ({ ...current, [agentId]: true }));
+        setSidebarTab('agents');
+        try { window.localStorage.setItem('nf.v2.sidebar_tab', 'agents'); } catch { /* ignore */ }
         setTreeOpen(false);
         setOptimisticAgent(null);
         void refreshProjects();
@@ -945,6 +953,14 @@ export function WorkspacePage() {
                         <FolderOpen size={15} />
                         <span className="truncate">{project.name}</span>
                       </button>
+                      <button
+                        type="button"
+                        className="nf-mini-icon ws-graph-btn"
+                        onClick={() => { setSelectedProjectId(project.id); setPage('graph'); }}
+                        title={`گراف علّی ${project.name} — ساخت و نمایش گراف وابستگی‌ها`}
+                        aria-label={`Causal graph for ${project.name}`}
+                        data-project-graph={project.id}
+                      ><Network size={14} /></button>
                       <button
                         type="button"
                         className={`nf-mini-icon ws-goal-btn ${['running', 'pausing', 'stopping'].includes(goalStatus[project.id] || '') ? 'running' : ''}`}

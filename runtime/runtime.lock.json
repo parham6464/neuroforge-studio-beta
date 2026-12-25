@@ -6,7 +6,13 @@
   "decision_authority": "AI",
   "cognitive_sovereignty": "COGNITIVE_SOVEREIGNTY",
   "source": "D:\\NeuroForge-v2",
-  "source_commit": "fb461a2b494e3c7b9932d884da1812f3920d6ee9",
+  "source_commit": "e4c60f1da0f82138eafc4dcd77e9ae7521b60ca3",
   "source_note": "Packaged from D:\\NeuroForge-v2 into the Beta runtime; the Beta repo never vendors engine source.",
-  "status": "beta-icm-workspace"
+  "status": "beta-icm-workspace",
+  "workspace_routes": 24,
+  "workspace_mcp_tools": 34,
+  "bundled_whisper_models": [
+    "faster-whisper-base",
+    "faster-whisper-small"
+  ]
 }

@@ -58,6 +58,16 @@ PACKAGES = [
     "cryptography",
     "PIL",
     "pypdf",
+    # NCE/voice: bundled offline faster-whisper (record-then-transcribe)
+    "numpy",
+    "faster_whisper",
+    "ctranslate2",
+    "onnxruntime",
+    "av",
+    "tokenizers",
+    "huggingface_hub",
+    "fsspec",
+    "tqdm",
 ]
 for package in PACKAGES:
     try:
@@ -71,12 +81,7 @@ for package in PACKAGES:
 hiddenimports += collect_submodules("neuroforge")
 # NeuroForge v2 is an ICM workspace: bundle its Markdown maps/playbooks/templates as engine data.
 WORKSPACE_NAMES = ["AGENTS.md", "MAP.md", "CONTEXT.md", "README.md", "VERSION"]
-WORKSPACE_DIRS = [f"{i:02d}_{name}" for i, name in enumerate([
-    "identity", "intake", "project_intelligence", "planning", "impact", "implementation",
-    "verification", "debugging", "knowledge", "product", "memory", "operations", "capabilities",
-    "deep_source_intelligence", "precision_engineering", "adaptive_exploration",
-    "product_experience_intelligence", "evolution_release_engineering",
-])] + ["_templates", "_tools"]
+WORKSPACE_DIRS = sorted([p.name for p in SOURCE.iterdir() if p.is_dir() and len(p.name) > 3 and p.name[:2].isdigit() and p.name[2] == "_"]) + ["_templates", "_tools"]
 for name in WORKSPACE_NAMES:
     candidate = SOURCE / name
     if candidate.is_file():
@@ -88,6 +93,17 @@ for folder in WORKSPACE_DIRS:
             if path.is_file() and "__pycache__" not in path.parts and path.suffix not in {".pyc", ".pyo"}:
                 dest = (Path("neuroforge/workspace") / path.parent.relative_to(SOURCE)).as_posix()
                 datas.append((str(path), dest))
+
+# Bundled faster-whisper models (staged by scripts/build_runtime.ps1; never referenced from an external path at runtime)
+for model_name in ("base", "small"):
+    model_src = ROOT / "runtime" / "models" / f"faster-whisper-{model_name}"
+    if model_src.is_dir() and (model_src / "model.bin").is_file():
+        for path in sorted(model_src.rglob("*")):
+            if path.is_file():
+                datas.append((str(path), (Path(f"models/faster-whisper-{model_name}") / path.parent.relative_to(model_src)).as_posix()))
+        print(f"[runtime.spec] bundled faster-whisper-{model_name}: {model_src}")
+    else:
+        print(f"[runtime.spec] WARNING: faster-whisper-{model_name} not staged at {model_src}")
 
 hiddenimports += collect_submodules("studio_backend")
 hiddenimports = sorted(set(hiddenimports))
@@ -101,7 +117,7 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=["tkinter", "matplotlib", "numpy", "pandas", "playwright", "tree_sitter", "pytest", "IPython"],
+    excludes=["tkinter", "matplotlib", "pandas", "playwright", "tree_sitter", "pytest", "IPython"],
     noarchive=False,
     optimize=0,
 )

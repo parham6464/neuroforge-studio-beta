@@ -590,7 +590,12 @@ def test_voice_status_tts_and_local_stt_errors(client, monkeypatch) -> None:
 
     status = client.get("/api/voice/status").json()
     assert status["languages"] == ["fa", "en"]
-    assert status["stt"]["engine"] == "vosk-local"
+    assert str(status["stt"]["engine"]).startswith(("faster-whisper", "vosk-local")) and status["stt"]["engine_installed"] is True
+    if str(status["stt"]["engine"]).startswith("faster-whisper"):
+        whisper_info = status["stt"]["whisper"]
+        assert whisper_info["available"] is True and whisper_info["bundled"] is True
+        assert set(whisper_info["bundled_models"]) >= {"base", "small"}
+        assert status["stt"]["mode"] == "record_then_transcribe" and status["stt"]["ready_languages"] == ["fa", "en"]
     assert status["tts"]["available"] is True and status["tts"]["engine"] == "edge-tts"
     voices = {voice["id"]: voice for voice in status["tts"]["voices"]}
     assert voices["fa-IR-DilaraNeural"]["gender"] == "female"
@@ -639,7 +644,7 @@ def test_voice_status_tts_and_local_stt_errors(client, monkeypatch) -> None:
     bad_audio = client.post("/api/voice/transcribe", data={"language": "fa"}, files={"file": ("bad.wav", b"not-a-wav-file", "audio/wav")})
     assert bad_audio.status_code == 503
     payload = bad_audio.json()
-    assert payload["engine"] == "vosk-local" and payload["status"] == "unavailable"
+    assert payload["engine"] in {"vosk-local", "faster-whisper-base", "faster-whisper-small"} and payload["status"] == "unavailable"
 
 
 # ------------------------------------------------------ context optimization & memory

@@ -1,4 +1,4 @@
-"""Verify the frozen Studio runtime: CLI, MCP 19 tools, ERE, real tool call, serve/UI."""
+"""Verify the frozen Studio runtime: CLI, MCP 34 tools, ERE/PEIG/graph, real tool call, serve/UI."""
 
 from __future__ import annotations
 
@@ -82,6 +82,9 @@ def main() -> int:
             {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
             {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "analyze", "arguments": {}}},
             {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "ere", "arguments": {"action": "inventory"}}},
+            {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "gvei", "arguments": {"action": "engines"}}},
+            {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "gpci", "arguments": {"action": "discover", "request": "بازی موبایل پازل بدون دیالوگ"}}},
+            {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "qep", "arguments": {"action": "contract", "task": "Add rate limiting to the login API endpoint with tests"}}},
         ]
         payload = ("\n".join(json.dumps(m) for m in messages) + "\n").encode("utf-8")
         mcp = subprocess.run([str(EXE), "mcp", "--project", str(project)], input=payload, capture_output=True, timeout=180, cwd=str(project), env=runtime_env())
@@ -92,10 +95,16 @@ def main() -> int:
         call_text = ((call.get("content") or [{}])[0]).get("text", "")
         ere_call = by_id.get(4, {}).get("result", {})
         ere_call_text = ((ere_call.get("content") or [{}])[0]).get("text", "")
-        report["checks"]["mcp_stdio_19_tools"] = mcp.returncode == 0 and len(tools) == 19 and {"plan", "analyze", "impact", "verify", "dsi", "pesm", "aeaf", "pxi", "ere"}.issubset(tools)
+        gvei_call = (by_id.get(5, {}).get("result", {}).get("content") or [{}])[0].get("text", "")
+        gpci_call = (by_id.get(6, {}).get("result", {}).get("content") or [{}])[0].get("text", "")
+        qep_call = (by_id.get(7, {}).get("result", {}).get("content") or [{}])[0].get("text", "")
+        report["checks"]["mcp_stdio_34_tools"] = mcp.returncode == 0 and len(tools) == 34 and {"plan", "analyze", "impact", "verify", "dsi", "pesm", "aeaf", "pxi", "ere", "peig", "csae", "cei", "gvei", "gpci", "qep", "graph", "git", "observe", "trust", "twin", "knowledge", "repro", "arch", "econ"}.issubset(tools)
+        report["checks"]["mcp_gvei_tool_call"] = by_id.get(5, {}).get("result", {}).get("isError") is False and '"domain": "GVEI"' in gvei_call
+        report["checks"]["mcp_gpci_tool_call"] = by_id.get(6, {}).get("result", {}).get("isError") is False and '"domain": "GPCI"' in gpci_call and '"genre": "puzzle"' in gpci_call and '"mobile"' in gpci_call
+        report["checks"]["mcp_qep_tool_call"] = by_id.get(7, {}).get("result", {}).get("isError") is False and '"contract_fingerprint"' in qep_call and '"workload_invariant": true' in qep_call
         report["checks"]["mcp_real_tool_call"] = call.get("isError") is False and '"stats"' in call_text
         report["checks"]["mcp_ere_tool_call"] = ere_call.get("isError") is False and '"api_contracts"' in ere_call_text and '"deployment"' in ere_call_text
-        report["mcp"] = {"tools": sorted(tools), "analyze_json_chars": len(call_text), "ere_json_chars": len(ere_call_text)}
+        report["mcp"] = {"tools": sorted(tools), "analyze_json_chars": len(call_text), "ere_json_chars": len(ere_call_text), "gvei_json_chars": len(gvei_call), "gpci_json_chars": len(gpci_call), "qep_json_chars": len(qep_call)}
 
         ere_cli = run_cli("cli", "ere", "inventory", "--json", "--project", str(project), timeout=120)
         try:
@@ -132,7 +141,7 @@ def main() -> int:
             with urllib.request.urlopen(req, timeout=10) as response:
                 info = json.loads(response.read().decode("utf-8"))
             report["checks"]["frozen_runtime_mode"] = info["runtime"]["frozen"] is True and info["neuroforge"]["source"] == "bundled-runtime" and info["neuroforge"]["version"] == "2.0.0-beta.1"
-            report["checks"]["frozen_mcp_command"] = info["integrations"]["mcp_command"]["args"][0] == "mcp" and info["integrations"]["tool_count"] == 19
+            report["checks"]["frozen_mcp_command"] = info["integrations"]["mcp_command"]["args"][0] == "mcp" and info["integrations"]["tool_count"] == 34
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5) as response:
                 html = response.read().decode("utf-8", "replace")
             report["checks"]["static_ui_served"] = response.status == 200 and "NeuroForge Studio" in html
@@ -142,8 +151,10 @@ def main() -> int:
             voice_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/voice/status", headers={"X-Studio-Token": "runtime-verify"})
             with urllib.request.urlopen(voice_req, timeout=10) as response:
                 voice = json.loads(response.read().decode("utf-8"))
-            report["checks"]["voice_engines_loaded"] = voice["stt"]["engine"] == "vosk-local" and voice["stt"]["engine_installed"] is True and voice["tts"]["engine"] == "edge-tts" and len(voice["tts"]["voices"]) >= 6
-            report["voice"] = {"stt_engine": voice["stt"]["engine"], "stt_engine_installed": voice["stt"]["engine_installed"], "tts_engine": voice["tts"]["engine"], "voices": len(voice["tts"]["voices"])}
+            whisper = (voice.get("stt") or {}).get("whisper") or {}
+            report["checks"]["voice_engines_loaded"] = voice["stt"]["engine_installed"] is True and voice["tts"]["engine"] == "edge-tts" and len(voice["tts"]["voices"]) >= 6 and (str(voice["stt"]["engine"]).startswith("faster-whisper") or voice["stt"]["engine"] == "vosk-local")
+            report["checks"]["voice_whisper_bundled"] = bool(whisper.get("available")) and bool(whisper.get("bundled")) and str(voice["stt"]["engine"]).startswith("faster-whisper") and "base" in (whisper.get("bundled_models") or []) and "small" in (whisper.get("bundled_models") or [])
+            report["voice"] = {"stt_engine": voice["stt"]["engine"], "stt_engine_installed": voice["stt"]["engine_installed"], "tts_engine": voice["tts"]["engine"], "voices": len(voice["tts"]["voices"]), "whisper": whisper}
             report["runtime_info"] = {"version": info["neuroforge"]["version"], "source": info["neuroforge"]["source"], "tools": info["integrations"]["tool_count"]}
         log.close()
         report["ok"] = all(report["checks"].values()) and not report["errors"]

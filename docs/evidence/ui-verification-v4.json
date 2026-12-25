@@ -1,0 +1,42 @@
+{
+  "ok": true,
+  "backend_kind": "frozen-runtime",
+  "checked_at": "2026-12-25T06:42:11Z",
+  "checks": {
+    "avatar_picker_has_ten_options": true,
+    "avatar_selection_updates_radiogroup": true,
+    "consultant_auto_enabled_by_default": true,
+    "created_agent_shows_selected_3d_avatar": true,
+    "builtin_agents_use_svg_avatars": true,
+    "created_agent_persisted_avatar_and_smart_consultant": true,
+    "agent_chat_header_visible_immediately": true,
+    "agent_folder_has_personal_chat_row": true,
+    "agent_chat_header_shows_avatar": true,
+    "env_vault_adds_masked_shared_key": true,
+    "env_vault_persists_after_reload": true,
+    "env_vault_deletes_key": true,
+    "graph_auto_builds_on_open": true,
+    "graph_hot_files_panel_present": true,
+    "graph_node_click_shows_neighbors": true,
+    "graph_legend_visible": true,
+    "graph_blast_a_diff_example_highlights_cone": true,
+    "graph_rebuild_button_updates_new_file": true,
+    "graph_git_checkpoint_creates_local_commit": true,
+    "workspace_project_graph_shortcut_opens_graph": true
+  },
+  "notes": {
+    "agent_chat_open_ms": 2629
+  },
+  "screenshots": [
+    "docs/screenshots/v4-01-agents-avatar-picker.png",
+    "docs/screenshots/v4-02-instant-agent-chat.png",
+    "docs/screenshots/v4-03-env-vault.png",
+    "docs/screenshots/v4-04-causal-graph.png",
+    "docs/screenshots/v4-05-blast-a-diff.png",
+    "docs/screenshots/v4-06-graph-after-update-git.png"
+  ],
+  "errors": [],
+  "evidence": {
+    "log": "build/ui-verify-v4-backend.log"
+  }
+}

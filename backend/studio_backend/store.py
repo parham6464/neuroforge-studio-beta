@@ -28,7 +28,17 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from . import __version__, agent_avatars, agent_team, goal_support, progress_plan, prompt_enhance, reply_style, scheduling, vault
+from . import (
+    __version__,
+    agent_avatars,
+    agent_team,
+    goal_support,
+    progress_plan,
+    prompt_enhance,
+    reply_style,
+    scheduling,
+    vault,
+)
 from . import app_action_catalog as actions_catalog
 from . import context_optimizer as ctxopt
 from . import integrations as integration_hub
@@ -2699,7 +2709,7 @@ class StudioStore:
                 if not callable(quick):
                     return None
                 result = quick(provider=provider, model=model, prompt=f"{system}\n\nUser question: {content}", timeout=12)
-        except Exception as exc:
+        except Exception:
             return None
         text = str((result or {}).get("text") or "").strip()
         if not result or not result.get("ok") or not text:
@@ -4519,6 +4529,82 @@ class StudioStore:
             result.append(item)
         return result
 
+    def _neuroforge_memory_docs(self, project: dict[str, Any], query: str = "") -> list[dict[str, Any]]:
+        project_path = str(project.get("path") or "").strip()
+        if not project_path:
+            return []
+        root = Path(project_path).expanduser() / ".neuroforge" / "memory"
+        if not root.is_dir():
+            return []
+        needle = [t for t in re.split(r"\s+", (query or "").lower().strip()) if t]
+        items: list[dict[str, Any]] = []
+        try:
+            paths = sorted(root.rglob("*.md"))[:400]
+        except OSError:
+            return []
+        for path in paths:
+            try:
+                text = path.read_text(encoding="utf-8", errors="replace")[:20000]
+            except OSError:
+                continue
+            title_m = re.search(r"^#\s+(.+)$", text, re.M)
+            id_m = re.search(r"^id:\s*(.+)$", text, re.M)
+            date_m = re.search(r"^date:\s*(.+)$", text, re.M)
+            body = re.sub(r"^---.*?---\s*", "", text, count=1, flags=re.S).strip()
+            hay = (text + " " + path.stem).lower()
+            if needle and not all(term in hay for term in needle):
+                continue
+            items.append({
+                "id": id_m.group(1).strip() if id_m else path.stem,
+                "title": title_m.group(1).strip() if title_m else path.stem,
+                "kind": path.parent.name,
+                "date": date_m.group(1).strip() if date_m else "",
+                "body": body[:4000],
+                "relative": path.relative_to(root).as_posix(),
+                "path": str(path),
+                "project_id": project.get("id"),
+                "project_name": project.get("name"),
+                "source": "neuroforge",
+            })
+        items.sort(key=lambda item: (item.get("date") or "", item.get("relative") or ""), reverse=True)
+        return items
+
+    def neuroforge_memory(self, project_id: str, query: str = "") -> dict[str, Any]:
+        project = self.get_project(project_id)
+        items = self._neuroforge_memory_docs(project, query)
+        return {"ok": True, "project_id": project_id, "project_name": project.get("name"), "count": len(items), "items": items, "memory_mode": bool(self.get_setting("memory_mode", True)), "source": "neuroforge (.neuroforge/memory)"}
+
+    def memory_overview(self, project_id: str | None = None, query: str = "") -> dict[str, Any]:
+        needle = (query or "").lower().strip()
+        studio: list[dict[str, Any]] = []
+        nf: list[dict[str, Any]] = []
+        projects = [self.get_project(project_id)] if project_id else self.list_projects()
+        name_by_id = {p["id"]: p.get("name") or p["id"] for p in projects}
+        if project_id:
+            studio = self.list_memory(project_id, query or None, include_shared=True)
+            for item in studio:
+                item["project_name"] = "Shared" if item.get("shared") else name_by_id.get(project_id, "")
+        else:
+            rows = self.db.query("SELECT * FROM memory_entries ORDER BY created_at DESC LIMIT 500")
+            for row in rows:
+                item = dict(row)
+                item["tags"] = _loads(item.pop("tags_json", "[]"), [])
+                item["shared"] = item.get("project_id") == SHARED_MEMORY_SCOPE
+                item["project_name"] = "Shared" if item["shared"] else name_by_id.get(item.get("project_id"), "")
+                if needle and needle not in (str(item.get("title") or "") + " " + str(item.get("content") or "") + " " + " ".join(item.get("tags") or [])).lower():
+                    continue
+                studio.append(item)
+        for project in projects[:24]:
+            try:
+                nf.extend(self._neuroforge_memory_docs(project, query))
+            except Exception:
+                continue
+        return {
+            "ok": True, "query": query or "", "memory_mode": bool(self.get_setting("memory_mode", True)), "studio": studio, "neuroforge": nf,
+            "counts": {"studio": len(studio), "neuroforge": len(nf), "total": len(studio) + len(nf)}, "projects_scanned": len(projects[:24]),
+            "note": "Studio vault entries live in the local Studio database; NeuroForge memory docs live in each project's .neuroforge/memory folder (ADRs, lessons, sessions, notes) and are shown read-only here.",
+        }
+
     def add_memory(self, project_id: str, data: dict[str, Any]) -> dict[str, Any]:
         self.get_project(project_id)
         title = str(data.get("title") or "").strip()
@@ -5895,6 +5981,10 @@ class StudioStore:
         info = progress_plan.describe_tool_event(tool, input_data, status, language)
         activities = state.setdefault("activities", {})
         call_key = str(part.get("callID") or event.get("timestamp") or f"{tool}:{info.get('title')}")
+        try:
+            self._record_memory_progress(run_id, task_id, state, tool, tool_state, status, call_key, language, info)
+        except Exception:
+            pass
         if tool.lower() in {"task", "subagent"}:
             try:
                 self._record_subagent_progress(run_id, task_id, state, tool_state, status, call_key, language)
@@ -6027,6 +6117,90 @@ class StudioStore:
                 )
             except Exception:
                 pass
+
+    def _record_memory_progress(self, run_id: str, task_id: str | None, state: dict[str, Any], tool: str, tool_state: dict[str, Any], status: str, call_key: str, language: str, info: dict[str, Any] | None = None) -> None:
+        """Surface memory save/search tool calls as a visible 'Memory saved' chat activity (once per call)."""
+        kind = progress_plan.memory_tool_kind(tool)
+        if not kind:
+            return
+        normalized = str(status or "").lower()
+        if normalized not in {"done", "completed", "complete", "success", "error", "failed", "failure"}:
+            return
+        mem_calls = state.setdefault("memory_calls", {})
+        record = mem_calls.get(call_key)
+        if record is None:
+            record = {"kind": kind, "posted": False, "tool": tool}
+            mem_calls[call_key] = record
+        if record.get("posted"):
+            return
+        record["posted"] = True
+        fa = language == "fa"
+        input_data = tool_state.get("input") if isinstance(tool_state.get("input"), dict) else {}
+        target = progress_plan.memory_target(input_data)
+        output = ""
+        for key in ("title", "output", "result", "error"):
+            value = tool_state.get(key)
+            if isinstance(value, str) and value.strip():
+                output = re.sub(r"\s+", " ", value).strip()[:260]
+                break
+            if isinstance(value, dict):
+                for inner in ("title", "text", "output", "summary", "error"):
+                    nested = value.get(inner)
+                    if isinstance(nested, str) and nested.strip():
+                        output = re.sub(r"\s+", " ", nested).strip()[:260]
+                        break
+            if output:
+                break
+        if not output:
+            output = str(tool_state.get("error") or "").strip()[:260]
+        failed = normalized in {"error", "failed", "failure"}
+        agent_id = str(state.get("agent_id") or KAREN_ID)
+        agent_name = str(state.get("agent_name") or "Karen")
+        room_id = str(state.get("room_id") or "")
+        if not room_id:
+            try:
+                run = self.db.query_one("SELECT room_id FROM runs WHERE id = ?", (run_id,))
+                room_id = str((run or {}).get("room_id") or "")
+            except Exception:
+                room_id = ""
+        if not room_id:
+            return
+        snippet = output or ""
+        if failed:
+            action = "memory-failed"
+            content = (f"⚠️ عملیات حافظه ناموفق بود: {snippet or target or tool}" if fa else f"⚠️ Memory operation failed: {snippet or target or tool}")
+        elif kind == "save":
+            action = "memory-saved"
+            label = target or snippet or "memory"
+            detail = f" — {snippet}" if snippet and snippet != label else ""
+            content = (f"🧠 حافظه ذخیره شد: {label}{detail}" if fa else f"🧠 Memory saved: {label}{detail}")
+        else:
+            action = "memory-searched"
+            label = target or ("همه" if fa else "all")
+            detail = f" — {snippet}" if snippet else ""
+            content = (f"🧠 حافظه بررسی شد: {label}{detail}" if fa else f"🧠 Memory checked: {label}{detail}")
+        try:
+            self._insert_message(
+                room_id,
+                sender_type="agent",
+                sender_id=agent_id,
+                sender_name=agent_name,
+                recipient_id="all",
+                kind="message",
+                content=content[:600],
+                artifact={
+                    "action": action,
+                    "ok": not failed,
+                    "evidence": {
+                        "run_id": run_id, "task_id": task_id or "", "call_id": call_key, "tool": tool, "kind": kind,
+                        "title": target or "", "snippet": snippet[:300], "status": normalized, "parent_agent_id": agent_id,
+                    },
+                },
+                requires_response=False,
+            )
+            record["message_posted"] = True
+        except Exception:
+            pass
 
     # -------------------------------------------------- Karen filesystem tools
     def _karen_workspace_root(self) -> Path:
@@ -10930,3 +11104,116 @@ class StudioStore:
             "selection": selection_meta,
             "usage": self.usage_summary(provider_id=(provider or {}).get("id")),
         }
+
+    # ------------------------------------------------------------------ NeuroForge v2 graph / git / PEIG
+    def _project_dir(self, project_id: str) -> Path:
+        project = self.get_project(project_id)
+        path = Path(str(project.get("path") or "")).expanduser()
+        if not path.is_dir():
+            raise ValueError("Project folder is not available on disk.")
+        return path
+
+    def project_graph(self, project_id: str, *, refresh: bool = True, diff_text: str = "", max_nodes: int = 300) -> dict[str, Any]:
+        path = self._project_dir(project_id)
+        args = ["graph", "--project", str(path), "--max-nodes", str(max(10, min(int(max_nodes or 300), 2000)))]
+        if not refresh:
+            args.append("--no-build")
+        if diff_text and diff_text.strip():
+            args += ["--diff", diff_text[:80000]]
+        result = self.bridge.run_json(args, cwd=path, timeout=150)
+        data = result.get("data")
+        if not isinstance(data, dict):
+            raise RuntimeError(str(result.get("stderr") or result.get("parse_error") or "NeuroForge graph did not return JSON")[:400])
+        data["engine_ok"] = bool(result.get("ok"))
+        data["duration_ms"] = result.get("duration_ms")
+        return data
+
+    def project_git(self, project_id: str) -> dict[str, Any]:
+        path = self._project_dir(project_id)
+        status_res = self.bridge.run_json(["git", "status", "--project", str(path)], cwd=path, timeout=60)
+        ident_res = self.bridge.run_json(["git", "identity", "--project", str(path)], cwd=path, timeout=60)
+        log_res = self.bridge.run_json(["git", "log", "--project", str(path), "--limit", "8"], cwd=path, timeout=60)
+        return {
+            "status": status_res.get("data") if isinstance(status_res.get("data"), dict) else {"is_repo": False, "error": status_res.get("stderr") or status_res.get("parse_error") or ""},
+            "identity": ident_res.get("data") if isinstance(ident_res.get("data"), dict) else None,
+            "log": log_res.get("data") if isinstance(log_res.get("data"), dict) else {"commits": []},
+        }
+
+    def project_git_checkpoint(self, project_id: str, message: str = "") -> dict[str, Any]:
+        path = self._project_dir(project_id)
+        args = ["git", "checkpoint", "--project", str(path)]
+        if str(message or "").strip():
+            args += ["--message", str(message).strip()[:200]]
+        result = self.bridge.run_json(args, cwd=path, timeout=90)
+        data = result.get("data")
+        if isinstance(data, dict):
+            return data
+        return {"ok": False, "error": str(result.get("stderr") or result.get("parse_error") or "Git checkpoint failed")[:400]}
+
+    def project_git_restore(self, project_id: str, ref: str, *, confirm: bool = False, keep_backup: bool = True) -> dict[str, Any]:
+        path = self._project_dir(project_id)
+        args = ["git", "restore", "--project", str(path), "--ref", str(ref or "").strip()]
+        if confirm:
+            args.append("--confirm")
+        if not keep_backup:
+            args.append("--no-backup")
+        result = self.bridge.run_json(args, cwd=path, timeout=120)
+        data = result.get("data")
+        if isinstance(data, dict):
+            return data
+        return {"ok": False, "error": str(result.get("stderr") or result.get("parse_error") or "Git restore failed")[:400]}
+
+    def project_peig_audit(self, project_id: str, request: str = "") -> dict[str, Any]:
+        path = self._project_dir(project_id)
+        args = ["peig", "audit", "--project", str(path)]
+        if str(request or "").strip():
+            args += ["--request", str(request).strip()[:500]]
+        result = self.bridge.run_json(args, cwd=path, timeout=180)
+        data = result.get("data")
+        if isinstance(data, dict):
+            data["_exit_code"] = result.get("exit_code")
+            return data
+        return {"ok": False, "error": str(result.get("stderr") or result.get("parse_error") or "PEIG audit failed")[:400]}
+
+    # ------------------------------------------------------------------ NCE (Code Environment) AI edit assistant
+    def nce_ai_edit(self, project_id: str, path: str, content: str, instruction: str, *, mode: str = "edit", selection: str = "", language: str = "text") -> dict[str, Any]:
+        from . import nce as nce_engine
+
+        instruction = str(instruction or "").strip()
+        if not instruction:
+            return {"ok": False, "error": "دستور یا درخواستت برای AI را بنویس."}
+        agent = self._get_agent("agt_karen") or {}
+        provider_id = str(agent.get("brain_provider_id") or agent.get("provider_id") or "")
+        model = str(agent.get("brain_model") or agent.get("model") or "")
+        if not provider_id:
+            for prov in self.list_providers():
+                if prov.get("kind") in {"openai-compatible", "ollama-local", "opencode", "claude-code", "codex"} and (prov.get("models") or (prov.get("config") or {}).get("default_model")):
+                    provider_id = str(prov.get("id") or "")
+                    model = str((prov.get("config") or {}).get("default_model") or (prov.get("models") or [""])[0])
+                    break
+        if not provider_id or not model:
+            return {"ok": False, "error": "هیچ مدل فعالی وصل نیست؛ از AI Hub یک پروایدر مثل OpenCode یا OpenAI-compatible وصل کن یا در Agents مدل Karen را انتخاب کن."}
+        if mode == "explain":
+            system = "You are a precise senior engineer. Explain the given code/error clearly and concisely in the user's language. Do not output a full rewritten file unless asked."
+            user = f"File: {path}\nLanguage: {language}\nRequest: {instruction}\n\n--- CODE ---\n{content[:26000]}\n--- SELECTION ---\n{selection[:4000] if selection else '(none)'}"
+            res = self._call_auxiliary_model(provider_id=provider_id, model=model, system=system, user=user, max_tokens=4000, timeout=90, purpose="nce_ai_explain")
+            text = str(res.get("text") or "").strip()
+            return {"ok": bool(res.get("ok") and text), "mode": mode, "explanation": text, "error": "" if res.get("ok") else str(res.get("error") or "پاسخی از مدل دریافت نشد."), "provider_id": provider_id, "model": model, "proposed_content": None, "diff": "", "has_edit": False}
+        system = (
+            "You are a precise code-editing assistant inside an IDE. Apply the user's requested change to the provided file. "
+            "Preserve unrelated code, style, comments and imports. Return the COMPLETE updated file content inside exactly one fenced code block (```). "
+            "You may add one short sentence before the block explaining the change; do not paste a partial diff. Never wrap the whole answer in extra prose after the block."
+        )
+        user = f"File: {path}\nLanguage: {language}\nInstruction: {instruction}\n"
+        if selection:
+            user += f"\nSelected code (focus on this region, still return the full file):\n{selection[:6000]}\n"
+        user += f"\n--- CURRENT FILE CONTENT ---\n{content[:30000]}"
+        res = self._call_auxiliary_model(provider_id=provider_id, model=model, system=system, user=user, max_tokens=8000, timeout=120, purpose="nce_ai_edit")
+        text = str(res.get("text") or "").strip()
+        if not res.get("ok") or not text:
+            return {"ok": False, "error": str(res.get("error") or "پاسخی از مدل دریافت نشد."), "provider_id": provider_id, "model": model}
+        blocks = re.findall(r"```[^\n`]*\n(.*?)```", text, flags=re.S)
+        proposed = max(blocks, key=len).rstrip("\n") + "\n" if blocks else None
+        explanation = re.sub(r"```[^\n`]*\n.*?```", "", text, flags=re.S).strip()
+        diff = nce_engine.compute_diff(content, proposed, path) if proposed is not None else ""
+        return {"ok": True, "mode": mode, "explanation": explanation[:4000], "proposed_content": proposed, "diff": diff, "has_edit": bool(proposed is not None and proposed != content), "no_change": bool(proposed is not None and proposed == content), "provider_id": provider_id, "model": model, "note": "پیشنهاد AI تا وقتی خودت «اعمال تغییرات» را نزنی روی فایل نوشته نمی‌شود."}

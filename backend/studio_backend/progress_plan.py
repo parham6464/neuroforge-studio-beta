@@ -205,6 +205,25 @@ def _input_target(tool: str, data: dict[str, Any]) -> str:
     return ""
 
 
+def memory_tool_kind(tool: str) -> str | None:
+    """Classify memory-related tool names (MCP memory_search/record_decision, Studio memory.*, generic remember tools)."""
+    name = str(tool or "").lower().replace("-", "_").replace(" ", "_")
+    if "memory" not in name and "remember" not in name and "record_decision" not in name and "adr" not in name:
+        return None
+    read_tokens = ("search", "list", "read", "get", "recall", "find", "query", "show", "view", "lookup", "overview")
+    if any(token in name for token in read_tokens):
+        return "read"
+    return "save"
+
+
+def memory_target(data: dict[str, Any]) -> str:
+    for key in ("title", "topic", "decision", "name", "query", "content", "text", "message"):
+        value = data.get(key)
+        if isinstance(value, str) and value.strip():
+            return _short(value, 90)
+    return ""
+
+
 def describe_tool_event(tool: str, data: dict[str, Any], status: str, language: str = "fa") -> dict[str, str]:
     """Humanize an OpenCode tool event into a concise activity label."""
     name = str(tool or "tool").lower()
@@ -221,7 +240,17 @@ def describe_tool_event(tool: str, data: dict[str, Any], status: str, language: 
     elif name in {"webfetch", "websearch", "browse", "fetch"}:
         title = "بررسی منبع آنلاین" if fa else "Check an online source"
     elif name in {"task", "subagent"}:
-        title = "سپردن یک زیرکار" if fa else "Run a subtask"
+        title = "اجرای یک زیرتسک" if fa else "Run a subtask"
+    elif memory_tool_kind(name) == "save":
+        title = "ذخیره در حافظه" if fa else "Memory saved"
+        mem_target = memory_target(data)
+        if mem_target:
+            target = mem_target
+    elif memory_tool_kind(name) == "read":
+        title = "جستجوی حافظه" if fa else "Memory search"
+        mem_target = memory_target(data)
+        if mem_target:
+            target = mem_target
     else:
         title = f"استفاده از ابزار {name}" if fa else f"Use {name}"
     if target:
