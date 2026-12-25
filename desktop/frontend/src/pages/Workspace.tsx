@@ -793,11 +793,24 @@ export function WorkspacePage() {
   };
 
   const normalizedQuery = sidebarQuery.trim().toLowerCase();
+  const isPersonalRoom = (room: Room) => room.kind === 'personal' || room.category === 'Direct';
+  const preferredDirectProject = activeRoom?.project_id || selectedProjectId;
+  const directRoomMap = new Map<string, Room>();
+  for (const list of Object.values(roomsByProject)) {
+    for (const room of list) {
+      if (!isPersonalRoom(room)) continue;
+      const key = room.agents?.[0]?.id || room.name;
+      const existing = directRoomMap.get(key);
+      if (!existing || (room.project_id === preferredDirectProject && existing.project_id !== preferredDirectProject)) directRoomMap.set(key, room);
+    }
+  }
+  const allDirectRooms = Array.from(directRoomMap.values()).sort((a, b) => a.name.localeCompare(b.name, 'fa'));
+  const visibleDirectRooms = normalizedQuery ? allDirectRooms.filter((room) => `${room.name} ${(room.agents || []).map((item) => item.name).join(' ')}`.toLowerCase().includes(normalizedQuery)) : allDirectRooms;
   const filteredAgents = agentList.filter((agent) => !normalizedQuery || `${agent.name} ${agent.role} ${agent.model || ''} ${agent.engine}`.toLowerCase().includes(normalizedQuery));
   const filteredProjects = projects.filter((project) => {
     if (!normalizedQuery) return true;
     if (`${project.name} ${project.path || ''} ${project.category || ''}`.toLowerCase().includes(normalizedQuery)) return true;
-    return (roomsByProject[project.id] || []).some((room) => `${room.name} ${room.category || ''}`.toLowerCase().includes(normalizedQuery));
+    return (roomsByProject[project.id] || []).some((room) => !isPersonalRoom(room) && `${room.name} ${room.category || ''}`.toLowerCase().includes(normalizedQuery));
   });
 
   return (
@@ -949,7 +962,7 @@ export function WorkspacePage() {
               )}
               {filteredProjects.map((project) => {
                 const expanded = expandedProjects[project.id] ?? true;
-                const rooms = roomsByProject[project.id] || [];
+                const rooms = (roomsByProject[project.id] || []).filter((room) => !isPersonalRoom(room));
                 const visibleRooms = normalizedQuery ? rooms.filter((room) => `${room.name} ${room.category || ''} ${project.name}`.toLowerCase().includes(normalizedQuery)) : rooms;
                 const categories = Array.from(new Set(visibleRooms.map((room) => room.category || 'General')));
                 return (
@@ -1012,6 +1025,28 @@ export function WorkspacePage() {
                   </div>
                 );
               })}
+              {visibleDirectRooms.length > 0 && (
+                <div className="ws-direct-section" data-testid="ws-direct-chats">
+                  <div className="ws-tree-label"><span>{t('ws_direct_chats')}</span></div>
+                  <div className="ws-direct-rooms">
+                    {visibleDirectRooms.map((room) => (
+                      <div className={`ws-room-line ${room.id === activeRoomId ? 'active' : ''}`} key={`direct-${room.id}`}>
+                        <button
+                          type="button"
+                          className={`ws-room-row ws-direct-room-row ${room.id === activeRoomId ? 'active' : ''}`}
+                          onClick={() => void activateRoom(room)}
+                          title={`${room.name} · personal`}
+                          data-direct-room={room.agents?.[0]?.id || room.name}
+                        >
+                          <MessageSquarePlus size={13} />
+                          <span className="truncate">{room.name}</span>
+                          {(room.message_count || 0) > 0 && <small>{room.message_count}</small>}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </>
           )}
         </div>

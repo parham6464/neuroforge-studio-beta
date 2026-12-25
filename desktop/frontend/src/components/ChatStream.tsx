@@ -60,13 +60,17 @@ export function TeamActivityCard({ run, dark = false }: { run: Run; dark?: boole
   if (!team || assignments.length === 0) return null;
   const done = assignments.filter((item) => item.status === 'done').length;
   const failed = assignments.filter((item) => item.status === 'failed').length;
-  const activeCount = assignments.length - done - failed;
-  const running = run.status === 'running' || run.status === 'waiting_input' || activeCount > 0;
+  const cancelled = assignments.filter((item) => ['cancelled', 'stopped'].includes(String(item.status || item.task_status || ''))).length;
+  const activeCount = Math.max(0, assignments.length - done - failed - cancelled);
+  const runActive = ['running', 'waiting_input', 'queued'].includes(String(run.status || ''));
+  const running = runActive && cancelled < assignments.length;
   const headline = running
     ? `تیم در حال کار موازی است — ${activeCount || assignments.length} ایجنت فعال`
-    : failed
-      ? `اجرای تیم تمام شد — ${failed} بخش ناموفق`
-      : 'اجرای تیم کامل شد';
+    : cancelled === assignments.length
+      ? 'اجرای تیم متوقف شد'
+      : failed
+        ? `اجرای تیم تمام شد — ${failed} بخش ناموفق`
+        : 'اجرای تیم کامل شد';
   return (
     <div className={`nf-team-card ${dark ? 'dark' : ''} ${running ? 'running' : 'finished'}`} data-testid="team-activity-card" data-team-status={running ? 'running' : 'finished'}>
       <div className="nf-team-card-head">
@@ -83,7 +87,7 @@ export function TeamActivityCard({ run, dark = false }: { run: Run; dark?: boole
               <strong>{item.agent_name}</strong>
               <small className="nf-team-card-role">{item.role || ''}</small>
               <span className="grow nf-team-card-task">{item.task || ''}</span>
-              <span className={`nf-team-card-state ${st}`}>{st === 'done' ? 'تمام شد' : st === 'failed' ? 'ناموفق' : 'در حال کار…'}</span>
+              <span className={`nf-team-card-state ${st}`}>{st === 'done' ? 'تمام شد' : st === 'failed' ? 'ناموفق' : ['cancelled', 'stopped'].includes(st) ? 'متوقف شد' : 'در حال کار…'}</span>
             </div>
           );
         })}

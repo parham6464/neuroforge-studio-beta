@@ -83,7 +83,7 @@
         "base",
         "small"
       ],
-      "path": "D:\\NeuroForge-Studio-Beta\\build\\runtime-tmp\\_MEI0000819c2\\models\\faster-whisper-small",
+      "path": "D:\\NeuroForge-Studio-Beta\\build\\runtime-tmp\\_MEI000042682\\models\\faster-whisper-small",
       "mode": "record_then_transcribe",
       "quality": "high",
       "default_model": "small",

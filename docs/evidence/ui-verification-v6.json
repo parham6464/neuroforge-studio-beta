@@ -1,7 +1,7 @@
 {
   "ok": true,
   "backend_kind": "source-python",
-  "checked_at": "2026-12-25T10:26:52Z",
+  "checked_at": "2026-12-25T12:48:12Z",
   "checks": {
     "language_chooser_first_run_shows_six_languages": true,
     "language_switch_en_translates_shell_and_persists": true,
@@ -9,6 +9,7 @@
     "language_choice_skips_chooser_on_reload": true,
     "settings_language_menu_lists_all_six": true,
     "language_change_from_aihub_settings_works_for_tr_ru_fa": true,
+    "personal_chats_are_top_level_not_nested_under_projects": true,
     "room_click_opens_chat_without_switching_sidebar": true,
     "agent_card_right_click_opens_edit_menu": true,
     "numeric_input_allows_clearing_and_typing_arbitrary_value": true,
@@ -21,7 +22,7 @@
     "code_page_fits_viewport_without_outer_scroll": true,
     "nce_framework_chip_shows_django": true,
     "nce_editor_scrolls_internally_not_whole_page": true,
-    "nce_fullscreen_covers_viewport_and_keeps_editor": true,
+    "nce_fullscreen_in_electron_shell_starts_below_titlebar_with_buttons_visible": true,
     "nce_fullscreen_exits_with_escape": true,
     "nce_completion_popup_suggests_django_symbols": true,
     "nce_completion_tooltip_is_dark_with_readable_text": true,
@@ -36,24 +37,57 @@
     "gitflow_freeform_assistant_answers_arbitrary_question_with_model": true,
     "graph_first_open_builds_with_edges": true,
     "graph_reopen_uses_cache_without_rebuild": true,
+    "graph_reopen_shows_cached_graph_without_building_flicker": true,
     "graph_zero_edges_renders_nodes_inside_canvas_not_on_borders": true
   },
   "notes": {
+    "fullscreen_electron": {
+      "box": {
+        "x": 0,
+        "y": 36,
+        "width": 1520,
+        "height": 944
+      },
+      "buttons": [
+        {
+          "text": "Exit full screen",
+          "top": 46,
+          "bottom": 77.59375,
+          "left": 1135.84375,
+          "right": 1267
+        },
+        {
+          "text": "Refresh tree",
+          "top": 46,
+          "bottom": 77.59375,
+          "left": 1275,
+          "right": 1391.703125
+        },
+        {
+          "text": "Hide terminal",
+          "top": 46,
+          "bottom": 77.59375,
+          "left": 1399.703125,
+          "right": 1506
+        }
+      ],
+      "title_visible": true
+    },
     "completion_tooltip": {
-      "text": "HttpResponse(Django · Plain HTTP response\nfrom django.http import HttpResponse, JsonResponseDjango · Django HTTP responses\nfrom django.views.decorators.http import require_POSTDjango · Django HTTP decorator",
+      "text": "HttpResponse(Django · Plain HTTP response\nfrom django.http import HttpResponse, JsonResponseDjango · Django HTTP responses\nfrom django.views.decorators.http import require_POSTDjango · Django HTTP decorator\nfrom django.s",
       "background": "rgb(15, 26, 46)",
       "text_color": "rgb(255, 255, 255)"
     },
-    "terminal_interrupt_seconds": 0.42,
-    "assistant_commit_plan_text": "2 فایل تغییر کرده است. با تأیید تو همهٔ آن‌ها با پیام «chore: save all changes (2026-12-25 13:56)» در یک Commit ثبت می‌شوند.\n\n1. commit_all\nنیاز به تأیید\nاجرای این مرحله\nهمهٔ فایل‌های تغییرکرده (git add -A) در یک کامیت ثبت می‌شوند.\nCommit",
+    "terminal_interrupt_seconds": 0.43,
+    "assistant_commit_plan_text": "2 فایل تغییر کرده است. با تأیید تو همهٔ آن‌ها با پیام «chore: save all changes (2026-12-25 16:17)» در یک Commit ثبت می‌شوند.\n\n1. commit_all\nنیاز به تأیید\nاجرای این مرحله\nهمهٔ فایل‌های تغییرکرده (git add -A) در یک کامیت ثبت می‌شوند.\nCommit",
     "graph_diag": {
       "first_none": false,
-      "solo_pid": "prj_71ff40eaf175",
-      "django_pid": "prj_f46b8b48c43c",
+      "solo_pid": "prj_2bbf31f0be8a",
+      "django_pid": "prj_ee358d05b4e0",
       "count": 1,
       "entries": [
         {
-          "url": "http://127.0.0.1:54002/api/projects/prj_f46b8b48c43c/graph?refresh=false",
+          "url": "http://127.0.0.1:64266/api/projects/prj_ee358d05b4e0/graph?refresh=false",
           "rebuilt": true,
           "cached": false,
           "has_nodes": true
@@ -61,7 +95,12 @@
       ],
       "first_nodes": 11,
       "files_text": "11",
-      "select_value": "prj_f46b8b48c43c"
+      "select_value": "prj_ee358d05b4e0"
+    },
+    "graph_reopen_dom": {
+      "saw_building": false,
+      "live_text": " live · ۱۶:۱۸:۰۱",
+      "loading_nodes": 0
     },
     "graph_cache": {
       "first": {
@@ -83,7 +122,7 @@
     },
     "graph_raw": [
       {
-        "url": "http://127.0.0.1:54002/api/projects/prj_f46b8b48c43c/graph?refresh=false",
+        "url": "http://127.0.0.1:64266/api/projects/prj_ee358d05b4e0/graph?refresh=false",
         "rebuilt": true,
         "cached": false,
         "keys": [
@@ -98,7 +137,7 @@
         ]
       },
       {
-        "url": "http://127.0.0.1:54002/api/projects/prj_f46b8b48c43c/graph?refresh=false",
+        "url": "http://127.0.0.1:64266/api/projects/prj_ee358d05b4e0/graph?refresh=false",
         "rebuilt": false,
         "cached": true,
         "keys": [
@@ -113,7 +152,7 @@
         ]
       },
       {
-        "url": "http://127.0.0.1:54002/api/projects/prj_71ff40eaf175/graph?refresh=false",
+        "url": "http://127.0.0.1:64266/api/projects/prj_2bbf31f0be8a/graph?refresh=false",
         "rebuilt": true,
         "cached": false,
         "keys": [
@@ -149,8 +188,8 @@
   ],
   "errors": [],
   "summary": {
-    "total": 34,
-    "passed": 34,
+    "total": 36,
+    "passed": 36,
     "failed": []
   }
 }

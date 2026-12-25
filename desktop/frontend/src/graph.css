@@ -380,3 +380,12 @@
 .nf-lang-chooser-grid button[lang="fa"], .nf-lang-chooser-grid button[lang="ar"] { direction: rtl; }
 @media (max-width: 520px) { .nf-lang-chooser-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 [dir="ltr"] .nf-rail-item span, [dir="ltr"] .ws-topbar-right { direction: ltr; }
+
+/* Direct/personal chats are top-level in the Projects sidebar, never nested under a project. */
+.ws-direct-section { margin-top: 10px; padding-top: 8px; border-top: 1px dashed rgba(148,163,184,.22); }
+.ws-direct-rooms { display: flex; flex-direction: column; gap: 2px; }
+
+/* Fullscreen code page must start below the Electron custom titlebar (36px) and fill the rest. */
+html.electron-shell .nf-code-page.nce-fullscreen { top: 36px !important; height: calc(100vh - 36px) !important; }
+.nf-team-card-dot.cancelled, .nf-team-card-dot.stopped { background: #94a3b8; animation: none; }
+.nf-team-card-state.cancelled, .nf-team-card-state.stopped { background: rgba(148,163,184,.18); color: #cbd5e1; }

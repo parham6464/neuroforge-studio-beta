@@ -6,7 +6,7 @@
     "frozen_transcription_has_no_external_path_leak": true
   },
   "sample": "D:\\ai-video\\samples\\test-speech-en.wav",
-  "timestamp": "2026-12-25T10:50:06Z",
+  "timestamp": "2026-12-25T13:00:09Z",
   "voice_status": {
     "engine": "faster-whisper-small",
     "mode": "record_then_transcribe",
@@ -19,7 +19,7 @@
         "base",
         "small"
       ],
-      "path": "D:\\NeuroForge-Studio-Beta\\build\\runtime-tmp\\_MEI00006f182\\models\\faster-whisper-small",
+      "path": "D:\\NeuroForge-Studio-Beta\\build\\runtime-tmp\\_MEI000070282\\models\\faster-whisper-small",
       "mode": "record_then_transcribe",
       "quality": "high",
       "default_model": "small",
@@ -41,7 +41,7 @@
   },
   "transcription": {
     "status_code": 200,
-    "elapsed_s": 13.31,
+    "elapsed_s": 10.1,
     "engine": "faster-whisper-small",
     "model": "faster-whisper-small (int8, CPU, bundled)",
     "mode": "record_then_transcribe",

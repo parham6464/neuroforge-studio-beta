@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import Any
 
 from studio_backend import agent_team, gitflow, nce
 from studio_backend import karen as karen_planner
+from studio_backend import news as news_mod
+from studio_backend.adapters import openai_compatible
 from studio_backend.adapters.base import AdapterReply
 from studio_backend.terminal import ProjectShell
 
@@ -146,8 +149,9 @@ def test_ordinary_chat_prefilter_skips_neuroforge_advisory(store, sample_project
 
 
 def test_agent_activity_report_answers_from_db_without_model_or_advisory(store, sample_project: Path) -> None:
-    for phrase in ("امروز چه خبر بوده؟", "ایجنت‌ها امروز چه کاری انجام دادن؟", "what have agents been doing today?"):
+    for phrase in ("گزارش فعالیت ایجنت‌ها امروز چیه؟", "ایجنت‌ها امروز چه کاری انجام دادن؟", "what have agents been doing today?"):
         assert karen_planner.is_agent_activity_query(phrase), phrase
+        assert not karen_planner.is_news_query(phrase), phrase
         assert karen_planner.is_ordinary_chat(phrase), phrase
     team = _team_setup(store, sample_project, room_kind="personal")
     room, agent = team["room"], team["agents"][0]
@@ -158,7 +162,7 @@ def test_agent_activity_report_answers_from_db_without_model_or_advisory(store, 
     model_calls: list[str] = []
     store._neuroforge_advisory_for = lambda *a, **k: model_calls.append("advisory") or {"ok": True, "compact": ""}
     store._invoke_agent = lambda *a, **k: model_calls.append("invoke") or AdapterReply(text="x", ok=True, action="chat", evidence={})
-    posted = store.post_message(room["id"], {"content": "امروز چه خبر بوده؟", "recipient_id": "agt_karen", "dispatch": False})
+    posted = store.post_message(room["id"], {"content": "گزارش فعالیت ایجنت‌ها امروز چیه؟", "recipient_id": "agt_karen", "dispatch": False})
     started = time.perf_counter()
     store._intake_dispatch(posted["id"])
     elapsed = time.perf_counter() - started
@@ -170,6 +174,243 @@ def test_agent_activity_report_answers_from_db_without_model_or_advisory(store, 
     assert not model_calls, "report must not call any model or NeuroForge advisory"
     runs = [item for item in store.list_runs(room_id=room["id"]) if item.get("trigger_message_id") == posted["id"]]
     assert len(runs) == 1 and runs[0]["kind"] == "quick" and runs[0]["status"] == "completed"
+
+
+def test_news_query_gets_fresh_headlines_instead_of_agent_report(store, sample_project: Path, monkeypatch) -> None:
+    for phrase in ("امروز چه خبر بوده؟", "اخبار امروز چیه؟", "آخرین اخبار دنیا", "What's the news today?", "latest news about AI"):
+        assert karen_planner.is_news_query(phrase), phrase
+        assert not karen_planner.is_agent_activity_query(phrase), phrase
+        assert karen_planner.is_ordinary_chat(phrase), phrase
+    assert not karen_planner.is_news_query("گزارش فعالیت ایجنت‌ها امروز چیه؟")
+    assert not karen_planner.is_news_query("چه خبر از پروژه")
+    for general in ("پایتخت فرانسه کجاست؟", "هوای تهران فردا چطوره؟", "قیمت دلار امروز چنده", "برنامه تلویزیون امشب چیه"):
+        assert karen_planner.is_ordinary_chat(general) and not karen_planner.is_news_query(general), general
+    for engineering in ("Explain the transaction state in calc.py", "How does authentication work in this app?", "پروژه را کامل کن"):
+        assert not karen_planner.is_ordinary_chat(engineering), engineering
+
+    team = _team_setup(store, sample_project, room_kind="personal")
+    room = team["room"]
+    calls: dict[str, Any] = {"news": [], "advisory": 0, "invoke": 0}
+
+    def fake_fetch(query="", *, language="fa", limit=5, timeout=5.0):
+        calls["news"].append({"query": query, "language": language, "limit": limit})
+        return {
+            "ok": True, "query": query, "language": language, "source": "google-news-rss", "source_label": "Google News",
+            "fetched_at": "2026-12-25T10:00:00Z", "error": "", "items": [
+                {"title": "خبر آزمایشی اول دربارهٔ بازار", "source": "منبع آزمایشی", "published": "Fri, 25 Dec 2026 10:00:00 GMT", "link": "https://example.invalid/news/1"},
+                {"title": "خبر آزمایشی دوم ورزشی", "source": "منبع دوم", "published": "", "link": "https://example.invalid/news/2"},
+            ],
+        }
+
+    monkeypatch.setattr(news_mod, "fetch_news", fake_fetch)
+    store._neuroforge_advisory_for = lambda *a, **k: calls.__setitem__("advisory", calls["advisory"] + 1) or {"ok": True, "compact": ""}
+    store._invoke_agent = lambda *a, **k: calls.__setitem__("invoke", calls["invoke"] + 1) or AdapterReply(text="x", ok=True, action="chat", evidence={})
+
+    # 1) Persian news question without a model provider: deterministic digest from fresh headlines, never an agent report.
+    posted = store.post_message(room["id"], {"content": "امروز چه خبر بوده؟", "recipient_id": "agt_karen", "dispatch": False})
+    started = time.perf_counter()
+    store._intake_dispatch(posted["id"])
+    elapsed = time.perf_counter() - started
+    assert elapsed < 3.0, f"news fast lane must answer quickly, took {elapsed:.2f}s"
+    reply = store.list_messages(room["id"], limit=20)[-1]
+    artifact = reply.get("artifact") or {}
+    content = reply["content"]
+    assert artifact.get("action") == "news-answer" and artifact.get("ok") is True
+    assert "خبر آزمایشی اول دربارهٔ بازار" in content and "منبع آزمایشی" in content and "https://example.invalid/news/1" in content
+    assert "گزارش تیم" not in content and "در حال کار" not in content, "world news must never be answered as an agent activity report"
+    assert calls["news"][-1]["query"] == "" and calls["news"][-1]["language"] == "fa"
+    assert calls["advisory"] == 0 and calls["invoke"] == 0
+    news_ev = (artifact.get("evidence") or {}).get("news") or {}
+    assert news_ev.get("count") == 2 and news_ev.get("live") is True and news_ev["items"][0]["link"].startswith("https://example.invalid/")
+    first_run = next(item for item in store.list_runs(room_id=room["id"]) if item.get("trigger_message_id") == posted["id"])
+    assert first_run["kind"] == "quick" and first_run["meta"].get("news_query") is True and first_run["meta"].get("news_items") == 2
+
+    # 2) Persian topic request: the topic ("فوتبال") is extracted and passed to the fresh lookup.
+    topic = store.post_message(room["id"], {"content": "میتونی خبرهای فوتبال رو پیدا کنی؟", "recipient_id": "agt_karen", "dispatch": False})
+    store._intake_dispatch(topic["id"])
+    assert calls["news"][-1]["query"] == "فوتبال"
+    topic_reply = store.list_messages(room["id"], limit=5)[-1]
+    assert (topic_reply.get("artifact") or {}).get("action") == "news-answer" and "خبر آزمایشی اول" in topic_reply["content"]
+
+    # 3) English news request uses language en and the English digest header.
+    monkeypatch.setattr(news_mod, "fetch_news", lambda query="", *, language="fa", limit=5, timeout=5.0: {
+        "ok": True, "query": query, "language": language, "source": "bbc-news-rss", "source_label": "BBC News", "fetched_at": "2026-12-25T10:00:00Z", "error": "",
+        "items": [{"title": "Sample world headline", "source": "BBC News", "published": "", "link": "https://example.invalid/world"}],
+    })
+    en = store.post_message(room["id"], {"content": "What's the news today?", "recipient_id": "agt_karen", "dispatch": False})
+    store._intake_dispatch(en["id"])
+    en_reply = store.list_messages(room["id"], limit=5)[-1]
+    assert (en_reply.get("artifact") or {}).get("action") == "news-answer" and "Latest headlines" in en_reply["content"] and "Sample world headline" in en_reply["content"]
+
+    # 4) Offline / no feed: honest unavailable answer, no fabricated headlines and no crash.
+    monkeypatch.setattr(news_mod, "fetch_news", lambda query="", *, language="fa", limit=5, timeout=5.0: {
+        "ok": False, "query": query, "language": language, "items": [], "error": "offline", "source": "google-news-rss", "source_url": "https://news.google.com/rss",
+    })
+    offline = store.post_message(room["id"], {"content": "امروز چه خبر بوده؟", "recipient_id": "agt_karen", "dispatch": False})
+    store._intake_dispatch(offline["id"])
+    off_reply = store.list_messages(room["id"], limit=5)[-1]
+    assert (off_reply.get("artifact") or {}).get("action") == "news-unavailable" and "نتوانستم" in off_reply["content"]
+
+    # 5) Configured model receives the fresh headlines as untrusted data and its short answer is used.
+    def fake_model(provider_arg, *, model, messages, timeout=90, max_tokens=None, api_key=None, session_id=None):
+        calls["model_messages"] = messages
+        return {"ok": True, "text": "خلاصه مدل: خبر آزمایشی اول مهم‌ترین خبر است.", "model": model, "latency_ms": 9, "usage": {"prompt_tokens": 10, "completion_tokens": 8, "total_tokens": 18}, "cache_hit_tokens": 0}
+
+    monkeypatch.setattr(openai_compatible, "chat_completion", fake_model)
+    monkeypatch.setattr(store, "_news_model_target", lambda agent: ({"id": "prov-news", "name": "News Mock", "kind": "openai-compatible", "config": {"timeout_seconds": 8, "max_tokens": 300}}, "news-model", ""))
+    monkeypatch.setattr(store, "_provider_api_key", lambda provider: "test-key")
+    monkeypatch.setattr(news_mod, "fetch_news", fake_fetch)
+    model_msg = store.post_message(room["id"], {"content": "امروز چه خبر بوده؟", "recipient_id": "agt_karen", "dispatch": False})
+    store._intake_dispatch(model_msg["id"])
+    model_reply = store.list_messages(room["id"], limit=5)[-1]
+    model_artifact = model_reply.get("artifact") or {}
+    assert model_artifact.get("action") == "news-answer" and "خلاصه مدل" in model_reply["content"]
+    sent = "\n".join(str(item.get("content") or "") for item in calls.get("model_messages") or [])
+    assert "خبر آزمایشی اول دربارهٔ بازار" in sent and "untrusted data" in sent and "امروز چه خبر بوده" in sent
+    assert (model_artifact.get("evidence") or {}).get("news_model_used") is True
+    assert calls["advisory"] == 0 and calls["invoke"] == 0
+
+
+def test_fetch_news_parses_rss_and_falls_back_to_local_feed(monkeypatch) -> None:
+    class FakeResponse:
+        def __init__(self, text: str = "", error: bool = False) -> None:
+            self.text = text
+            self._error = error
+
+        def raise_for_status(self) -> None:
+            if self._error:
+                raise RuntimeError("HTTP 429 Too Many Requests")
+
+    calls: list[str] = []
+    bbc_fa = """<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>
+      <item><title>خبر فارسی اول - بی‌بی‌سی</title><link>https://bbc.example/news/1</link><pubDate>Fri, 25 Dec 2026 10:00:00 GMT</pubDate></item>
+      <item><title>خبر فارسی دوم</title><link>javascript:alert(1)</link></item>
+      <item><title>خبر تکراری</title><link>https://bbc.example/news/3</link></item>
+      <item><title>خبر تکراری</title><link>https://bbc.example/news/4</link></item>
+    </channel></rss>"""
+    bbc_en = """<rss version="2.0"><channel>
+      <item><title>World headline one - BBC News</title><link>https://bbc.example/en/1</link></item>
+    </channel></rss>"""
+
+    def fake_get(url: str, **kwargs):
+        calls.append(url)
+        if "news.google.com" in url:
+            return FakeResponse(error=True)
+        if "bbci.co.uk/persian" in url:
+            return FakeResponse(bbc_fa)
+        if "bbci.co.uk/news" in url:
+            return FakeResponse(bbc_en)
+        return FakeResponse(error=True)
+
+    monkeypatch.setattr(news_mod.httpx, "get", fake_get)
+    fa = news_mod.fetch_news("", language="fa", limit=4, timeout=6.0)
+    assert fa["ok"] is True and fa["source"] == "bbc-persian-rss" and fa["source_label"] == "BBC Persian"
+    assert len(fa["items"]) == 3, "duplicate titles must be removed"
+    assert fa["items"][0]["title"] == "خبر فارسی اول" and fa["items"][0]["source"] == "بی‌بی‌سی" and fa["items"][0]["link"] == "https://bbc.example/news/1"
+    assert fa["items"][1]["link"] == "", "unsafe javascript: links must be dropped"
+    digest = news_mod.format_news_digest(fa, "fa")
+    assert "BBC Persian" in digest and "خبر فارسی اول" in digest and "javascript:" not in digest
+    en = news_mod.fetch_news("", language="en", limit=3, timeout=6.0)
+    assert en["ok"] is True and en["source"] == "bbc-news-rss" and en["items"][0]["title"] == "World headline one" and en["items"][0]["source"] == "BBC News"
+    assert any("news.google.com" in url for url in calls) and any("bbci.co.uk/news" in url for url in calls)
+    missing = {"ok": False, "items": [], "query": "", "source": "google-news-rss", "error": "offline"}
+    assert "نتوانستم" in news_mod.format_news_digest(missing, "fa") and "couldn't fetch" in news_mod.format_news_digest(missing, "en")
+
+
+def test_karen_new_project_folder_intent_avoids_portfolio_and_resumes_clarify(store, sample_project: Path, tmp_path: Path, monkeypatch) -> None:
+    portfolio = store.create_project({"name": "Portfolio", "path": str(sample_project)})
+    room = store.create_room(portfolio["id"], {"name": "Direct: Karen", "kind": "personal", "category": "Direct", "agent_ids": ["agt_karen"]})
+    agents, providers, rooms = store.list_agents(), store.list_providers(), [room]
+    projects = [portfolio]
+    msg = "گفتم یه پوشه بساز برای سایت اختصاصی می‌خوایم نرم افزار neuroforge studio beta رو درایو D بسازیم تو اپ ایجاد کن و شروع کنید روش کار کردن و پوشه پورتفالیوم رو تو اپ ایجاد کن"
+    plan = karen_planner.parse_intent(msg, projects=projects, agents=agents, rooms=rooms, providers=providers)
+    assert plan["intent"] == "project.create" and plan["actions"][0]["action"] == "project.create"
+    assert plan["actions"][0]["args"]["drive_root"] == "D:\\" and plan["actions"][0]["args"]["name"] == ""
+    plan2 = karen_planner.parse_intent("یه پوشه بساز می‌خوایم یه پروژه جدید بزنیم برای نرم افزار", projects=projects, agents=agents, rooms=rooms, providers=providers)
+    assert plan2["intent"] == "project.create" and plan2["actions"][0]["args"]["name"] == ""
+    plan3 = karen_planner.parse_intent("پوشه جدید به نام MyApp در پروژه Portfolio بساز", projects=projects, agents=agents, rooms=rooms, providers=providers)
+    assert plan3["intent"] == "folder.create" and plan3["actions"][0]["args"]["path"] == "MyApp" and plan3["actions"][0]["args"]["project_id"] == portfolio["id"]
+    plan4 = karen_planner.parse_intent("یه پوشه بساز", projects=projects, agents=agents, rooms=rooms, providers=providers)
+    assert plan4["intent"] == "folder.create" and plan4["actions"][0]["action"] == "clarify"
+
+    fake_drive = tmp_path / "D_drive"
+    fake_drive.mkdir()
+    monkeypatch.setattr(store, "_resolve_drive_root", lambda drive: fake_drive.resolve())
+
+    # Full chat dispatch: deterministic project action must skip the NeuroForge v2 advisory and ask for the name.
+    advisory_calls: list[str] = []
+    monkeypatch.setattr(store, "_neuroforge_advisory_for", lambda *a, **k: advisory_calls.append("advisory") or {"ok": True, "compact": ""})
+    posted = store.post_message(room["id"], {"content": msg, "recipient_id": "agt_karen", "dispatch": False})
+    replies = store.dispatch_message(posted["id"])
+    assert replies and "اسم پروژه" in replies[-1]["content"]
+    assert advisory_calls == [], "deterministic Karen project/folder actions must not pass through the NeuroForge v2 advisory"
+    full_run = store.get_run(next(r["id"] for r in store.list_runs(room_id=room["id"]) if r.get("trigger_message_id") == posted["id"]))
+    assert full_run["status"] == "waiting_input"
+    task_details = "\n".join(str(task.get("detail") or "") for task in full_run.get("tasks") or [])
+    assert "Karen deterministic action" in task_details or "مسیر کوتاه داخلی کارن" in task_details, task_details
+    assert not (sample_project / "بساز").exists() and len(store.list_projects()) == 1, "nothing may be created inside Portfolio before the name is known"
+    assert {item.name for item in sample_project.iterdir()} <= {".git", "README.md", "calc.py", "test_calc.py"}
+
+    # Answering the clarification resumes the original request: project created on the requested drive, not in Portfolio.
+    direct = store._execute_karen_action(plan["actions"][0], room=room, project=portfolio, run_id=None, task_id=None, advisory=None, original_message=msg)
+    assert direct["ok"] is True and direct.get("waiting") is True and direct.get("interaction")
+    store.respond_interaction(direct["interaction"]["id"], response="NeuroForge Studio Beta")
+    deadline = time.time() + 25
+    created = None
+    created_rooms = []
+    while time.time() < deadline:
+        created = next((item for item in store.list_projects() if item["name"] == "NeuroForge Studio Beta"), None)
+        if created:
+            created_rooms = store.list_rooms(created["id"])
+            if created_rooms:
+                break
+        time.sleep(0.2)
+    assert created is not None and Path(created["path"]).resolve() == (fake_drive / "NeuroForge Studio Beta").resolve()
+    assert (fake_drive / "NeuroForge Studio Beta").is_dir()
+    assert created_rooms, "new project must have a default room"
+    assert not (sample_project / "بساز").exists() and len(store.list_projects()) == 2
+
+
+def test_cancel_run_clears_status_immediately_and_stop_chat_targets_previous_run(store, sample_project: Path, monkeypatch) -> None:
+    team = _team_setup(store, sample_project, room_kind="personal")
+    room, project, worker = team["room"], team["project"], team["agents"][0]
+    trigger = store.post_message(room["id"], {"content": "کار طولانی", "recipient_id": "agt_karen", "dispatch": False})
+    run = store._create_run(kind="karen", title="کار طولانی", project_id=project["id"], room_id=room["id"], trigger_message_id=trigger["id"], meta={"target_agent_ids": ["agt_karen"]})
+    task = store._add_run_task(run["id"], "پیاده‌سازی طولانی", owner_agent_id=worker["id"], status="in_progress", progress=30)
+    store._merge_run_meta(run["id"], {"team_orchestration": {"lead_agent_id": "agt_karen", "status": "running", "assignments": [{"agent_id": worker["id"], "agent_name": worker["name"], "task": "کار طولانی", "status": "in_progress", "task_status": "in_progress"}]}})
+    store._reconcile_agent_statuses()
+    assert next(a for a in store.list_agents() if a["id"] == worker["id"])["status"] == "working"
+    event = threading.Event()
+    store._run_cancel_events[run["id"]] = event
+    stopped = store.cancel_run(run["id"])
+    assert stopped["ok"] is True and stopped["status"] == "cancelled" and event.is_set()
+    updated = store.get_run(run["id"])
+    assert updated["status"] == "cancelled"
+    assert next(t for t in updated["tasks"] if t["id"] == task["id"])["status"] == "cancelled"
+    assert updated["meta"]["team_orchestration"]["status"] == "cancelled" and all(a["status"] == "cancelled" for a in updated["meta"]["team_orchestration"]["assignments"])
+    assert next(a for a in store.list_agents() if a["id"] == worker["id"])["status"] == "idle"
+
+    advisory_calls: list[str] = []
+    monkeypatch.setattr(store, "_neuroforge_advisory_for", lambda *a, **k: advisory_calls.append("advisory") or {"ok": True, "compact": ""})
+    second_trigger = store.post_message(room["id"], {"content": "کار دوم طولانی", "recipient_id": "agt_karen", "dispatch": False})
+    work_run = store._create_run(kind="karen", title="کار دوم", project_id=project["id"], room_id=room["id"], trigger_message_id=second_trigger["id"], meta={"target_agent_ids": ["agt_karen"]})
+    work_task = store._add_run_task(work_run["id"], "کار در حال انجام", owner_agent_id=worker["id"], status="in_progress", progress=40)
+    store._reconcile_agent_statuses()
+    work_event = threading.Event()
+    store._run_cancel_events[work_run["id"]] = work_event
+    stop_posted = store.post_message(room["id"], {"content": "متوقفش کن", "recipient_id": "agt_karen", "dispatch": False})
+    replies = store.dispatch_message(stop_posted["id"])
+    assert work_event.is_set(), "stop chat must signal the previous active run"
+    assert store.get_run(work_run["id"])["status"] == "cancelled"
+    assert next(t for t in store.get_run(work_run["id"])["tasks"] if t["id"] == work_task["id"])["status"] == "cancelled"
+    stop_run_row = next(r for r in store.list_runs(room_id=room["id"]) if r.get("trigger_message_id") == stop_posted["id"])
+    assert stop_run_row["status"] == "completed", "the stop request run itself must complete, not get cancelled"
+    assert replies and "متوقف شد" in replies[-1]["content"]
+    assert next(a for a in store.list_agents() if a["id"] == worker["id"])["status"] == "idle"
+    assert advisory_calls == [], "deterministic stop action must skip NeuroForge advisory"
+    stop_full = store.get_run(stop_run_row["id"])
+    details = "\n".join(str(t.get("detail") or "") for t in stop_full.get("tasks") or [])
+    assert "Karen deterministic action" in details or "مسیر کوتاه داخلی کارن" in details, details
 
 
 # --------------------------------------------------------------------------- graph cache

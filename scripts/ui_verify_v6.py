@@ -236,6 +236,7 @@ def main() -> int:
         backend_dev = api(port, "/api/agents", method="POST", payload={"name": "Backend Dev", "role": "Backend Developer", "provider_id": provider_id, "engine": "openai-compatible", "model": "ui-model", "config": {"instruction": "Django APIs, models and tests"}})
         frontend_dev = api(port, "/api/agents", method="POST", payload={"name": "Frontend Dev", "role": "Frontend Developer", "provider_id": provider_id, "engine": "openai-compatible", "model": "ui-model", "config": {"instruction": "React, HTML, CSS and UI"}})
         api(port, f"/api/projects/{django_pid}/rooms", method="POST", payload={"name": "V6 Team Room", "kind": "team", "category": "General", "agent_ids": ["agt_karen", backend_dev["id"], frontend_dev["id"]]})
+        api(port, f"/api/projects/{django_pid}/rooms", method="POST", payload={"name": "Direct: Karen", "kind": "personal", "category": "Direct", "agent_ids": ["agt_karen"]})
 
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, args=["--no-sandbox"])
@@ -308,6 +309,9 @@ def main() -> int:
             page.locator('.ws-side-tabs button[role="tab"]').nth(1).click()
             room_row = page.locator(".ws-room-row", has_text="V6 Team Room").first
             room_row.wait_for(timeout=15000)
+            direct_section = page.locator('[data-testid="ws-direct-chats"]')
+            direct_section.wait_for(timeout=15000)
+            checks["personal_chats_are_top_level_not_nested_under_projects"] = direct_section.locator(".ws-room-row", has_text="Direct: Karen").count() == 1 and direct_section.evaluate("el => !el.closest('.ws-project')") and page.locator(".ws-project .ws-category-title", has_text="DIRECT").count() == 0 and page.locator(".ws-project .ws-category-title", has_text="Direct").count() == 0
             room_row.click()
             page.locator(".nf-composer").wait_for(timeout=20000)
             page.locator(".ws-chat-head").wait_for(timeout=20000)
@@ -431,13 +435,24 @@ def main() -> int:
             checks["nce_editor_scrolls_internally_not_whole_page"] = scroll_metrics["sh"] > scroll_metrics["ch"] + 80 and scrolled_top > 100 and outer_scroll == 0
             shot(page, "v6-07-nce-django-editor.png")
 
+            # Simulate the Electron shell (36px custom titlebar) to make sure fullscreen starts below it and
+            # the three header buttons (full screen / refresh tree / hide terminal) stay visible.
+            page.evaluate("document.documentElement.classList.add('electron-shell')")
+            page.wait_for_timeout(200)
             page.locator('[data-testid="nce-fullscreen"]').click()
             page.locator(".nf-code-page.nce-fullscreen").wait_for(timeout=8000)
+            page.wait_for_timeout(300)
             fs_box = page.locator('[data-testid="code-page"]').bounding_box()
-            checks["nce_fullscreen_covers_viewport_and_keeps_editor"] = bool(fs_box) and fs_box["x"] <= 2 and fs_box["y"] <= 2 and fs_box["width"] >= 1512 and fs_box["height"] >= 972 and page.locator('[data-testid="nce-main-editor-pane"] .cm-content').count() == 1
+            header_buttons = page.locator(".nf-code-page > .page-head button").evaluate_all("els => els.map(el => { const r = el.getBoundingClientRect(); return {text: (el.innerText || '').trim().slice(0, 32), top: r.top, bottom: r.bottom, left: r.left, right: r.right}; })")
+            buttons_visible = len(header_buttons) >= 3 and all(35 <= b["top"] and b["bottom"] <= 980 and b["left"] >= 0 and b["right"] <= 1520 for b in header_buttons)
+            title_visible = page.locator(".nf-code-page > .page-head h1, .nf-code-page > .page-head .page-title").first.is_visible()
+            checks["nce_fullscreen_in_electron_shell_starts_below_titlebar_with_buttons_visible"] = bool(fs_box) and 34 <= fs_box["y"] <= 38 and 940 <= fs_box["height"] <= 948 and fs_box["x"] <= 2 and fs_box["width"] >= 1512 and buttons_visible and title_visible and page.locator('[data-testid="nce-main-editor-pane"] .cm-content').count() == 1
+            notes["fullscreen_electron"] = {"box": fs_box, "buttons": header_buttons, "title_visible": title_visible}
             shot(page, "v6-08-nce-fullscreen.png")
             page.keyboard.press("Escape")
             page.wait_for_timeout(400)
+            page.evaluate("document.documentElement.classList.remove('electron-shell')")
+            page.wait_for_timeout(200)
             checks["nce_fullscreen_exits_with_escape"] = page.locator(".nf-code-page.nce-fullscreen").count() == 0
 
             # autocomplete: type an unfinished Django import to trigger suggestions, verify dark readable tooltip
@@ -587,6 +602,19 @@ def main() -> int:
             page.locator('.nf-rail button[aria-label^="Code Environment"]').click()
             page.locator('[data-testid="code-page"]').wait_for(timeout=15000)
             mark = len(graph_responses)
+            page.evaluate("""() => {
+              window.__nfGraphSawBuilding = false;
+              const scan = () => {
+                const live = document.querySelector('.cg-live');
+                if (live && /در حال ساخت|در حال بارگذاری|building/i.test(live.textContent || '')) window.__nfGraphSawBuilding = true;
+                if (document.querySelector('[data-graph-loading]')) window.__nfGraphSawBuilding = true;
+              };
+              window.__nfGraphScan = scan;
+              window.__nfGraphObserver = new MutationObserver(scan);
+              window.__nfGraphObserver.observe(document.body, { subtree: true, childList: true, characterData: true });
+              window.__nfGraphTimer = window.setInterval(scan, 60);
+              scan();
+            }""")
             page.locator('.nf-rail button[aria-label^="Causal graph"]').click()
             page.locator('[data-page="causal-graph"]').wait_for(timeout=15000)
             graph_select2 = page.locator('select[aria-label="انتخاب پروژه برای گراف"]')
@@ -596,7 +624,10 @@ def main() -> int:
                 graph_select2.select_option(value=django_pid)
             reopen_graph = wait_graph_response(lambda item: django_pid in item["url"] and isinstance(item["body"].get("nodes"), list), timeout=45, start=mark)
             page.wait_for_timeout(1200)
+            graph_reopen_dom = page.evaluate("() => { if (window.__nfGraphObserver) window.__nfGraphObserver.disconnect(); if (window.__nfGraphTimer) window.clearInterval(window.__nfGraphTimer); const live = document.querySelector('.cg-live'); return {saw_building: Boolean(window.__nfGraphSawBuilding), live_text: live ? live.textContent : '', loading_nodes: document.querySelectorAll('[data-graph-loading]').length}; }")
             checks["graph_reopen_uses_cache_without_rebuild"] = bool(reopen_graph) and reopen_graph["body"].get("cached") is True and reopen_graph["body"].get("rebuilt") is False and page.locator(".cg-node").count() >= 2
+            checks["graph_reopen_shows_cached_graph_without_building_flicker"] = not graph_reopen_dom["saw_building"] and graph_reopen_dom["loading_nodes"] == 0 and page.locator(".cg-node").count() >= 2
+            notes["graph_reopen_dom"] = graph_reopen_dom
             notes["graph_cache"] = {"first": {"rebuilt": first_graph["body"].get("rebuilt") if first_graph else None, "cached": first_graph["body"].get("cached") if first_graph else None}, "reopen": {"rebuilt": reopen_graph["body"].get("rebuilt") if reopen_graph else None, "cached": reopen_graph["body"].get("cached") if reopen_graph else None}}
 
             mark_solo = len(graph_responses)

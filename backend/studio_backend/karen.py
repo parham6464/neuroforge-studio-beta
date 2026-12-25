@@ -69,10 +69,24 @@ QUESTION_START_RE = re.compile(
 
 
 AGENT_ACTIVITY_RE = re.compile(
-    r"(?:ایجنت(?:‌ها|ها|های|ها)?|عامل(?:‌ها|ها)?|تیم|agents?|team)[^.؟?!\n]{0,45}(?:چیکار|چی\s*کار|چی\s*کردن|مشغول|انجام\s*می(?:‌دهند|دن)|دارن\s*چه|چه\s*کار|doing|working\s+on|status|وضعیت|خبر|گزارش)|"
-    r"(?:چه\s*خبر(?:ی|ی\s*هست|ها)?|چه\s*خبرها|what'?s\s*new|what\s*happened\s*(?:today|امروز))|"
-    r"(?:امروز|امروزه|این\s*روز|today|daily)[^.؟?!\n]{0,30}(?:چه\s*خبر|خبر|گزارش|خلاصه|اتفاق|news|report|summary)|"
-    r"گزارش\s*(?:امروز|روزانه|تیم|ایجنت(?:‌ها|ها|های)?)|روزنامه\s*تیم|daily\s*(?:report|summary)",
+    r"(?:ایجنت(?:‌ها|ها|های|ها)?|عامل(?:‌ها|ها)?|subagents?|agents?)[^.؟?!\n]{0,45}(?:چیکار|چی\s*کار|چی\s*کردن|چی\s*کردند|مشغول|انجام\s*(?:می(?:‌دهند|دهد|دن)|دادن|دادند)|دارن\s*چه|داره\s*چه|چه\s*کار|doing|working\s+on|status|وضعیت|خبر|گزارش|up\s*to)|"
+    r"(?:تیم|team)[^.؟?!\n]{0,30}(?:چیکار|چی\s*کار|چی\s*کردن|چی\s*کردند|مشغول|انجام\s*(?:می(?:‌دهند|دهد|دن)|دادن|دادند)|دارن\s*چه|داره\s*چه|چه\s*کار|doing|working\s+on|status|وضعیت|گزارش|report)|"
+    r"(?:گزارش|گزارشکار|خلاصه|وضعیت|خبر)\s*(?:امروز|روزانه|۲۴\s*ساعته|۲۴ساعته)?\s*(?:تیم|ایجنت(?:‌ها|ها|های)?|عامل(?:‌ها|ها)?|فعالیت(?:\s*(?:تیم|ایجنت(?:‌ها|ها|های)?|عامل(?:‌ها|ها)?))?|agents?|team)|"
+    r"روزنامه\s*تیم|daily\s*(?:team\s*)?(?:report|summary)(?:\s+(?:of|for)\s+(?:agents?|team))?",
+    re.IGNORECASE,
+)
+NEWS_QUERY_RE = re.compile(
+    r"(?:امروز|امروزه|امشب|این\s*روزها|اخیر|تازه|جدید|جدیدترین|آخرین|فوری|مهم(?:‌ترین|ترین)?)\s*(?:چه\s*خبر(?:ی|ی\s*هست|ها)?|چه\s*خبرها|خبر(?:ها|های)?|اخبار|رویداد(?:ها)?)|"
+    r"چه\s*خبر(?:ی|ی\s*هست|ها)?(?:\s*(?:از|در|توی|تو|دربارهٔ?|راجع\s*به)\s*[^.؟?!\n]{0,40})?|"
+    r"(?:اخبار|خبرها|خبرهای|آخرین\s*اخبار|اخبار\s*روز|اخبار\s*فوری|خبر\s*فوری|تیتر(?:های)?\s*خبر|تیتر\s*یک)|"
+    r"(?:خبر|اخبار)\s*(?:جدید|امروز|دنیا|جهان|ایران|فوری|مهم|ورزشی|سیاسی|اقتصادی)|"
+    r"[^.؟?!\n]{0,30}(?:خبر|اخبار)[^.؟?!\n]{0,25}(?:پیدا|بیار|بگو|بده|بگیر|جمع|برام|واسم|گزارش|بخوان)|"
+    r"\b(?:what'?s\s*(?:the\s*)?news|what\s+is\s+(?:the\s+)?news|latest\s+news|today'?s\s+news|top\s+(?:news|headlines)|breaking\s+news|news\s+headlines|current\s+events|what\s+happened\s+(?:today|in\s+the\s+world)|find\s+(?:me\s+)?(?:some\s+|the\s+)?news|news\s+(?:about|on|for)|headlines\s+(?:today|now)|what\s+happened\s+today)\b",
+    re.IGNORECASE,
+)
+ENGINEERING_HINT_RE = re.compile(
+    r"(?:پروژه|فایل|کد|کدنویسی|برنامه\s*نویسی|برنامه‌نویسی|توسعه|دولوپر|تسک|ایجنت|عامل|باگ|ارور|خطا|کرش|سرور|دیتابیس|پایگاه\s*داده|کوئری|پوشه|مخزن|ریپو|گیت|کامیت|شاخه|مرج|سایت|وب\s*سایت|اپلیکیشن|داکر|دیپلوی|استقرار|احراز\s*هویت|لاگین|رمز\s*عبور|فرانت|بک\s*اند|بک‌اند|اندپوینت|ای\s*پی\s*آی|تست|پایتون|جاوا\s*اسکریپت|جاوااسکریپت|تایپ\s*اسکریپت|ری\s*اکت|ریکت|جنگو|فلاسک|نود|کامپوننت|ماژول|پلاگین|اسکریپت|معماری|ریفکتور|کامپایل|دیباگ|حالت\s*هدف|گول|اینفینیتی|"
+    r"\b(?:agent|project|file|code|coding|programming|developer|task|bug|error|exception|server|database|query|repo|repository|git|commit|branch|merge|deploy|docker|api|endpoint|auth|authentication|login|password|frontend|backend|test|pytest|python|javascript|typescript|react|django|flask|fastapi|node|component|module|plugin|script|architecture|refactor|compile|debug|sql|sqlite|function|class|regex)\b)",
     re.IGNORECASE,
 )
 CODE_REFERENCE_RE = re.compile(
@@ -90,7 +104,11 @@ ORDINARY_CHAT_RE = re.compile(
 
 
 def is_agent_activity_query(message: str) -> bool:
-    """Queries asking what the agents are doing / today's team report (answered from Studio DB, not code analysis)."""
+    """Queries explicitly about what the agents/team are doing or a team activity report.
+
+    Bare "امروز چه خبر بوده؟" / "what's new" is NOT an agent report anymore: that is general news
+    (see ``is_news_query``) unless it mentions agents/team/tasks/activity.
+    """
     text = _normalize(message)
     if not text or len(text) > 320:
         return False
@@ -99,20 +117,51 @@ def is_agent_activity_query(message: str) -> bool:
     return bool(AGENT_ACTIVITY_RE.search(text))
 
 
-def is_ordinary_chat(message: str) -> bool:
-    """Simple chat / general questions that should bypass the NeuroForge v2 engineering filter for speed.
+def is_news_query(message: str) -> bool:
+    """General news / current-events requests ("امروز چه خبر بوده؟", "latest AI news", "find me news about ...")."""
+    text = _normalize(message)
+    if not text or len(text) > 320:
+        return False
+    if is_agent_activity_query(text):
+        return False
+    if re.search(r"(?:پروژه|فایل|کد|تسک|ایجنت|عامل|سرور|دیتابیس|شاخه|گیت|github)", text, re.IGNORECASE) and not re.search(r"(?:اخبار|خبر\s*جدید|آخرین\s*خبر|آخرین\s*اخبار|latest\s+news|news\s+about|اخبار\s+تیم)", text, re.IGNORECASE):
+        return False
+    return bool(NEWS_QUERY_RE.search(text))
 
-    Code/file questions (e.g. "Explain the transaction state in calc.py") are real engineering questions
-    and must never skip the NeuroForge advisory; only greetings, general chit-chat, status and agent reports do.
-    """
+
+def is_general_chat(message: str) -> bool:
+    """Anything that is not programming/engineering work: everyday questions, news, weather, sports, chit-chat."""
     text = _normalize(message)
     if not text or len(text) > 420:
         return False
     if SIMPLE_WORK_BLOCK_RE.search(text) or CODE_REFERENCE_RE.search(text):
         return False
+    if re.search(r"```|https?://|[A-Za-z]:\\", text):
+        return False
+    if ENGINEERING_HINT_RE.search(text):
+        return False
+    return True
+
+
+def is_ordinary_chat(message: str) -> bool:
+    """Simple chat / non-engineering questions that bypass the NeuroForge v2 engineering filter for speed.
+
+    Agent-activity questions give a DB report, news/current-events questions get a fresh news lookup, and any
+    general non-programming question goes to a direct fast answer. Code/file/project engineering questions still
+    get the full NeuroForge advisory.
+    """
+    text = _normalize(message)
+    if not text or len(text) > 420:
+        return False
+    if is_news_query(text) and not CODE_REFERENCE_RE.search(text):
+        return True
+    if SIMPLE_WORK_BLOCK_RE.search(text) or CODE_REFERENCE_RE.search(text):
+        return False
     if is_greeting_message(text) or is_agent_activity_query(text) or is_quick_status_query(text) or is_simple_question(text):
         return True
     if ORDINARY_CHAT_RE.search(text) and not SIMPLE_TOPIC_BLOCK_RE.search(text):
+        return True
+    if is_general_chat(text):
         return True
     return False
 
@@ -140,7 +189,7 @@ def is_simple_question(message: str) -> bool:
         return False
     if is_greeting_message(text) or is_quick_status_query(text) or is_side_addition(text):
         return False
-    if SIMPLE_WORK_BLOCK_RE.search(text) or SIMPLE_TOPIC_BLOCK_RE.search(text) or CODE_REFERENCE_RE.search(text):
+    if SIMPLE_WORK_BLOCK_RE.search(text) or SIMPLE_TOPIC_BLOCK_RE.search(text) or CODE_REFERENCE_RE.search(text) or ENGINEERING_HINT_RE.search(text):
         return False
     if re.search(r"```|https?://|[A-Za-z]:\\", text):
         return False
@@ -291,14 +340,31 @@ def _extract_drive_root(message: str) -> str:
     return f"{letter.upper()}:\\"
 
 
+_PROJECT_GENERIC_NAMES = {
+    "نرم افزار", "نرم‌افزار", "سایت", "سایت اختصاصی", "اپ", "اپلیکیشن", "برنامه", "برنامه کاربردی",
+    "پروژه", "پروژه جدید", "پروژهٔ جدید", "پروژه‌ی جدید", "یه پروژه", "یک پروژه", "ورک اسپیس",
+    "software", "app", "application", "website", "site", "web site", "web app", "project", "new project",
+    "my project", "workspace",
+}
+_PROJECT_VERB_RE = re.compile(
+    r"(?:^|\s)(?:بساز|بسازیم|بسازد|بسازش|بزنیم|بزن|بزنم|ایجاد|درست\s*کن|راه\s*اندازی|راه‌اندازی|کن|کنم|کنیم|"
+    r"می‌خواهیم|می‌خوایم|میخوایم|میخواهیم|می‌خوام|میخوام|باید|درایو|دیسک|شروع)(?:\s|$)",
+    re.IGNORECASE,
+)
+
+
 def _valid_project_name(value: str) -> str:
     cleaned = re.sub(r"\s+", " ", str(value or "").strip(" \"“”«»'.,،؛:")).strip()
-    cleaned = re.sub(r"\s+(?:بساز|درست\s*کن|ایجاد\s*کن|create|build)\s*$", "", cleaned, flags=re.IGNORECASE).strip()
+    cleaned = re.sub(r"\s+(?:بساز|بسازیم|بزنیم|بزن|درست\s*کن|ایجاد\s*کن|create|build)\s*$", "", cleaned, flags=re.IGNORECASE).strip()
     if len(cleaned) < 2:
         return ""
-    if cleaned.lower() in _PROJECT_STOP_NAMES:
+    if cleaned.lower() in _PROJECT_STOP_NAMES or cleaned.lower() in _PROJECT_GENERIC_NAMES:
         return ""
     if re.fullmatch(r"[A-Za-z]:?[\\/]?", cleaned):
+        return ""
+    if _PROJECT_VERB_RE.search(cleaned):
+        return ""
+    if len(cleaned.split()) > 8:
         return ""
     return cleaned[:120]
 
@@ -318,7 +384,13 @@ def _extract_project_name(message: str, default: str = "") -> str:
         if candidate:
             return candidate
     for phrase in re.finditer(r"(?:برای|برایِ|for)\s+(?:یه\s+|یک\s+|a\s+|an\s+)?([^،,.;\n]{2,70})", raw, re.IGNORECASE):
-        candidate = _valid_project_name(phrase.group(1))
+        candidate_raw = re.split(
+            r"\s+(?:بساز|بسازیم|بسازد|بزنیم|بزن|ایجاد|می‌خواهیم|می‌خوایم|میخوایم|میخواهیم|می‌خوام|میخوام|درایو|دیسک|رو\s+درایو|تو\s+درایو|در\s+درایو|که|تا)(?:\s|$)",
+            phrase.group(1),
+            maxsplit=1,
+            flags=re.IGNORECASE,
+        )[0]
+        candidate = _valid_project_name(candidate_raw)
         if candidate:
             return candidate
     # "پروژه X بساز" where X is not a drive/stop token.
@@ -416,7 +488,7 @@ def parse_intent(
     def add(action: str, args: dict[str, Any], title: str) -> None:
         actions.append({"action": action, "args": args, "title": title})
 
-    create_words = ("بساز", "ایجاد", "create", "new project", "add ")
+    create_words = ("بساز", "بسازیم", "بزنیم", "بزن", "بزنم", "ایجاد", "create", "new project", "add ", "راه اندازی", "راه‌اندازی", "درست کن", "شروع")
     write_words = ("بساز", "ایجاد", "بنویس", "ذخیره", "create", "write", "save", "make")
     socials = {"telegram": ("تلگرام", "telegram"), "instagram": ("اینستاگرام", "instagram"), "linkedin": ("لینکدین", "linkedin"), "discord": ("دیسکورد", "discord"), "cpanel": ("cpanel", "سی پنل", "هاست"), "ssh": ("ssh", "اس اس اچ")}
 
@@ -583,8 +655,10 @@ def parse_intent(
     if _contains(lowered, "تسک‌ها", "تسک ها", "تسکها", "تودوها", "تودو ها", "todo list", "task board") and _contains(lowered, "نشان", "لیست", "بگو", "list", "show"):
         add("task.list", {"project_id": current_project_id}, "List project tasks")
         return {"intent": "task.list", "actions": actions}
-    if any(word in lowered for word in ("متوقف", "توقف", "کنسل", "لغو", "بس کن", "stop", "cancel")) and any(word in lowered for word in ("اجرا", "کار فعلی", "این کار", "run", "عملیات")) and not any(word in lowered for word in ("حالت", "اینفینیت", "inifinity", "infinity", "هدف", "goal", "زمان")):
-        add("run.cancel_active", {"project_id": current_project_id}, "Stop the active run")
+    stop_verbs = ("متوقف", "توقف", "کنسل", "لغو", "بس کن", "stop", "cancel", "ولش کن", "ادامه نده")
+    stop_explicit = ("متوقفش", "توقفش", "کنسلش", "لغوش", "بسش", "ولش کن", "ادامه نده", "همین کار", "این کار", "کار فعلی", "عملیات فعلی", "کار در حال", "همینو", "همین رو", "همینو متوقف")
+    if any(word in lowered for word in stop_verbs) and any(word in lowered for word in stop_explicit + ("اجرا", "run", "عملیات")) and not any(word in lowered for word in ("حالت", "اینفینیت", "inifinity", "infinity", "هدف", "goal", "زمان", "زمان‌بندی", "schedule", "متوقف نشو", "توقف نکن")):
+        add("run.cancel_active", {"project_id": current_project_id, "room_id": (room or {}).get("id") or ""}, "Stop the active run")
         return {"intent": "run.cancel_active", "actions": actions}
     feature_enhancer = any(key in lowered for key in ("prompt enhancer", "prompt-enhancer", "prompt_enhancer", "پرامپت انهنسر", "پرامپت انهنسر", "پرامپت انهنسر", "بهبوددهنده پرامپت", "بهبود دهنده پرامپت", "prompt booster", "enhancer"))
     feature_consultant = _contains(lowered, "مشاور", "consultant") and not feature_enhancer
@@ -692,10 +766,25 @@ def parse_intent(
             return {"intent": "env.list", "actions": actions}
 
     # ---------------------------------------------------------------- projects
-    if _contains(lowered, "پروژه", "project") and any(word in lowered for word in create_words) and not FILE_WORD_RE.search(lowered):
+    project_word = _contains(lowered, "پروژه", "project")
+    folder_word = _contains(lowered, "پوشه", "فولدر", "folder", "directory", "mkdir")
+    drive_root_now = _extract_drive_root(message)
+    inside_existing = bool(re.search(r"(?:داخل|توی|تو|در)\s+(?:پروژه|پوشه|فولدر)\s+\S+", lowered)) or "داخل پروژه" in lowered
+    wants_new_project = (
+        (project_word and not (inside_existing and folder_word) and not FILE_WORD_RE.search(lowered) and any(word in lowered for word in create_words))
+        or (
+            folder_word and any(word in lowered for word in create_words) and not inside_existing and (
+                bool(drive_root_now)
+                or "پروژه جدید" in lowered or "پروژهٔ جدید" in lowered or "پروژه‌ی جدید" in lowered
+                or project_word
+                or _contains(lowered, "نرم افزار", "نرم‌افزار", "سایت اختصاصی", "سایت", "اپلیکیشن", "برنامه", "ورک اسپیس", "workspace")
+            )
+        )
+    )
+    if wants_new_project:
         name = _extract_project_name(message, default="")
         path = _extract_path(message)
-        drive_root = _extract_drive_root(message)
+        drive_root = drive_root_now
         if path and re.fullmatch(r"[A-Za-z]:[\\/]?", path):
             drive_root = drive_root or f"{path[0].upper()}:\\"
             path = ""
@@ -739,8 +828,10 @@ def parse_intent(
             else:
                 found = re.search(r"(?:پوشه|فولدر|folder|directory)\s+(?:جدید\s+)?(?:به\s*اسم|به\s*نام|named|called)?\s*([\w\-./\\]+)", message, re.IGNORECASE)
                 path = found.group(1) if found else ""
+        if path and (path.strip().lower() in {"بساز", "بسازیم", "بزن", "بزنیم", "ایجاد", "کن", "جدید", "new", "create", "folder", "پوشه", "فولدر"} or len(path.strip(" .،,;")) < 2):
+            path = ""
         if not path:
-            add("clarify", {"question": "پوشه را با چه نامی بسازم؟"})
+            add("clarify", {"question": "پوشه را با چه نامی و در کدام پروژه بسازم؟ اگر منظورتان پروژهٔ جدید است بگو «پروژه جدید به نام ... در درایو D بساز»."}, "Ask for folder name")
         else:
             add("folder.create", {"project_id": (project or {}).get("id") or "", "path": path}, f"Create folder: {path}")
         return {"intent": "folder.create", "actions": actions}

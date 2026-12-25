@@ -62,6 +62,12 @@ type PlacedNode = GraphNode & { x: number; y: number };
 const W = 900;
 const H = 640;
 
+type GraphCacheEntry = { data: GraphData; lastBuiltAt: string; gitInfo: GitInfo | null };
+const GRAPH_CACHE = new Map<string, GraphCacheEntry>();
+function graphKey(g: GraphData): string {
+  return `${g.project || ''}|${g.fingerprint || ''}|${(g as any).generated_at || ''}|${g.stats?.files_shown ?? ''}|${g.stats?.edges_shown ?? ''}`;
+}
+
 function parseDiffPaths(text: string): string[] {
   const out: string[] = [];
   for (const raw of String(text || '').split(/\r?\n/)) {
@@ -150,9 +156,11 @@ function layoutGraph(data: GraphData): PlacedNode[] {
 
 export function GraphPage() {
   const { projects, selectedProjectId, setSelectedProjectId, connected, notify } = useStudio();
-  const [projectId, setProjectId] = useState(selectedProjectId || projects[0]?.id || '');
-  const [data, setData] = useState<GraphData | null>(null);
-  const [gitInfo, setGitInfo] = useState<GitInfo | null>(null);
+  const initialProject = selectedProjectId || projects[0]?.id || '';
+  const initialCache = initialProject ? GRAPH_CACHE.get(initialProject) : undefined;
+  const [projectId, setProjectId] = useState(initialProject);
+  const [data, setData] = useState<GraphData | null>(initialCache?.data ?? null);
+  const [gitInfo, setGitInfo] = useState<GitInfo | null>(initialCache?.gitInfo ?? null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
@@ -160,7 +168,7 @@ export function GraphPage() {
   const [blast, setBlast] = useState<{ seeds: string[]; cone: string[]; edges: Array<[string, string]>; unknown: string[] } | null>(null);
   const [view, setView] = useState({ x: 0, y: 0, w: W, h: H });
   const [checkpointBusy, setCheckpointBusy] = useState(false);
-  const [lastBuiltAt, setLastBuiltAt] = useState('');
+  const [lastBuiltAt, setLastBuiltAt] = useState(initialCache?.lastBuiltAt ?? '');
   const svgRef = useRef<SVGSVGElement | null>(null);
   const dragRef = useRef<{ active: boolean; x: number; y: number }>({ active: false, x: 0, y: 0 });
   const inFlight = useRef(false);
@@ -170,9 +178,25 @@ export function GraphPage() {
     if (projectId && !projects.some((p) => p.id === projectId) && projects.length) setProjectId(projects[0].id);
   }, [projects, projectId]);
 
-  useEffect(() => { setSelected(null); setBlast(null); setData(null); }, [projectId]);
+  const lastKeyRef = useRef(initialCache ? graphKey(initialCache.data) : '');
+  useEffect(() => {
+    setSelected(null);
+    setBlast(null);
+    const cached = projectId ? GRAPH_CACHE.get(projectId) : undefined;
+    if (cached) {
+      // Re-opening the tab shows the cached graph immediately; the backend is checked quietly in the background.
+      setData(cached.data);
+      setGitInfo(cached.gitInfo || null);
+      setLastBuiltAt(cached.lastBuiltAt);
+      lastKeyRef.current = graphKey(cached.data);
+    } else {
+      setData(null);
+      setGitInfo(null);
+      setLastBuiltAt('');
+      lastKeyRef.current = '';
+    }
+  }, [projectId]);
 
-  const lastKeyRef = useRef('');
   const projectIdRef = useRef(projectId);
   projectIdRef.current = projectId;
   const pendingLoadRef = useRef<{ quiet?: boolean; force?: boolean } | null>(null);
@@ -185,31 +209,41 @@ export function GraphPage() {
       pendingLoadRef.current = opts;
       return;
     }
+    const cachedEntry = GRAPH_CACHE.get(projectId);
+    const quietLoad = Boolean(opts.quiet) || (Boolean(cachedEntry) && !opts.force);
     inFlight.current = true;
-    if (!opts.quiet) setLoading(true);
+    if (!quietLoad) setLoading(true);
     try {
       // Auto mode: backend reuses the saved graph when no file changed and rebuilds automatically only after edits.
       // force=true (manual rebuild button) rebuilds regardless.
       const g = await get<GraphData & { rebuilt?: boolean; cached?: boolean; generated_at?: string }>(`/api/projects/${projectId}/graph?refresh=${opts.force ? 'true' : 'false'}`);
       if (projectIdRef.current !== projectId) return; // stale response after switching project
-      const key = `${projectId}|${g.fingerprint || ''}|${(g as any).generated_at || ''}|${g.stats?.files_shown ?? ''}|${g.stats?.edges_shown ?? ''}`;
+      const key = graphKey(g);
       const changed = key !== lastKeyRef.current;
       if (changed || opts.force) {
         lastKeyRef.current = key;
         setData(g);
         setSelected((cur) => (cur && g.nodes.some((n) => n.id === cur) ? cur : null));
       }
-      if (!opts.quiet || changed) {
+      if (!opts.quiet || changed || opts.force) {
         const built = (g as any).generated_at ? new Date(String((g as any).generated_at)).toLocaleTimeString('fa-IR') : new Date().toLocaleTimeString('fa-IR');
         setLastBuiltAt(built);
+      }
+      if (changed || opts.force) {
+        const builtNow = (g as any).generated_at ? new Date(String((g as any).generated_at)).toLocaleTimeString('fa-IR') : new Date().toLocaleTimeString('fa-IR');
+        GRAPH_CACHE.set(projectId, { data: g, lastBuiltAt: builtNow, gitInfo: cachedEntry?.gitInfo ?? GRAPH_CACHE.get(projectId)?.gitInfo ?? null });
       }
       setError('');
       if (changed || opts.force) {
         const gi = await get<GitInfo>(`/api/projects/${projectId}/git`).catch(() => null);
-        if (gi && projectIdRef.current === projectId) setGitInfo(gi);
+        if (gi && projectIdRef.current === projectId) {
+          setGitInfo(gi);
+          const latest = GRAPH_CACHE.get(projectId);
+          if (latest) GRAPH_CACHE.set(projectId, { ...latest, gitInfo: gi });
+        }
       }
     } catch (err) {
-      if (!opts.quiet) setError(formatError(err));
+      if (!quietLoad) setError(formatError(err));
     } finally {
       inFlight.current = false;
       setLoading(false);
@@ -223,11 +257,12 @@ export function GraphPage() {
   // First open builds the graph once; later opens reuse the cache. Only project edits (auto signature) rebuild it.
   useEffect(() => {
     if (!projectId || !connected) return;
-    void load();
+    void load({ quiet: GRAPH_CACHE.has(projectId) });
     const timer = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') void load({ quiet: true });
     }, 20000);
     return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, connected, load]);
 
   useStudioEvent((event) => {
@@ -402,7 +437,7 @@ export function GraphPage() {
           <Button onClick={() => void checkpoint()} loading={checkpointBusy} disabled={!gitInfo?.status?.is_repo} title={gitInfo?.status?.is_repo ? 'ثبت یک commit محلی با هویت موجود ریپو، بدون push' : 'این پروژه ریپوی Git نیست'} data-git-checkpoint>
             <GitCommitHorizontal size={14} /> چک‌پوینت Git
           </Button>
-          <span className={`cg-live ${data ? 'on' : ''}`}><i /> {loading ? 'در حال ساخت…' : data ? `live · ${lastBuiltAt}` : 'offline'}</span>
+          <span className={`cg-live ${data ? 'on' : ''}`}><i /> {loading ? 'در حال بارگذاری…' : data ? `live · ${lastBuiltAt}` : 'offline'}</span>
         </div>
       </div>
 
@@ -423,7 +458,7 @@ export function GraphPage() {
       {!projects.length && <div className="cg-empty-card">هنوز پروژه‌ای اضافه نشده است. اول از Workspace یک پروژه اضافه کن، بعد اینجا دکمهٔ «ساخت / به‌روزرسانی گراف» را بزن.</div>}
 
       {projects.length > 0 && !data && loading && (
-        <div className="cg-empty-card" data-graph-loading>در حال ساخت گراف علّی برای پروژه… این کار محلی و بدون LLM است.</div>
+        <div className="cg-empty-card" data-graph-loading>در حال بارگذاری گراف علّی برای پروژه… اگر گراف ذخیره نشده باشد همین حالا یک‌بار ساخته می‌شود (محلی و بدون LLM).</div>
       )}
 
       {data && (

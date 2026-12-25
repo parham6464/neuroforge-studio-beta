@@ -4,6 +4,15 @@ All notable changes to NeuroForge Studio Beta are documented here. The bundled
 NeuroForge engine is the v2 ICM workspace engine (`2.0.0-beta.1`); see
 `runtime/runtime.lock.json`.
 
+## [Unreleased] - 2026-12-25 (Follow-up fixes)
+
+- **Chat routing fixed**: agent-activity reports are limited to explicit agent/team questions; «امروز چه خبر بوده؟» and any non-programming/general question go through a fast general-chat lane instead of the agent report or NeuroForge advisory. New `news.py` fetches fresh headlines from Google News RSS with localized fallback feeds (BBC Persian/Euronews فارسی/BBC/NPR), extracts topic queries, returns a readable source-linked digest without a model or a short untrusted-headline-based summary with an HTTP model, and reports network failure honestly (`news-answer` / `news-unavailable`).
+- **Project/folder requests fixed**: «یه پوشه بساز … پروژه جدید … درایو D» becomes a new project on the requested drive instead of a folder inside the current project; generic/verb phrases are not used as names, missing names are asked and resumed; explicit subfolder requests still work; deterministic project/folder/stop actions skip the NeuroForge v2 advisory.
+- **Stopped means stopped**: `cancel_run` immediately marks run/tasks/team assignments cancelled and agents idle (no more «در حال کار…» after stop); chat «متوقفش کن / ادامه نده» targets the previous active run rather than the stop request itself; Team activity card shows cancelled state.
+- **Personal chats outside projects**: Projects sidebar no longer nests Direct/personal rooms under projects; a top-level «چت‌های شخصی / Direct chats» section lists them once.
+- **Fullscreen + graph polish**: Electron-shell fullscreen code page starts below the 36 px titlebar with header buttons visible; Graph page keeps an in-memory cache and shows cached nodes instantly on reopen while checking the backend quietly in the background (loading text «در حال بارگذاری…» instead of «در حال ساخت…» on cached opens).
+- **Verification**: backend **143 tests PASS** (exit 0, `test_034_mega_round.py` now 17 tests), ruff clean; UI v6 **36/36**, v5 **42/42** source+frozen, v4 **20/20**, installed Electron **10/10**; runtime `verify_runtime` 18/18 and frozen voice 3/3 (`faster-whisper-small`, 10.1 s); runtime rebuilt (740,484,791 bytes, sha256 `756dcdd4…0982ff3`), installer rebuilt (842,089,008 bytes, sha256 `50d5fa5b…fe88f995`), silently installed and `--smoke` ok; live DB unchanged during verification. Details: `docs/DEC25_MEGA_ROUND_2.md`.
+
 ## [Unreleased] - 2026-12-25 (Mega Round 2)
 
 - **Real concurrent multi-agent work**: every active specialist joins a substantive team request (up to `STUDIO_TEAM_MAX_WORKERS`, default 8), runs in parallel via `ThreadPoolExecutor`/`as_completed`, updates live team assignment state, posts start/done messages, and Karen supervises failures and synthesizes results; agent statuses reconcile from active runs/tasks/assignments while preserving terminal states (`done`) across Workspace, Operations, Agents and chat. Chat shows a live Team activity card; a single explicit `@specialist` stays a direct collaboration.
