@@ -15,7 +15,7 @@ import {
 } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab, redo as cmRedo, undo as cmUndo } from '@codemirror/commands';
 import { searchKeymap, highlightSelectionMatches, openSearchPanel } from '@codemirror/search';
-import { autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
+import { autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap, type Completion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
 import { lintKeymap, setDiagnostics, type Diagnostic } from '@codemirror/lint';
 import { syntaxHighlighting, HighlightStyle, indentOnInput, bracketMatching, foldGutter, foldKeymap, StreamLanguage, indentUnit } from '@codemirror/language';
 import { tags as t } from '@lezer/highlight';
@@ -39,6 +39,40 @@ import { ruby } from '@codemirror/legacy-modes/mode/ruby';
 import { lua } from '@codemirror/legacy-modes/mode/lua';
 import { toml } from '@codemirror/legacy-modes/mode/toml';
 import { dockerFile } from '@codemirror/legacy-modes/mode/dockerfile';
+
+export interface EditorCompletion {
+  label: string;
+  type?: string;
+  detail?: string;
+  source?: string;
+  boost?: number;
+}
+
+function makeCompletionSource(getItems: () => EditorCompletion[]) {
+  return (context: CompletionContext): CompletionResult | null => {
+    const word = context.matchBefore(/[\w$#@.-]+/);
+    if (!word || (word.from === word.to && !context.explicit)) return null;
+    const prefix = word.text.toLowerCase();
+    const items = getItems();
+    if (!items.length) return null;
+    const seen = new Set<string>();
+    const options: Completion[] = [];
+    for (const item of items) {
+      const label = String(item.label || '');
+      if (!label) continue;
+      const low = label.toLowerCase();
+      if (prefix && !low.startsWith(prefix) && !low.includes(prefix)) continue;
+      const key = `${label}|${item.type || ''}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const matchBoost = prefix && low.startsWith(prefix) ? 20 : 0;
+      options.push({ label, type: item.type || 'text', detail: item.detail || item.source || '', boost: Number(item.boost || 0) + matchBoost });
+      if (options.length >= 160) break;
+    }
+    if (!options.length) return null;
+    return { from: word.from, options, validFor: /^[\w$#@.-]*$/ };
+  };
+}
 
 export interface EditorProblem {
   line: number;
@@ -135,13 +169,16 @@ export const CodeEditor = forwardRef<CodeEditorHandle, {
   onSave?: () => void;
   onCursor?: (info: { line: number; col: number; selection: number }) => void;
   problems?: EditorProblem[];
-}>(function CodeEditor({ value, language = 'text', path = '', readOnly = false, placeholder, onChange, onSave, onCursor, problems }, ref) {
+  completions?: EditorCompletion[];
+}>(function CodeEditor({ value, language = 'text', path = '', readOnly = false, placeholder, onChange, onSave, onCursor, problems, completions = [] }, ref) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const langCompartment = useRef(new Compartment());
   const readOnlyCompartment = useRef(new Compartment());
   const callbacks = useRef({ onChange, onSave, onCursor });
   callbacks.current = { onChange, onSave, onCursor };
+  const completionsRef = useRef<EditorCompletion[]>(completions);
+  completionsRef.current = completions;
   const langKey = `${language}|${path}`;
 
   useEffect(() => {
@@ -162,7 +199,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, {
         syntaxHighlighting(studioHighlight),
         bracketMatching(),
         closeBrackets(),
-        autocompletion({ activateOnTyping: true }),
+        autocompletion({ activateOnTyping: true, override: [makeCompletionSource(() => completionsRef.current)] }),
         rectangularSelection(),
         crosshairCursor(),
         highlightActiveLine(),
@@ -178,6 +215,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, {
           indentWithTab,
           { key: 'Mod-s', preventDefault: true, run: () => { callbacks.current.onSave?.(); return true; } },
         ]),
+        EditorView.theme({}, { dark: true }),
         baseTheme,
         langCompartment.current.of(languageFor(language, path)),
         readOnlyCompartment.current.of([EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]),

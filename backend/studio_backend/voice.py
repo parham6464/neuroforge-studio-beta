@@ -282,11 +282,8 @@ class VoiceService:
         self._whisper_model: Any = None
         self._whisper_lock = threading.Lock()
         self._whisper_dirs = self._find_whisper_dirs()
-        preferred = os.environ.get("STUDIO_WHISPER_MODEL", "base").strip().lower()
-        if preferred not in {"base", "small"}:
-            preferred = "base"
-        self._whisper_name = preferred if preferred in self._whisper_dirs else ("base" if "base" in self._whisper_dirs else ("small" if "small" in self._whisper_dirs else ""))
-        self._whisper_dir = self._whisper_dirs.get(self._whisper_name)
+        self._strong_download: dict[str, Any] = {"name": "large-v3-turbo", "downloading": False, "bytes": 0, "total": 0, "error": "", "done": False}
+        self._select_whisper_model()
         self._tts_cache: OrderedDict[str, bytes] = OrderedDict()
         self._tts_cache_lock = threading.Lock()
         if self.auto_download:
@@ -392,6 +389,108 @@ class VoiceService:
 
     # ------------------------------------------------------------------ status
     # -------------------------------------------- bundled faster-whisper (record-then-transcribe)
+    WHISPER_MODELS = ("base", "small", "large-v3-turbo")
+    TURBO_REPO = "deepdml/faster-whisper-large-v3-turbo-ct2"
+
+    def _explicit_whisper_choice(self) -> str:
+        raw = os.environ.get("STUDIO_WHISPER_MODEL", "").strip().lower()
+        if raw in {"turbo", "large-v3-turbo", "large_v3_turbo"}:
+            return "large-v3-turbo"
+        if raw in {"base", "small"}:
+            return raw
+        return ""
+
+    def _select_whisper_model(self) -> None:
+        """Explicit env choice wins; otherwise prefer the strongest available model (turbo > small > base)."""
+        explicit = self._explicit_whisper_choice()
+        if explicit and explicit in self._whisper_dirs:
+            name = explicit
+        elif "large-v3-turbo" in self._whisper_dirs:
+            name = "large-v3-turbo"
+        elif "small" in self._whisper_dirs:
+            name = "small"
+        elif "base" in self._whisper_dirs:
+            name = "base"
+        else:
+            name = ""
+        if name != getattr(self, "_whisper_name", None):
+            self._whisper_name = name
+            self._whisper_dir = self._whisper_dirs.get(name)
+            self._whisper_model = None
+        elif not hasattr(self, "_whisper_dir"):
+            self._whisper_dir = self._whisper_dirs.get(name)
+
+    def _turbo_auto_enabled(self) -> bool:
+        if not self.auto_download:
+            return False
+        if os.environ.get("STUDIO_VOICE_AUTO_DOWNLOAD", "1").strip().lower() in {"0", "false", "no"}:
+            return False
+        return os.environ.get("STUDIO_WHISPER_TURBO_AUTO", "1").strip().lower() not in {"0", "false", "no"}
+
+    def _maybe_start_turbo_download(self) -> None:
+        """Optionally fetch the stronger large-v3-turbo model once in the background into the app data dir.
+
+        Offline builds keep working with the bundled small/base models; when the download finishes, transcription
+        switches to turbo automatically (unless the user pinned a model with STUDIO_WHISPER_MODEL)."""
+        if not self._turbo_auto_enabled():
+            return
+        if "large-v3-turbo" in self._whisper_dirs:
+            return
+        state = self._strong_download
+        if state.get("downloading"):
+            return
+        try:
+            # Skip when a strong model is already visible through env/shared roots but not indexed yet.
+            if (self._install_root() / "faster-whisper-large-v3-turbo" / "model.bin").is_file():
+                self._whisper_dirs = self._find_whisper_dirs()
+                self._select_whisper_model()
+                return
+        except Exception:
+            pass
+        state["downloading"] = True
+        state["error"] = ""
+        threading.Thread(target=self._download_turbo_worker, daemon=True, name="whisper-turbo-download").start()
+
+    def _download_turbo_worker(self) -> None:
+        state = self._strong_download
+        base = f"https://huggingface.co/{self.TURBO_REPO}/resolve/main"
+        files = ["config.json", "tokenizer.json", "vocabulary.txt", "preprocessor_config.json", "model.bin"]
+        try:
+            root = self._install_root()
+            target = root / "faster-whisper-large-v3-turbo"
+            part_dir = root / "faster-whisper-large-v3-turbo.part"
+            part_dir.mkdir(parents=True, exist_ok=True)
+            totals = {"model.bin": 1_620_000_000}
+            for filename in files:
+                url = f"{base}/{filename}"
+                dest = part_dir / filename
+                if dest.is_file() and dest.stat().st_size > 0 and filename != "model.bin":
+                    state["bytes"] = int(state.get("bytes") or 0) + dest.stat().st_size
+                    continue
+                with httpx.stream("GET", url, follow_redirects=True, timeout=180.0) as response:
+                    response.raise_for_status()
+                    length = int(response.headers.get("content-length") or 0)
+                    if length:
+                        if filename == "model.bin":
+                            state["total"] = int(state.get("bytes") or 0) + length
+                        else:
+                            state["total"] = max(int(state.get("total") or 0), int(totals.get("model.bin") or 0))
+                        totals[filename] = length
+                    with open(dest, "wb") as handle:
+                        for chunk in response.iter_bytes(1 << 20):
+                            handle.write(chunk)
+                            state["bytes"] = int(state.get("bytes") or 0) + len(chunk)
+            if target.exists():
+                shutil.rmtree(target, ignore_errors=True)
+            shutil.move(str(part_dir), str(target))
+            state["done"] = True
+            self._whisper_dirs = self._find_whisper_dirs()
+            self._select_whisper_model()
+        except Exception as exc:  # noqa: BLE001
+            state["error"] = f"{type(exc).__name__}: {str(exc)[:160]}"
+        finally:
+            state["downloading"] = False
+
     def _find_whisper_dirs(self) -> dict[str, Path]:
         """Locate bundled faster-whisper models (PyInstaller _MEIPASS or repo runtime/models). No external path reference at runtime."""
         found: dict[str, Path] = {}
@@ -400,8 +499,10 @@ class VoiceService:
             roots.append(Path(sys._MEIPASS) / "models")
         roots.append(Path(__file__).resolve().parents[2] / "runtime" / "models")
         roots.append(self.data_dir / "voice-models")
-        for name in ("base", "small"):
-            override = os.environ.get(f"STUDIO_WHISPER_{name.upper()}_DIR") or (os.environ.get("STUDIO_WHISPER_MODEL_DIR") if getattr(self, "_whisper_name", None) == name else "")
+        for name in self.WHISPER_MODELS:
+            env_key = "STUDIO_WHISPER_TURBO_DIR" if name == "large-v3-turbo" else f"STUDIO_WHISPER_{name.upper()}_DIR"
+            explicit_choice = self._explicit_whisper_choice() or getattr(self, "_whisper_name", "")
+            override = os.environ.get(env_key) or (os.environ.get("STUDIO_WHISPER_MODEL_DIR") if explicit_choice == name else "")
             candidates: list[Path] = ([Path(override)] if override else []) + [root / f"faster-whisper-{name}" for root in roots]
             for cand in candidates:
                 try:
@@ -451,8 +552,13 @@ class VoiceService:
                 tmp_path,
                 language=language,
                 beam_size=5,
+                best_of=5,
+                temperature=[0.0, 0.2, 0.4],
                 vad_filter=True,
+                vad_parameters={"min_silence_duration_ms": 300},
                 condition_on_previous_text=False,
+                no_speech_threshold=0.6,
+                compression_ratio_threshold=2.4,
                 initial_prompt=(hints[:300] or None),
             )
             parts = [str(getattr(seg, "text", "") or "").strip() for seg in segments]
@@ -510,6 +616,10 @@ class VoiceService:
             tts_ok = True
         except Exception:
             tts_ok = False
+        try:
+            self._maybe_start_turbo_download()
+        except Exception:
+            pass
         whisper_ok = self._whisper_available()
         home_env = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "NeuroForge Studio Beta" / "resources" / "runtime" / "_MEI"
         _ = home_env
@@ -522,7 +632,22 @@ class VoiceService:
                 "ready_languages": ["fa", "en"] if whisper_ok else ready,
                 "models": models,
                 "mode": "record_then_transcribe" if whisper_ok else "vosk-full-recording-fallback",
-                "whisper": {"available": whisper_ok, "engine": "faster-whisper", "model": self._whisper_name, "bundled": True, "bundled_models": sorted(self._whisper_dirs), "path": str(self._whisper_dir) if self._whisper_dir else "", "mode": "record_then_transcribe", "note": "ضبط در پس‌زمینه انجام می‌شود و متن کامل پس از پایان ضبط با مدل bundled (int8 روی CPU) استخراج می‌شود؛ هیچ ارجاعی به مسیر بیرونی لازم نیست. مدل base پیش‌فرض سریع است و با STUDIO_WHISPER_MODEL=small مدل دقیق‌تر bundled استفاده می‌شود."},
+                "whisper": {
+                    "available": whisper_ok, "engine": "faster-whisper", "model": self._whisper_name, "bundled": True,
+                    "bundled_models": sorted(self._whisper_dirs), "path": str(self._whisper_dir) if self._whisper_dir else "",
+                    "mode": "record_then_transcribe", "quality": ("high" if self._whisper_name in {"large-v3-turbo", "small"} else "fast"),
+                    "default_model": self._whisper_name,
+                    "strong_model": {
+                        "name": "large-v3-turbo", "available": "large-v3-turbo" in self._whisper_dirs,
+                        "downloading": bool(self._strong_download.get("downloading")), "done": bool(self._strong_download.get("done")),
+                        "bytes": int(self._strong_download.get("bytes") or 0), "total": int(self._strong_download.get("total") or 0),
+                        "progress": int(min(100, 100 * int(self._strong_download.get("bytes") or 0) / max(1, int(self._strong_download.get("total") or 1_620_000_000)))),
+                        "error": str(self._strong_download.get("error") or ""), "auto_download": self._turbo_auto_enabled(),
+                        "path": str(self._whisper_dirs.get("large-v3-turbo")) if "large-v3-turbo" in self._whisper_dirs else "",
+                        "note": "مدل قوی‌تر large-v3-turbo (دقت بالاتر برای فارسی/انگلیسی) در پس‌زمینه در پوشهٔ دادهٔ برنامه دانلود می‌شود و پس از آماده‌شدن خودکار استفاده می‌شود؛ مدل small به‌صورت bundled آفلاین همیشه در دسترس است.",
+                    },
+                    "note": "ضبط در پس‌زمینه انجام می‌شود و متن کامل پس از پایان ضبط با مدل faster-whisper (int8 روی CPU) استخراج می‌شود. پیش‌فرض اکنون مدل bundled small (دقیق‌تر از base) است؛ در صورت دسترسی شبکه، large-v3-turbo خودکار در پس‌زمینه دانلود و جایگزین می‌شود. با STUDIO_WHISPER_MODEL=base|small|large-v3-turbo می‌توان مدل را ثابت کرد.",
+                },
                 "note": "Local offline speech recognition. Recording happens in the background and the full clip is transcribed right after you stop, for higher accuracy.",
             },
             "tts": {
@@ -550,6 +675,10 @@ class VoiceService:
 
     def transcribe(self, audio: bytes, *, filename: str = "recording.wav", language: str = "", hints: str = "") -> dict[str, Any]:
         started = time.perf_counter()
+        try:
+            self._maybe_start_turbo_download()
+        except Exception:
+            pass
         lang = (language or "fa").lower()[:2]
         if lang not in VOSK_MODELS:
             raise VoiceUnavailable("Only Persian (fa) and English (en) speech recognition are supported.")

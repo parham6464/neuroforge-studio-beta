@@ -253,3 +253,130 @@
 .nf-pending-remove:hover { background: #dc2626; border-color: #dc2626; }
 .nf-pending-count { align-self: center; font-size: 11px; color: var(--muted, #94a3b8); }
 @media (max-width: 1100px) { .nce-layout { grid-template-columns: 220px minmax(0, 1fr); } .nce-right { grid-column: 1 / -1; max-height: 420px; } }
+
+/* ================= Mega fixes: code page scroll/fullscreen, file colors, dark tooltips, readable toolchain answers, team activity ================= */
+.nf-code-page { box-sizing: border-box; height: calc(100vh - 118px); max-height: calc(100vh - 118px); min-height: 460px; overflow: hidden; display: flex; flex-direction: column; }
+.nf-code-page.nce-fullscreen { position: fixed; left: 0 !important; top: 0 !important; right: auto !important; bottom: auto !important; z-index: 90; height: 100vh !important; max-height: 100vh; width: 100vw !important; max-width: none !important; background: #08101f; padding: 10px 14px; margin: 0 !important; overflow: hidden; }
+.nf-code-page > .page-head, .nf-code-page > .nf-page-head { flex: 0 0 auto; margin-bottom: 8px; }
+.nce-layout { flex: 1 1 auto; min-height: 0; height: 100%; overflow: hidden; grid-template-rows: minmax(0, 1fr) auto; }
+.nce-layout.with-terminal { grid-template-rows: minmax(0, 1fr) 205px; }
+.nce-side, .nce-center, .nce-right, .nce-terminal { min-height: 0; }
+.nce-side { max-height: 100%; }
+.nce-tree { min-height: 0; overflow-y: auto; overflow-x: hidden; }
+.nce-editors { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.nce-editor-pane { min-height: 0; overflow: hidden; }
+.nf-code-editor { flex: 1 1 auto; min-height: 0; height: 100%; overflow: hidden; display: flex; flex-direction: column; }
+.nf-code-editor .cm-editor { flex: 1 1 auto; height: 100%; max-height: 100%; min-height: 0; overflow: hidden; }
+.nf-code-editor .cm-scroller { overflow: auto; min-height: 0; }
+.nce-code-editor { min-height: 0; height: 100%; overflow: hidden; }
+.nce-right { max-height: 100%; }
+.nce-panel { min-height: 0; overflow-y: auto; }
+.nce-terminal { overflow: hidden; }
+
+/* per-extension file colors */
+.ft-folder { color: #7dd3fc; }
+.ft-python { color: #f7d774; }
+.ft-js { color: #f7df1e; }
+.ft-ts { color: #58a6ff; }
+.ft-html { color: #ff7b61; }
+.ft-css { color: #56b6ff; }
+.ft-json { color: #f6c177; }
+.ft-md { color: #8fb8ff; }
+.ft-config { color: #a8b3c7; }
+.ft-db { color: #7dd3fc; }
+.ft-shell { color: #86efac; }
+.ft-env { color: #fbbf24; }
+.ft-git { color: #ff8a65; }
+.ft-php { color: #c4b5fd; }
+.ft-go { color: #5eead4; }
+.ft-rust { color: #f97316; }
+.ft-java { color: #f87171; }
+.ft-c { color: #9bb7ff; }
+.ft-ruby { color: #fb7185; }
+.ft-xml { color: #a5b4fc; }
+.ft-image { color: #f0abfc; }
+.ft-media { color: #f9a8d4; }
+.ft-default { color: #cbd5e1; }
+.nce-file-name { font-weight: 500; }
+.nce-dir-name { font-weight: 650; color: #e6eefb; }
+.nce-tab .ft-html, .nce-tab .ft-css, .nce-tab .ft-python, .nce-tab .ft-js, .nce-tab .ft-ts, .nce-tab .ft-md, .nce-tab .ft-json { filter: saturate(1.05); }
+
+/* CodeMirror tooltips / autocomplete / lint / search panels: always dark & readable (no white boxes) */
+.cm-tooltip, .nf-code-editor .cm-tooltip { background: #0f1a2e !important; color: #e6eefb !important; border: 1px solid rgba(148,163,184,.38) !important; border-radius: 8px !important; box-shadow: 0 10px 30px rgba(0,0,0,.45) !important; }
+.cm-tooltip *, .nf-code-editor .cm-tooltip * { color: inherit; }
+.cm-tooltip-autocomplete > ul, .nf-code-editor .cm-tooltip-autocomplete > ul { background: #0f1a2e !important; color: #e6eefb !important; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; max-height: 260px; }
+.cm-tooltip-autocomplete > ul > li, .nf-code-editor .cm-tooltip-autocomplete > ul > li { color: #dbe7f7 !important; padding: 4px 9px !important; }
+.cm-tooltip-autocomplete > ul > li[aria-selected], .nf-code-editor .cm-tooltip-autocomplete > ul > li[aria-selected] { background: rgba(56,139,253,.5) !important; color: #ffffff !important; }
+.cm-completionMatcher { color: #7dd3fc !important; text-decoration: underline; }
+.cm-completionLabel, .cm-completionDetail, .cm-completionIcon { color: #dbe7f7 !important; }
+.cm-completionDetail { color: #8fa8c8 !important; font-style: normal; margin-left: 8px; }
+.cm-completionInfo, .nf-code-editor .cm-completionInfo { background: #0f1a2e !important; border: 1px solid rgba(148,163,184,.32) !important; color: #e6eefb !important; padding: 8px 10px !important; max-width: 360px; border-radius: 8px !important; }
+.cm-tooltip-lint, .cm-diagnostic, .cm-diagnosticText, .cm-diagnosticAction, .cm-diagnosticSource { background-color: #0f1a2e !important; color: #e6eefb !important; }
+.cm-diagnostic { border-left: 3px solid #f87171; padding: 6px 8px !important; }
+.cm-diagnostic-error { border-left-color: #f87171 !important; }
+.cm-diagnostic-warning { border-left-color: #fbbf24 !important; }
+.cm-panels, .nf-code-editor .cm-panels { background: #0e1629 !important; color: #e6eefb !important; border-top: 1px solid rgba(148,163,184,.25) !important; }
+.cm-panels input, .cm-panels button, .cm-panels label, .cm-panels span, .cm-textfield, .cm-button { color: #e6eefb !important; background: transparent; }
+.cm-panels input, .cm-textfield { background: #0b1528 !important; border: 1px solid rgba(148,163,184,.35) !important; border-radius: 6px !important; padding: 2px 6px !important; }
+.cm-panels button, .cm-button { background: rgba(56,139,253,.28) !important; border: 1px solid rgba(56,139,253,.45) !important; border-radius: 6px !important; padding: 2px 8px !important; cursor: pointer; background-image: none !important; }
+.cm-searchMatch { background: rgba(250,204,21,.28) !important; }
+.cm-searchMatch-selected { background: rgba(250,204,21,.55) !important; }
+
+/* readable toolchain assistant */
+.nce-tool-answer { display: flex; flex-direction: column; gap: 8px; background: #0a1324; border: 1px solid rgba(148,163,184,.22); border-radius: 10px; padding: 10px 12px; font-size: 12px; line-height: 1.9; color: #dbe7f7; max-height: 300px; overflow: auto; }
+.nce-answer-block { display: flex; flex-direction: column; gap: 3px; padding-bottom: 8px; border-bottom: 1px dashed rgba(148,163,184,.18); }
+.nce-answer-block:last-child { border-bottom: 0; padding-bottom: 0; }
+.nce-answer-title { color: #8ec5ff; font-size: 12px; margin-bottom: 2px; }
+.nce-answer-line { margin: 0; font-size: 12px; line-height: 1.9; color: #dbe7f7; word-break: break-word; white-space: pre-wrap; }
+.nce-answer-commands { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+.nce-cmd-chip { background: #0b1d33; border: 1px solid rgba(94,234,212,.3); color: #99f6e4; border-radius: 6px; padding: 2px 7px; font-size: 11px; direction: ltr; unicode-bidi: plaintext; }
+.nce-mode-switch { display: inline-flex; border: 1px solid rgba(148,163,184,.25); border-radius: 8px; overflow: hidden; align-self: flex-start; }
+.nce-mode-switch button { background: transparent; border: 0; color: var(--muted, #94a3b8); padding: 5px 10px; font-size: 12px; cursor: pointer; }
+.nce-mode-switch button.active { background: var(--accent, #7c3aed); color: #fff; }
+.nce-frameworks { display: inline-flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+.nce-fw-chip { background: rgba(56,139,253,.18); color: #93c5fd; border: 1px solid rgba(56,139,253,.35); border-radius: 99px; padding: 1px 8px; font-size: 11px; }
+.nf-term-running { color: #fbbf24; font-size: 11px; }
+.nf-term-btn { flex: 0 0 auto; }
+
+/* live team activity card in chat */
+.nf-team-card { width: min(760px, 100%); margin: 6px auto 2px; background: rgba(15,23,42,.78); border: 1px solid rgba(124,122,255,.38); border-radius: 12px; padding: 9px 11px; color: #e2e8f0; font-size: 12px; }
+.nf-team-card.running { border-color: rgba(94,234,212,.45); }
+.nf-team-card-head { display: flex; align-items: center; gap: 7px; margin-bottom: 7px; }
+.nf-team-card-icon { font-size: 14px; }
+.nf-team-card-count { font-size: 11px; color: #93a9c8; background: rgba(148,163,184,.14); padding: 1px 7px; border-radius: 99px; }
+.nf-team-card-rows { display: flex; flex-direction: column; gap: 4px; }
+.nf-team-card-row { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 7px; background: rgba(148,163,184,.07); flex-wrap: wrap; }
+.nf-team-card-dot { width: 8px; height: 8px; border-radius: 50%; background: #fbbf24; display: inline-block; flex: 0 0 auto; animation: nf-team-pulse 1.3s ease-in-out infinite; }
+.nf-team-card-dot.done { background: #34d399; animation: none; }
+.nf-team-card-dot.failed { background: #f87171; animation: none; }
+@keyframes nf-team-pulse { 0%,100% { opacity: .45; transform: scale(.85); } 50% { opacity: 1; transform: scale(1.15); } }
+.nf-team-card-role { color: #8fa8c8; font-size: 11px; }
+.nf-team-card-task { min-width: 120px; color: #cbd9ec; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nf-team-card-state { font-size: 11px; padding: 1px 7px; border-radius: 99px; background: rgba(251,191,36,.16); color: #fcd34d; white-space: nowrap; }
+.nf-team-card-state.done { background: rgba(52,211,153,.16); color: #86efac; }
+.nf-team-card-state.failed { background: rgba(248,113,113,.18); color: #fca5a5; }
+.nf-msg-activity.failed { background: rgba(248,113,113,.18); color: #fca5a5; }
+
+/* ================= Language switcher + first-run chooser ================= */
+.nf-lang-card { padding: 12px 14px; margin-bottom: 12px; }
+.nf-lang-switch { position: relative; display: inline-flex; align-items: center; flex: 0 0 auto; }
+.nf-lang-btn { display: inline-flex; align-items: center; gap: 6px; background: rgba(148,163,184,.12); border: 1px solid rgba(148,163,184,.3); color: #e2e8f0; border-radius: 9px; padding: 5px 10px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.nf-lang-btn:hover { background: rgba(124,122,255,.22); border-color: rgba(124,122,255,.5); }
+[data-theme="light"] .nf-lang-btn { color: #1e293b; background: rgba(15,23,42,.05); border-color: rgba(15,23,42,.18); }
+.nf-lang-menu { position: absolute; top: calc(100% + 6px); inset-inline-end: 0; z-index: 140; min-width: 184px; background: #0f1a2e; border: 1px solid rgba(148,163,184,.35); border-radius: 11px; padding: 6px; display: flex; flex-direction: column; gap: 2px; box-shadow: 0 18px 44px rgba(0,0,0,.5); }
+.nf-lang-menu button { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: transparent; border: 0; color: #dbe7f7; border-radius: 7px; padding: 6px 9px; cursor: pointer; text-align: start; font-size: 12.5px; }
+.nf-lang-menu button small { color: #8ea4c0; font-size: 10.5px; }
+.nf-lang-menu button:hover { background: rgba(148,163,184,.14); }
+.nf-lang-menu button.active { background: rgba(124,122,255,.3); color: #fff; }
+.nf-lang-chooser { position: fixed; inset: 0; z-index: 500; background: rgba(4,8,20,.8); backdrop-filter: blur(7px); display: flex; align-items: center; justify-content: center; padding: 18px; }
+.nf-lang-chooser-card { width: min(580px, 100%); background: #0e1729; border: 1px solid rgba(148,163,184,.3); border-radius: 18px; padding: 24px 22px 22px; color: #e2e8f0; text-align: center; box-shadow: 0 34px 100px rgba(0,0,0,.6); }
+.nf-lang-chooser-icon { width: 54px; height: 54px; margin: 0 auto 10px; border-radius: 16px; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, rgba(124,122,255,.35), rgba(56,189,248,.25)); color: #b5b2ff; }
+.nf-lang-chooser-card h2 { margin: 0 0 6px; font-size: 19px; color: #f4f8ff; }
+.nf-lang-chooser-card > p { margin: 0 auto 16px; max-width: 430px; color: #a9bbd3; font-size: 12.5px; line-height: 1.9; }
+.nf-lang-chooser-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+.nf-lang-chooser-grid button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 13px 8px; border-radius: 12px; border: 1px solid rgba(148,163,184,.28); background: rgba(148,163,184,.07); color: #e6eefb; cursor: pointer; font-size: 14px; transition: transform .12s ease, border-color .12s ease, background .12s ease; }
+.nf-lang-chooser-grid button small { color: #8ea4c0; font-size: 10.5px; }
+.nf-lang-chooser-grid button:hover { transform: translateY(-2px); border-color: rgba(124,122,255,.65); background: rgba(124,122,255,.2); }
+.nf-lang-chooser-grid button[lang="fa"], .nf-lang-chooser-grid button[lang="ar"] { direction: rtl; }
+@media (max-width: 520px) { .nf-lang-chooser-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+[dir="ltr"] .nf-rail-item span, [dir="ltr"] .ws-topbar-right { direction: ltr; }

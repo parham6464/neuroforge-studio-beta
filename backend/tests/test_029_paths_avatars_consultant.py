@@ -4,9 +4,9 @@ import time
 from pathlib import Path
 from typing import Any
 
-from studio_backend import agent_avatars, karen as karen_planner
+from studio_backend import agent_avatars
+from studio_backend import karen as karen_planner
 from studio_backend.adapters import openai_compatible
-from studio_backend.adapters.base import AdapterReply
 
 
 def test_project_create_parses_d_drive_and_never_uses_appdata_default(store, sample_project: Path, monkeypatch) -> None:

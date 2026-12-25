@@ -4,6 +4,7 @@ import { formatError, patch, post } from '../lib/api';
 import type { Agent, Provider } from '../lib/types';
 import { useStudio } from '../state/StudioContext';
 import { Button, ErrorNotice, Field, Modal } from './ui';
+import { NumberInput } from './NumberInput';
 
 const FAST_MODEL_RE = /flash|mini|haiku|lite|nano|fast|instant|quick|small|free|grok-code-fast/i;
 
@@ -255,14 +256,7 @@ export function ConsultantFields({ value, onChange, providers }: { value: Consul
               </div>
             ) : (
               <Field label="سقف توکن مشاور" hint="۶۴ تا ۱۰٬۰۰۰؛ پاسخ کوتاه و مفید است.">
-                <input
-                  className="input"
-                  type="number"
-                  min={64}
-                  max={10000}
-                  value={value.max_tokens}
-                  onChange={(event) => update({ max_tokens: Math.max(64, Math.min(10000, Number(event.target.value) || 220)) })}
-                />
+                <NumberInput className="input" min={64} max={10000} fallback={220} value={value.max_tokens || 220} onChange={(next) => update({ max_tokens: next })} aria-label="سقف توکن مشاور" />
               </Field>
             )
           ) : usable.length === 0 ? (
@@ -295,14 +289,7 @@ export function ConsultantFields({ value, onChange, providers }: { value: Consul
                 )}
               </Field>
               <Field label="سقف توکن مشاور" hint="۶۴ تا ۱۰٬۰۰۰؛ پیش‌فرض ۲۲۰ توکن. برای مشاورهٔ عمیق‌تر می‌توانی تا ۱۰٬۰۰۰ بالا ببری.">
-                <input
-                  className="input"
-                  type="number"
-                  min={64}
-                  max={10000}
-                  value={value.max_tokens}
-                  onChange={(event) => update({ max_tokens: Math.max(64, Math.min(10000, Number(event.target.value) || 220)) })}
-                />
+                <NumberInput className="input" min={64} max={10000} fallback={220} value={value.max_tokens || 220} onChange={(next) => update({ max_tokens: next })} aria-label="سقف توکن مشاور" />
               </Field>
             </div>
             <div className="nf-model-picker-actions">
@@ -388,7 +375,7 @@ export function PromptEnhancerFields({ value, onChange, providers }: { value: Pr
                 )}
               </Field>
               <Field label="سقف توکن خروجی" hint="۱۲۸ تا ۲۴۰۰؛ پیش‌فرض ۸۰۰ توکن برای ساختن سوپر پرامپت.">
-                <input className="input" type="number" min={128} max={2400} aria-label="سقف توکن Prompt Enhancer" value={value.max_tokens} onChange={(event) => update({ max_tokens: Math.max(128, Math.min(2400, Number(event.target.value) || 800)) })} />
+<NumberInput className="input" min={128} max={2400} fallback={800} value={value.max_tokens || 800} onChange={(next) => update({ max_tokens: next })} aria-label="سقف توکن Prompt Enhancer" />
               </Field>
             </div>
             <div className="nf-model-picker-actions">

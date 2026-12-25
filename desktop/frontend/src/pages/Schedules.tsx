@@ -4,6 +4,7 @@ import { del, formatError, get, patch, post } from '../lib/api';
 import type { ScheduledJob } from '../lib/types';
 import { useStudio, useStudioEvent } from '../state/StudioContext';
 import { Badge, Button, ErrorNotice, Field, Modal, PageHeader, Spinner } from '../components/ui';
+import { NumberInput } from '../components/NumberInput';
 
 const WEEKDAY_OPTIONS = [
   { value: 5, label: 'شنبه' },
@@ -314,7 +315,7 @@ export function SchedulesPage() {
           {form.kind === 'interval' && (
             <Field label="فاصله تکرار">
               <div className="nf-inline-fields">
-                <input className="input" type="number" min={1} aria-label="مقدار فاصله" value={form.intervalValue} onChange={(event) => setForm({ ...form, intervalValue: Number(event.target.value) || 1 })} />
+<NumberInput min={1} max={9999} fallback={1} value={form.intervalValue} onChange={(next) => setForm({ ...form, intervalValue: next })} aria-label="فاصله زمانی" />
                 <select className="select" aria-label="واحد فاصله" value={form.intervalUnit} onChange={(event) => setForm({ ...form, intervalUnit: event.target.value as FormState['intervalUnit'] })}>
                   <option value="minutes">دقیقه</option>
                   <option value="hours">ساعت</option>

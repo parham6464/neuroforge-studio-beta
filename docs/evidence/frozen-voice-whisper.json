@@ -6,31 +6,46 @@
     "frozen_transcription_has_no_external_path_leak": true
   },
   "sample": "D:\\ai-video\\samples\\test-speech-en.wav",
-  "timestamp": "2026-12-25T07:42:53Z",
+  "timestamp": "2026-12-25T10:50:06Z",
   "voice_status": {
-    "engine": "faster-whisper-base",
+    "engine": "faster-whisper-small",
     "mode": "record_then_transcribe",
     "whisper": {
       "available": true,
       "engine": "faster-whisper",
-      "model": "base",
+      "model": "small",
       "bundled": true,
       "bundled_models": [
         "base",
         "small"
       ],
-      "path": "D:\\NeuroForge-Studio-Beta\\build\\runtime-tmp\\_MEI000065942\\models\\faster-whisper-base",
+      "path": "D:\\NeuroForge-Studio-Beta\\build\\runtime-tmp\\_MEI00006f182\\models\\faster-whisper-small",
       "mode": "record_then_transcribe",
-      "note": "ضبط در پس‌زمینه انجام می‌شود و متن کامل پس از پایان ضبط با مدل bundled (int8 روی CPU) استخراج می‌شود؛ هیچ ارجاعی به مسیر بیرونی لازم نیست. مدل base پیش‌فرض سریع است و با STUDIO_WHISPER_MODEL=small مدل دقیق‌تر bundled استفاده می‌شود."
+      "quality": "high",
+      "default_model": "small",
+      "strong_model": {
+        "name": "large-v3-turbo",
+        "available": false,
+        "downloading": false,
+        "done": false,
+        "bytes": 0,
+        "total": 0,
+        "progress": 0,
+        "error": "",
+        "auto_download": false,
+        "path": "",
+        "note": "مدل قوی‌تر large-v3-turbo (دقت بالاتر برای فارسی/انگلیسی) در پس‌زمینه در پوشهٔ دادهٔ برنامه دانلود می‌شود و پس از آماده‌شدن خودکار استفاده می‌شود؛ مدل small به‌صورت bundled آفلاین همیشه در دسترس است."
+      },
+      "note": "ضبط در پس‌زمینه انجام می‌شود و متن کامل پس از پایان ضبط با مدل faster-whisper (int8 روی CPU) استخراج می‌شود. پیش‌فرض اکنون مدل bundled small (دقیق‌تر از base) است؛ در صورت دسترسی شبکه، large-v3-turbo خودکار در پس‌زمینه دانلود و جایگزین می‌شود. با STUDIO_WHISPER_MODEL=base|small|large-v3-turbo می‌توان مدل را ثابت کرد."
     }
   },
   "transcription": {
     "status_code": 200,
-    "elapsed_s": 4.46,
-    "engine": "faster-whisper-base",
-    "model": "faster-whisper-base (int8, CPU, bundled)",
+    "elapsed_s": 13.31,
+    "engine": "faster-whisper-small",
+    "model": "faster-whisper-small (int8, CPU, bundled)",
     "mode": "record_then_transcribe",
     "language": "en",
-    "text": "Hello, this is a short English test for Instagram video. Arias of Spadina"
+    "text": "Hello, this is a short English test for Instagram video. Arya's Obspidina."
   }
 }

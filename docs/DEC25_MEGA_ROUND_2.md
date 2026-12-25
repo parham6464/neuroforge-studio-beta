@@ -1,0 +1,164 @@
+# Dec 25 Mega Round 2 — real teams, NCE/Terminal/GitFlow/Graph fixes, i18n, stronger voice
+
+This round addressed the 10-screenshot bug report plus the steer messages on the live Beta build. All changes were
+verified against the source tree, the rebuilt frozen runtime, the rebuilt installer, and the installed Electron app.
+
+## What changed
+
+### 1. Real concurrent multi-agent work + live team visibility
+- `agent_team._team_candidates` / `choose_team_delegation` now consider **every active non-super, non-internal agent**
+  (mentioned agents first); `STUDIO_TEAM_MAX_WORKERS` defaults to 8 (clamped 2..12). Paused/disabled/offline agents are
+  excluded even if a stale room snapshot still lists them.
+- `store._run_team_delegation` runs all selected specialists concurrently through `ThreadPoolExecutor` +
+  `as_completed`; each assignment updates live in `run.meta.team_orchestration` (`_update_team_assignment`, protected
+  by `_TEAM_META_LOCK`), posts start/done/failed messages to the room, and failures are supervised by Karen with a
+  visible `team-supervision` notice; Karen synthesizes after workers finish. A single explicit specialist mention stays a
+  direct collaboration (no auto team broadcast).
+- `store._reconcile_agent_statuses` derives working/idle from active runs, in-progress run tasks and team assignments,
+  resets stale `working` → `idle`, and preserves terminal subagent/workflow states such as `done`. Called from
+  `list_agents()` and `_finish_run`, keeping Workspace, Operations, Agents and chat status in sync.
+- Frontend `ChatStream` renders a live **Team activity** card on the triggering user message (all assignments, roles,
+  tasks, done/failed counters, live `running`/`finished` state) plus activity chips for worker done/failed and Karen
+  supervision.
+
+### 2. Fast-chat pre-filter
+- `karen.is_ordinary_chat` / `is_agent_activity_query`; greetings, chit-chat, status/agent-activity questions and
+  general questions bypass the NeuroForge v2 advisory (`skip_reason = ordinary_chat_prefilter`), while code/file
+  questions (file extensions, paths, code fences, URLs) and work requests still get the real advisory.
+- Agent activity reports ("امروز چه خبر بوده؟", "what have agents been doing today?") are answered instantly from the
+  Studio DB by `_handle_activity_report` (`artifact.action = agent-activity-report`) with no model or advisory call.
+- `/api/nce/intelligence` (framework-aware editor suggestions) is cached per invocation on the frontend so fast replies
+  and page interactions are not slowed by repeated detection.
+
+### 3. Workspace UX
+- Clicking a project room in the tree opens the chat in place and no longer switches the left sidebar from Projects to
+  Agents (agent jump only from explicit "open agent" actions).
+- Right-clicking a left-sidebar agent card (and inspector agent row) opens the edit/open context menu; the dialog
+  covers model/provider switch, consultant and prompt-enhancer settings.
+- New `NumberInput` (`components/NumberInput.tsx`) lets users clear/type digits freely and clamps only on blur/Enter
+  (no snap-to-64 while typing, no inability to delete the last digit). Used for consultant/prompt-enhancer max tokens,
+  Goal Mode decimals/hours and schedule intervals.
+- Completed-run todo lists in the Workspace Tasks inspector are state-controlled (`openRunIds` + `onToggle`) and stay
+  open across live re-renders and tab switches.
+
+### 4. NCE Code Environment
+- File tree renders real nested hierarchy (children indented under parents; `data-depth`/padding grows per level) with
+  distinct per-extension icon colors (Python, JS/TS, HTML, CSS, JSON, Markdown, config, shell, PHP, Go, Rust, Java, C,
+  Ruby, XML, images, media).
+- Code page fits the viewport and scrolls internally (`.nf-code-editor .cm-editor` constrained; `.cm-scroller`
+  scrolls; outer page does not). Fullscreen button fixes the page across the whole viewport (`max-width:none`,
+  full `100vw/100vh`), Esc exits.
+- All CodeMirror tooltips (autocomplete list, completion info, lint diagnostics, search/replace panel) use the dark
+  readable theme (dark background, light text).
+- New `nce.detect_frameworks` + `nce.intelligence` + `FRAMEWORK_COMPLETIONS`: Django, Flask, FastAPI, React, Next.js,
+  Vue, Express, Laravel, Tailwind, plus project symbols and generic language snippets. Editor passes these as an
+  explicit autocomplete source; `/api/projects/{id}/nce/intelligence` exposes them; diagnostics report frameworks.
+- `nce.toolchain_assistant` returns structured readable `blocks` (project/framework detection, ready tools, missing
+  tools with hints, runnable/test commands, Python note) plus a plain-text `answer`; NCE Tools tab renders these as
+  readable paragraphs and command chips (no raw dict/JSON dump). Framework commands included (e.g. Django
+  `runserver`, `makemigrations`, `migrate`, `test`, `createsuperuser`).
+- Whole-project Python debug mode: `POST /nce/debug/start` accepts `run_id` (e.g. Django `manage.py runserver`) or
+  `custom_command`; `start_debug` resolves the run config under the project's selected interpreter with pdb;
+  `POST /nce/debug/stop` and `debug_command` restored/available. Debug tab offers "دیباگ کل پروژه" / "یک فایل Python",
+  run-config select, stop button and readable output.
+
+### 5. Terminal (real project shell)
+- New `backend/studio_backend/terminal.py` `ProjectShell`: line-oriented shell bound to the project folder with
+  built-ins that work on Windows (`ls`/`dir`, `cd`, `pwd`, `cat`/`type`, `clear`/`cls`, `help`, `exit`) and real child
+  processes for everything else. `python`/`python3` commands use the project's selected interpreter (path safely
+  substituted via lambda — no backslash-escape bug). `Ctrl+C`/interrupt kills the running process tree (`taskkill /T /F`
+  on Windows) and returns the prompt. The terminal WebSocket emits `ready` (project cwd + shell), `prompt`, `output`,
+  `clear`, `exit`; frontend renders a readable prompt per command, busy indicator ("running…") and Ctrl+C / Reconnect
+  buttons.
+- Verified end-to-end: `ls` lists project files; `python server.py` prints startup output; `Ctrl+C` stops it in ~0.4 s
+  and the shell prompt returns for further commands.
+
+### 6. GitFlow (GFI)
+- `normalize_github_url`, `set_remote`, `github_create_repo` (official GitHub REST API, token required, honest
+  `needs_token`/HTTP error messages, never auto-pushes). Routes: `POST /api/projects/{id}/gitflow/remote`,
+  `POST /api/projects/{id}/gitflow/github/create`. Overview GitHub card lets users connect/change origin by URL,
+  create a new repository (private checkbox), and see token requirements.
+- Commit flow explicitly commits **all** dirty files (`git add -A`), preview requires confirmation and reports
+  `all_files`; UI button reads "Commit همه (N فایل)".
+- Assistant new intents: `connect_github_plan`, `create_github_repo_plan`, `connect_github_help`, `remote_status`,
+  `commit_all_plan`, `commit_all_no_changes`; steps carry endpoint/payload/confirm metadata and the UI executes plan
+  steps after confirmation (fixed endpoint normalization so `/gitflow/commit` is not doubled).
+- Any other Git/team question falls back to `freeform_question` (`needs_llm: true`) with a state-based answer and a
+  live repository snapshot; the assistant route adds an auxiliary-model elaboration in the user's language when a
+  provider is configured.
+
+### 7. i18n UI
+- New `lib/i18n.tsx` (`LanguageProvider`, `useI18n`, `LanguageSwitcher`, `LanguageChooser`): six languages — فارسی
+  (default/RTL), English, العربية (RTL), Türkçe, Русский, हिन्दी. First-run chooser appears when no language is stored
+  locally or in settings; choice is persisted locally and via `PATCH /api/settings {ui_language}`; `html lang/dir`
+  updates. Language can be changed from the Workspace topbar, the light topbar, or the AI Hub settings card.
+- Shell navigation, page titles, Workspace sidebar/composer, Memory viewer, AI Hub language card and key labels are
+  translated; AI replies are never constrained to a UI language (they follow the user's chat language as before).
+- Backend settings include `ui_language` (default `""`; validation accepts `fa, en, ru, tr, hi, ar` and rejects others
+  with 400; emits `settings.changed`).
+- Older browser verification scripts now preseed `nf.studio.lang = fa` in localStorage to represent a returning user.
+
+### 8. Graph page caching + zero-edge layout
+- `GET /api/projects/{id}/graph` now defaults `refresh=false`; `store.project_graph` computes a fast file signature
+  (relative path|size|mtime_ns, excluding heavy dirs) and stores it in `.neuroforge/graph/studio_cache.json`. First
+  open builds (`rebuilt: true`), later opens call the engine with `--no-build` (`cached: true`), and the graph rebuilds
+  automatically only when project files change (or when the user clicks rebuild / `refresh=true`).
+- Frontend auto-loads with `refresh=false`; concurrent project switches queue the newest load instead of dropping it,
+  stale responses from an old project are ignored, and zero-edge graphs lay out isolated nodes on a padded grid inside
+  the canvas instead of forcing them onto borders/dots.
+
+### 9. Stronger speech-to-text
+- `VoiceService` now defaults to the bundled **faster-whisper-small** model (more accurate than base) with improved
+  decode parameters (`beam_size=5`, `best_of=5`, temperature fallback, VAD silence 300 ms, no-speech/compression
+  thresholds). When network access is available and `STUDIO_VOICE_AUTO_DOWNLOAD`/`STUDIO_WHISPER_TURBO_AUTO` are not
+  disabled, `large-v3-turbo` (deepdml/faster-whisper-large-v3-turbo-ct2) is downloaded once in the background into app
+  data with progress state exposed in `/api/voice/status` (`strong_model`), then selected automatically; explicit
+  `STUDIO_WHISPER_MODEL=base|small|large-v3-turbo` pins the choice. Offline builds keep working with bundled base+small.
+
+## Verification (2026-12-25)
+
+- **Backend**: `.venv\Scripts\python.exe -X utf8 -m pytest backend/tests -q --tb=short` → **139 tests collected, exit 0
+  (all pass)** after the final backend changes. New `backend/tests/test_034_mega_round.py` covers team candidates &
+  concurrent limits, status reconciliation (including done preservation), ordinary-chat prefilter, DB activity report,
+  graph cache/reopen/rebuild-on-edit, Django framework intelligence & readable toolchain blocks, `ProjectShell`
+  built-ins/Ctrl+C interrupt, terminal WebSocket, whole-project pdb debug + debug commands, GitFlow remote/create-repo
+  honesty & assistant plans/commit-all/free-form LLM fallback, `ui_language` settings and voice status fields.
+  `ruff check backend/studio_backend backend/tests scripts packaging` → all checks passed.
+- **Browser E2E**:
+  - `scripts/ui_verify_v6.py` (new) — **34/34 PASS** in source mode (`docs/evidence/ui-verification-v6.json`,
+    screenshots `docs/screenshots/v6-01..16`): first-run chooser/six languages, switching & persistence from
+    Workspace/AI Hub, room click keeping sidebar, agent right-click menu, NumberInput 512/987→98 behavior, live team
+    activity card ending with all workers done & lead synthesis, completed todo details staying open, nested tree &
+    distinct icon colors, viewport fit & internal editor scroll, fullscreen, Django completion popup with dark tooltip,
+    readable toolchain blocks & commands, terminal `ls` + `python server.py` Ctrl+C stop (0.43 s), GitHub remote by URL,
+    token-less create-repo honesty, assistant commit-all plan executing with confirmation and committing both nested
+    files, free-form assistant with mock model, graph first-build vs reopen cache and zero-edge positions inside canvas.
+  - `scripts/ui_verify_v5.py` — **42/42 PASS** both in source mode and frozen-runtime mode (latest evidence
+    `docs/evidence/ui-verification-v5.json`, frozen runtime; v5 script made race-safe when rooms load slowly).
+  - `scripts/ui_verify_v4.py` — **20/20 PASS** in source mode (`docs/evidence/ui-verification-v4.json`).
+  - `scripts/verify_electron_browser.py` against the **installed** app — **10/10 PASS**
+    (`docs/evidence/electron-browser-verification.json`), isolated appdata; Electron browser verification now dismisses
+    the first-run language chooser like a returning user, and the fullscreen page paints to the bottom
+    (brightness 304 vs threshold 140).
+- **Frozen runtime** (`runtime-dist/neuroforge-studio-runtime.exe`, 706.2 MB, sha256
+  `d6fea1980099fe0d15580a1a371ea17e801d3ac1caf111dac9cd40fdf1ac49dd`):
+  - `scripts/verify_runtime.py` → `docs/evidence/runtime-verification.json` **ok: true** (34 MCP tools incl. gvei/gpci/qep,
+    frozen `ere`, identity, voice `stt_engine: faster-whisper-small`, bundled base+small, engine/tts).
+  - `scripts/verify_frozen_voice.py --audio D:\ai-video\samples\test-speech-en.wav` →
+    `docs/evidence/frozen-voice-whisper.json` **ok: true**: 10 s speech sample transcribed by the frozen runtime with
+    bundled `faster-whisper-small` in **13.31 s**, text (English): "Hello, this is a short English test for Instagram
+    video. Arya's Obspidina.".
+- **Installer/installed app**: rebuilt `release/NeuroForge-Studio-Beta-Setup-2.0.0-beta.1.exe` (842,069,476 bytes, sha256
+  `3aeb56f24a990301d1cce3c13bbe6bbdfbfeaadcb29afe58b6c1f2ac8ed2f31b`), silently installed to
+  `F:\Users\10\AppData\Local\Programs\NeuroForge Studio Beta` (runtime exe timestamp/size updated: 740,464,175 bytes),
+  `--smoke` → `ok: true`, `runtime.mode: bundled-runtime`, dev data dir isolated, runtime 2.0.0-beta.1. Live database
+  `C:\Users\10\AppData\Roaming\NeuroForgeStudioBeta\data\studio.db` was not touched by this verification round
+  (sha256 `8bdd5d3c5fe86abfaf6aa4a569cb181e89fcd15c45c059c5c417aea0a229e9e8`, mtime 12:06:19 unchanged before/after).
+
+## Not verified / limits
+- Real microphone capture inside the packaged Electron window was not exercised; speech-to-text was verified through the
+  frozen runtime HTTP endpoint with a real 10 s WAV sample.
+- The optional `large-v3-turbo` background download was not completed in tests (only its background/status fields and
+  explicit-disable flags were verified; offline bundled `small` transcription was verified).
+- Real GitHub repository creation/push was not executed against a live token; URL normalization, remote set/change,
+  commit-all and repo creation were verified with mocked HTTP responses and token-missing honesty checks.

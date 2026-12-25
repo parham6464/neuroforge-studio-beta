@@ -26,6 +26,9 @@ type GraphData = {
   ok: boolean;
   project: string;
   generated_at: string;
+  fingerprint?: string;
+  rebuilt?: boolean;
+  cached?: boolean;
   engine?: string;
   approach?: string;
   stats: {
@@ -85,6 +88,23 @@ function layoutGraph(data: GraphData): PlacedNode[] {
   });
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const edges = data.edges.filter((e) => byId.has(e.source) && byId.has(e.target));
+  if (edges.length === 0 && nodes.length > 0) {
+    // No dependency edges yet (e.g. a folder of standalone files): show a readable grid instead of pushing
+    // every isolated node to the canvas borders with the force layout.
+    const cols = Math.max(1, Math.ceil(Math.sqrt(nodes.length * (W / H))));
+    const rows = Math.max(1, Math.ceil(nodes.length / cols));
+    const padX = 86;
+    const padY = 74;
+    const sorted = [...nodes].sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    return sorted.map((n, index) => {
+      const col = index % cols;
+      const row = Math.floor(index / cols);
+      const x = cols === 1 ? W / 2 : padX + (col * (W - padX * 2)) / (cols - 1);
+      const y = rows === 1 ? H / 2 : padY + (row * (H - padY * 2)) / (rows - 1);
+      const { vx: _vx, vy: _vy, ...rest } = n;
+      return { ...rest, x, y };
+    });
+  }
   const k = Math.sqrt((W * H) / Math.max(1, nodes.length)) * (nodes.length < 40 ? 0.34 : 0.78);
   const gravity = nodes.length < 40 ? 0.06 : 0.012;
   const iterations = nodes.length > 160 ? 70 : 140;
@@ -152,33 +172,61 @@ export function GraphPage() {
 
   useEffect(() => { setSelected(null); setBlast(null); setData(null); }, [projectId]);
 
-  const load = useCallback(async (opts: { quiet?: boolean; refresh?: boolean } = {}) => {
-    if (!projectId || !connected || inFlight.current) return;
+  const lastKeyRef = useRef('');
+  const projectIdRef = useRef(projectId);
+  projectIdRef.current = projectId;
+  const pendingLoadRef = useRef<{ quiet?: boolean; force?: boolean } | null>(null);
+  const loadRef = useRef<(opts?: { quiet?: boolean; force?: boolean }) => Promise<void>>(async () => undefined);
+
+  const load = useCallback(async (opts: { quiet?: boolean; force?: boolean } = {}) => {
+    if (!projectId || !connected) return;
+    if (inFlight.current) {
+      // Queue the newest request (e.g. user switched project) instead of dropping it.
+      pendingLoadRef.current = opts;
+      return;
+    }
     inFlight.current = true;
     if (!opts.quiet) setLoading(true);
     try {
-      const g = await get<GraphData>(`/api/projects/${projectId}/graph?refresh=${opts.refresh === false ? 'false' : 'true'}`);
-      setData(g);
-      setLastBuiltAt(new Date().toLocaleTimeString('fa-IR'));
+      // Auto mode: backend reuses the saved graph when no file changed and rebuilds automatically only after edits.
+      // force=true (manual rebuild button) rebuilds regardless.
+      const g = await get<GraphData & { rebuilt?: boolean; cached?: boolean; generated_at?: string }>(`/api/projects/${projectId}/graph?refresh=${opts.force ? 'true' : 'false'}`);
+      if (projectIdRef.current !== projectId) return; // stale response after switching project
+      const key = `${projectId}|${g.fingerprint || ''}|${(g as any).generated_at || ''}|${g.stats?.files_shown ?? ''}|${g.stats?.edges_shown ?? ''}`;
+      const changed = key !== lastKeyRef.current;
+      if (changed || opts.force) {
+        lastKeyRef.current = key;
+        setData(g);
+        setSelected((cur) => (cur && g.nodes.some((n) => n.id === cur) ? cur : null));
+      }
+      if (!opts.quiet || changed) {
+        const built = (g as any).generated_at ? new Date(String((g as any).generated_at)).toLocaleTimeString('fa-IR') : new Date().toLocaleTimeString('fa-IR');
+        setLastBuiltAt(built);
+      }
       setError('');
-      setSelected((cur) => (cur && g.nodes.some((n) => n.id === cur) ? cur : null));
-      const gi = await get<GitInfo>(`/api/projects/${projectId}/git`).catch(() => null);
-      if (gi) setGitInfo(gi);
+      if (changed || opts.force) {
+        const gi = await get<GitInfo>(`/api/projects/${projectId}/git`).catch(() => null);
+        if (gi && projectIdRef.current === projectId) setGitInfo(gi);
+      }
     } catch (err) {
       if (!opts.quiet) setError(formatError(err));
     } finally {
       inFlight.current = false;
       setLoading(false);
+      const queued = pendingLoadRef.current;
+      pendingLoadRef.current = null;
+      if (queued) window.setTimeout(() => void loadRef.current(queued), 0);
     }
   }, [projectId, connected]);
+  loadRef.current = load;
 
-  // Initial build/refresh when the project or connection changes, plus periodic auto-update.
+  // First open builds the graph once; later opens reuse the cache. Only project edits (auto signature) rebuild it.
   useEffect(() => {
     if (!projectId || !connected) return;
-    void load({ refresh: true });
+    void load();
     const timer = window.setInterval(() => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'visible') void load({ quiet: true, refresh: true });
-    }, 15000);
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') void load({ quiet: true });
+    }, 20000);
     return () => window.clearInterval(timer);
   }, [projectId, connected, load]);
 
@@ -187,7 +235,7 @@ export function GraphPage() {
     if (['run.updated', 'projects.changed', 'message.created', 'tasks.changed', 'audit.created'].includes(event.type)) {
       const status = String((event.payload as any)?.status || (event.payload as any)?.run?.status || '');
       if (event.type !== 'run.updated' || ['done', 'completed', 'failed', 'cancelled', 'idle'].includes(status)) {
-        window.setTimeout(() => void load({ quiet: true, refresh: true }), 900);
+        window.setTimeout(() => void load({ quiet: true }), 1200);
       }
     }
   });
@@ -348,7 +396,7 @@ export function GraphPage() {
           <select className="select" value={projectId} onChange={(event) => setProjectId(event.target.value)} aria-label="انتخاب پروژه برای گراف">
             {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
-          <Button variant="primary" onClick={() => void load({ refresh: true })} loading={loading} data-build-graph title="ساخت یا به‌روزرسانی گراف این پروژه">
+          <Button variant="primary" onClick={() => void load({ force: true })} loading={loading} data-build-graph title="ساخت دوبارهٔ گراف (فقط دستی؛ در حالت عادی گراف کش می‌شود و فقط بعد از تغییر فایل‌ها خودکار به‌روز می‌شود)">
             <RefreshCw size={14} /> ساخت / به‌روزرسانی گراف
           </Button>
           <Button onClick={() => void checkpoint()} loading={checkpointBusy} disabled={!gitInfo?.status?.is_repo} title={gitInfo?.status?.is_repo ? 'ثبت یک commit محلی با هویت موجود ریپو، بدون push' : 'این پروژه ریپوی Git نیست'} data-git-checkpoint>

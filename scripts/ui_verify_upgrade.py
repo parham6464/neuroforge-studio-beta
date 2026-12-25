@@ -153,6 +153,7 @@ def main() -> int:
         with sync_playwright() as pw:
             browser = pw.chromium.launch(headless=True, args=["--no-sandbox"])
             context = browser.new_context(viewport={"width": 1440, "height": 920}, accept_downloads=True)
+            context.add_init_script("try{window.localStorage.setItem('nf.studio.lang','fa')}catch(e){}")
             page = context.new_page()
             page.on("console", lambda msg: errors.append(f"console.{msg.type}: {msg.text[:300]}") if msg.type == "error" else None)
             page.on("pageerror", lambda exc: errors.append(f"pageerror: {str(exc)[:300]}"))

@@ -68,6 +68,55 @@ QUESTION_START_RE = re.compile(
 )
 
 
+AGENT_ACTIVITY_RE = re.compile(
+    r"(?:ایجنت(?:‌ها|ها|های|ها)?|عامل(?:‌ها|ها)?|تیم|agents?|team)[^.؟?!\n]{0,45}(?:چیکار|چی\s*کار|چی\s*کردن|مشغول|انجام\s*می(?:‌دهند|دن)|دارن\s*چه|چه\s*کار|doing|working\s+on|status|وضعیت|خبر|گزارش)|"
+    r"(?:چه\s*خبر(?:ی|ی\s*هست|ها)?|چه\s*خبرها|what'?s\s*new|what\s*happened\s*(?:today|امروز))|"
+    r"(?:امروز|امروزه|این\s*روز|today|daily)[^.؟?!\n]{0,30}(?:چه\s*خبر|خبر|گزارش|خلاصه|اتفاق|news|report|summary)|"
+    r"گزارش\s*(?:امروز|روزانه|تیم|ایجنت(?:‌ها|ها|های)?)|روزنامه\s*تیم|daily\s*(?:report|summary)",
+    re.IGNORECASE,
+)
+CODE_REFERENCE_RE = re.compile(
+    r"(?:\b[\w./\\-]+\.(?:py|pyi|pyw|js|mjs|cjs|jsx|ts|tsx|json|md|markdown|html?|css|scss|sql|ya?ml|toml|ini|go|rs|java|kt|php|rb|cs|cc|cpp|cxx|h|hpp|sh|ps1|bat|cmd|vue|svelte|dart|xml|lock)\b|```|https?://|[A-Za-z]:\\|[/\\][\w.-]+[/\\])",
+    re.IGNORECASE,
+)
+
+
+ORDINARY_CHAT_RE = re.compile(
+    r"(?:حال\s*و\s*احوال|چطوری|خوبی\s*\?|شعر|جوک|لطیفه|داستان\s*کوتاه|ترجمه|معنی\s*این|یعنی\s*چی|توضیح\s*بده|"
+    r"\b(?:explain|translate|joke|poem|how\s+are\s+you|tell\s+me\s+about|who\s+is|what\s+is|when\s+was|where\s+is)\b|"
+    r"چیست|کیست|کجاست|دربارهٔ?|معرفی\s*کن|نظرت\s*چیه|پیشنهاد\s*بده)",
+    re.IGNORECASE,
+)
+
+
+def is_agent_activity_query(message: str) -> bool:
+    """Queries asking what the agents are doing / today's team report (answered from Studio DB, not code analysis)."""
+    text = _normalize(message)
+    if not text or len(text) > 320:
+        return False
+    if SIMPLE_WORK_BLOCK_RE.search(text):
+        return False
+    return bool(AGENT_ACTIVITY_RE.search(text))
+
+
+def is_ordinary_chat(message: str) -> bool:
+    """Simple chat / general questions that should bypass the NeuroForge v2 engineering filter for speed.
+
+    Code/file questions (e.g. "Explain the transaction state in calc.py") are real engineering questions
+    and must never skip the NeuroForge advisory; only greetings, general chit-chat, status and agent reports do.
+    """
+    text = _normalize(message)
+    if not text or len(text) > 420:
+        return False
+    if SIMPLE_WORK_BLOCK_RE.search(text) or CODE_REFERENCE_RE.search(text):
+        return False
+    if is_greeting_message(text) or is_agent_activity_query(text) or is_quick_status_query(text) or is_simple_question(text):
+        return True
+    if ORDINARY_CHAT_RE.search(text) and not SIMPLE_TOPIC_BLOCK_RE.search(text):
+        return True
+    return False
+
+
 def is_quick_status_query(message: str) -> bool:
     text = _normalize(message)
     if not text or len(text) > 280:
@@ -91,7 +140,7 @@ def is_simple_question(message: str) -> bool:
         return False
     if is_greeting_message(text) or is_quick_status_query(text) or is_side_addition(text):
         return False
-    if SIMPLE_WORK_BLOCK_RE.search(text) or SIMPLE_TOPIC_BLOCK_RE.search(text):
+    if SIMPLE_WORK_BLOCK_RE.search(text) or SIMPLE_TOPIC_BLOCK_RE.search(text) or CODE_REFERENCE_RE.search(text):
         return False
     if re.search(r"```|https?://|[A-Za-z]:\\", text):
         return False

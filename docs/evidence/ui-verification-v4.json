@@ -1,7 +1,7 @@
 {
   "ok": true,
-  "backend_kind": "frozen-runtime",
-  "checked_at": "2026-12-25T07:49:08Z",
+  "backend_kind": "source-python",
+  "checked_at": "2026-12-25T10:28:23Z",
   "checks": {
     "avatar_picker_has_ten_options": true,
     "avatar_selection_updates_radiogroup": true,
@@ -25,7 +25,7 @@
     "workspace_project_graph_shortcut_opens_graph": true
   },
   "notes": {
-    "agent_chat_open_ms": 1000
+    "agent_chat_open_ms": 1467
   },
   "screenshots": [
     "docs/screenshots/v4-01-agents-avatar-picker.png",

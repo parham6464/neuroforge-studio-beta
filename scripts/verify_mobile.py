@@ -119,6 +119,7 @@ def main() -> int:
         with sync_playwright() as pw:
             browser = pw.chromium.launch(headless=True, args=["--no-sandbox"])
             context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, locale="fa-IR")
+            context.add_init_script("try{window.localStorage.setItem('nf.studio.lang','fa')}catch(e){}")
             page = context.new_page()
             console_errors: list[str] = []
             page.on("console", lambda msg: console_errors.append(msg.text[:300]) if msg.type == "error" else None)
@@ -228,6 +229,7 @@ def main() -> int:
 
             # A brand-new browser context (another phone) must NOT be signed in without scanning the QR.
             fresh = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+            fresh.add_init_script("try{window.localStorage.setItem('nf.studio.lang','fa')}catch(e){}")
             fresh_page = fresh.new_page()
             fresh_page.goto(mobile_url, wait_until="domcontentloaded", timeout=60000)
             fresh_page.wait_for_selector(".m-gate", timeout=15000)

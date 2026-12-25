@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle, ArrowDownToLine, ArrowUpFromLine, Bot, CheckCircle2, GitBranch, GitCommitHorizontal, GitFork, GitMerge, History, Loader2, RefreshCw, RotateCcw, Save, Search, Send, ShieldCheck, Sparkles, Star, Trash2, Undo2, Users, XCircle,
+  AlertTriangle, ArrowDownToLine, ArrowUpFromLine, Bot, CheckCircle2, Github, GitBranch, GitCommitHorizontal, GitFork, GitMerge, History, Loader2, RefreshCw, RotateCcw, Save, Search, Send, ShieldCheck, Sparkles, Star, Trash2, Undo2, Users, XCircle,
 } from 'lucide-react';
 import { formatError, get, post } from '../lib/api';
 import { useStudio } from '../state/StudioContext';
@@ -40,6 +40,9 @@ export function GitFlowPage() {
   const [assistantText, setAssistantText] = useState('');
   const [assistantResult, setAssistantResult] = useState<any>(null);
   const [termQuery, setTermQuery] = useState('');
+  const [repoUrl, setRepoUrl] = useState('');
+  const [newRepoName, setNewRepoName] = useState('');
+  const [newRepoPrivate, setNewRepoPrivate] = useState(false);
 
   const base = selectedProjectId ? `/api/projects/${selectedProjectId}/gitflow` : '';
 
@@ -77,6 +80,8 @@ export function GitFlowPage() {
     setFileDiff(null);
     setBlame(null);
     setAssistantResult(null);
+    setRepoUrl('');
+    setNewRepoName('');
     if (selectedProjectId) void loadOverview();
   }, [selectedProjectId, loadOverview]);
 
@@ -159,6 +164,49 @@ export function GitFlowPage() {
 
   const initRepo = () => {
     void runAction('ساخت مخزن Git', () => post(`${base}/init`, { confirm: true }));
+  };
+
+  const connectRemote = () => {
+    const url = repoUrl.trim();
+    if (!url) {
+      notify('لینک مخزن گیت‌هاب را وارد کن؛ مثلاً https://github.com/username/repo', 'error');
+      return;
+    }
+    void runAction('تنظیم Remote گیت‌هاب', () => post(`${base}/remote`, { url, confirm: true })).then((res) => {
+      if (res?.ok) setRepoUrl('');
+    });
+  };
+
+  const createGithubRepo = () => {
+    const fallbackName = (selectedProject?.name || 'my-project').toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'my-project';
+    const name = newRepoName.trim() || fallbackName;
+    void runAction('ساخت مخزن در GitHub', () => post(`${base}/github/create`, { name, private: newRepoPrivate, confirm: true })).then((res) => {
+      if (res?.ok) setNewRepoName('');
+    });
+  };
+
+  const executePlanStep = (step: any, index: number) => {
+    const rawEndpoint = String(step?.endpoint || '');
+    const endpoint = rawEndpoint
+      .replace('/api/projects/{id}/gitflow', base)
+      .replace('/api/projects/{id}', selectedProjectId ? `/api/projects/${selectedProjectId}` : '');
+    if (!endpoint || !endpoint.startsWith('/api/')) {
+      notify('این مرحله قابل اجرای مستقیم نیست؛ دستی انجامش بده.', 'error');
+      return;
+    }
+    const payload = step?.payload && typeof step.payload === 'object' ? { ...step.payload } : {};
+    const run = (confirm: boolean) => post(endpoint, { ...payload, confirm });
+    const label = step?.kind ? String(step.kind) : `مرحله ${index + 1}`;
+    if (step?.requires_confirm) {
+      setPending({
+        title: `تأیید مرحلهٔ ${label}`,
+        simple: String(step?.note || step?.simple || 'این عملیات نیاز به تأیید تو دارد.'),
+        technical: typeof step?.payload === 'object' ? JSON.stringify(step.payload) : undefined,
+        confirm: () => run(true),
+      });
+      return;
+    }
+    void runAction(`اجرای ${label}`, () => run(false));
   };
 
   const commit = () => {
@@ -339,7 +387,7 @@ export function GitFlowPage() {
                   <p className="text-sm text-muted">تغییرات فعلی را با یک پیام روشن ثبت کن. اگر تاریخچه‌ای لازم باشد، GitFlow قبل از هر عملیات حساس توضیح می‌دهد و تأیید می‌گیرد.</p>
                   <div className="gfi-inline">
                     <input className="input grow" value={commitMessage} onChange={(event) => setCommitMessage(event.target.value)} placeholder="پیام Commit — مثلاً: رفع خطای ورود کاربر" aria-label="Commit message" data-testid="gfi-commit-message" />
-                    <Button variant="accent" onClick={commit} disabled={!commitMessage.trim() || Boolean(busy)} data-testid="gfi-commit">{busy === 'Commit' ? <Loader2 size={13} className="spin" /> : <GitCommitHorizontal size={14} />} Commit</Button>
+                    <Button variant="accent" onClick={commit} disabled={Boolean(busy)} title="همهٔ فایل‌های تغییرکرده (git add -A) در یک Commit ثبت می‌شوند" data-testid="gfi-commit">{busy === 'Commit' ? <Loader2 size={13} className="spin" /> : <GitCommitHorizontal size={14} />} Commit همه ({overview.changes_count ?? changes.length} فایل)</Button>
                   </div>
                   <div className="gfi-inline" style={{ marginTop: 8 }}>
                     <input className="input grow" value={stashMessage} onChange={(event) => setStashMessage(event.target.value)} placeholder="پیام Stash (اختیاری) — تغییرات موقت را کنار بگذار" aria-label="Stash message" data-testid="gfi-stash-message" />
@@ -359,6 +407,26 @@ export function GitFlowPage() {
                   )}
                 </div>
               </div>
+              <div className="card gfi-github-card" style={{ marginTop: 12 }} data-testid="gfi-github-panel">
+                <h3 className="card-title"><Github size={15} /> اتصال به GitHub</h3>
+                <p className="text-sm" style={{ margin: '4px 0 8px' }}>
+                  ریموت فعلی: {overview.remote_url ? <a href={String(overview.remote_url).replace(/\.git$/, '')} target="_blank" rel="noreferrer" className="mono">{overview.remote_url}</a> : <span className="text-muted">هنوز به مخزنی در گیت‌هاب وصل نیست.</span>}
+                  {overview.github?.repo && <span className="text-muted"> · شناسایی GitHub: <span className="mono">{overview.github.repo.owner}/{overview.github.repo.name}</span></span>}
+                </p>
+                <div className="gfi-inline">
+                  <input className="input grow" value={repoUrl} onChange={(event) => setRepoUrl(event.target.value)} placeholder="لینک مخزن — https://github.com/username/repo یا username/repo" aria-label="GitHub repo URL" data-testid="gfi-remote-url" onKeyDown={(event) => { if (event.key === 'Enter') connectRemote(); }} />
+                  <Button variant="accent" onClick={connectRemote} disabled={Boolean(busy) || !repoUrl.trim()} data-testid="gfi-remote-save">وصل کردن / تغییر Remote</Button>
+                </div>
+                <div className="gfi-inline" style={{ marginTop: 8 }}>
+                  <input className="input grow" value={newRepoName} onChange={(event) => setNewRepoName(event.target.value)} placeholder="نام مخزن جدید در GitHub (مثلاً trading-bot)" aria-label="New GitHub repo name" data-testid="gfi-new-repo-name" />
+                  <label className="gfi-label" style={{ flex: '0 0 auto', flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                    <input type="checkbox" checked={newRepoPrivate} onChange={(event) => setNewRepoPrivate(event.target.checked)} data-testid="gfi-new-repo-private" /> خصوصی
+                  </label>
+                  <Button onClick={createGithubRepo} disabled={Boolean(busy)} data-testid="gfi-create-repo">ساخت مخزن جدید در GitHub</Button>
+                </div>
+                <p className="text-xs text-muted" style={{ margin: '6px 0 0' }}>ساخت مخزن جدید با API رسمی GitHub انجام می‌شود و به توکن <span className="mono">GITHUB_TOKEN</span> در Env Vault نیاز دارد؛ بعد از ساخت، Remote تنظیم می‌شود و Push اختیاری و با تأیید است. اگر مخزن را از قبل ساخته‌ای فقط لینکش را در کادر بالا بگذار.</p>
+              </div>
+
               <div className="card" style={{ marginTop: 12 }}>
                 <h3 className="card-title"><GitCommitHorizontal size={15} /> تغییرات فعلی ({overview.changes_count ?? changes.length})</h3>
                 {changes.length === 0 && <p className="text-sm text-muted">فایل تغییرکرده‌ای نیست. کارت پاک است ✓</p>}
@@ -585,13 +653,19 @@ export function GitFlowPage() {
                 <div className="gfi-assistant-result" data-testid="gfi-assistant-result">
                   <p className="text-sm" style={{ whiteSpace: 'pre-wrap' }}>{assistantResult.simple_answer || assistantResult.error || JSON.stringify(assistantResult).slice(0, 1200)}</p>
                   {Array.isArray(assistantResult.plan) && assistantResult.plan.length > 0 && (
-                    <div className="gfi-plan">
+                    <div className="gfi-plan" data-testid="gfi-plan">
                       {assistantResult.plan.map((step: any, index: number) => (
                         <div key={index} className="gfi-plan-step">
-                          <strong>{index + 1}. {step.title || step.label || step.action || step.description || 'مرحله'}</strong>
+                          <div className="row-wrap" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                            <strong>{index + 1}. {step.title || step.label || step.action || step.kind || step.description || 'مرحله'}</strong>
+                            <div className="row-wrap">
+                              {step.requires_confirm && <Badge tone="accent">نیاز به تأیید</Badge>}
+                              {step.endpoint && <Button size="sm" variant="accent" onClick={() => executePlanStep(step, index)} disabled={Boolean(busy)} data-testid={`gfi-plan-run-${index}`}>اجرای این مرحله</Button>}
+                            </div>
+                          </div>
+                          {step.note && <div className="text-sm">{step.note}</div>}
                           {step.simple && <div className="text-sm">{step.simple}</div>}
                           {step.command && <code className="mono text-xs">{step.command}</code>}
-                          {step.requires_confirmation && <Badge tone="accent">نیاز به تأیید</Badge>}
                         </div>
                       ))}
                     </div>

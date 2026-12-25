@@ -4,6 +4,7 @@ import { formatError, get, post } from '../lib/api';
 import type { GoalRun, Run } from '../lib/types';
 import { useStudio, useStudioEvent } from '../state/StudioContext';
 import { TaskPanel } from './TaskPanel';
+import { NumberInput } from './NumberInput';
 import { Badge, Button, Modal, Spinner } from './ui';
 
 function formatElapsed(seconds: number): string {
@@ -260,7 +261,7 @@ export function GoalModal({ projectId, projectName, onClose }: { projectId: stri
           <div className="nf-goal-form-foot">
             <label className="nf-goal-hours">
               سقف زمان هر دوره (ساعت)
-              <input className="input" type="number" min={0.1} max={168} step={0.5} value={form.hours} onChange={(event) => setForm({ ...form, hours: Number(event.target.value) || 6 })} aria-label="سقف ساعت حالت هدف" />
+<NumberInput integer={false} min={0.1} max={168} step={0.5} fallback={6} value={form.hours} onChange={(next) => setForm({ ...form, hours: next })} aria-label="حداکثر زمان اجرا (ساعت)" />
             </label>
             <small>پیش‌فرض ۶ ساعت کار فعال؛ اگر به سقف برسد صادقانه «هنوز محقق نشده» می‌گوید و می‌توانی ادامه بدهی.</small>
           </div>

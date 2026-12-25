@@ -70,22 +70,37 @@
     "qep_json_chars": 5465
   },
   "voice": {
-    "stt_engine": "faster-whisper-base",
+    "stt_engine": "faster-whisper-small",
     "stt_engine_installed": true,
     "tts_engine": "edge-tts",
     "voices": 8,
     "whisper": {
       "available": true,
       "engine": "faster-whisper",
-      "model": "base",
+      "model": "small",
       "bundled": true,
       "bundled_models": [
         "base",
         "small"
       ],
-      "path": "D:\\NeuroForge-Studio-Beta\\build\\runtime-tmp\\_MEI0000918c2\\models\\faster-whisper-base",
+      "path": "D:\\NeuroForge-Studio-Beta\\build\\runtime-tmp\\_MEI0000819c2\\models\\faster-whisper-small",
       "mode": "record_then_transcribe",
-      "note": "ضبط در پس‌زمینه انجام می‌شود و متن کامل پس از پایان ضبط با مدل bundled (int8 روی CPU) استخراج می‌شود؛ هیچ ارجاعی به مسیر بیرونی لازم نیست. مدل base پیش‌فرض سریع است و با STUDIO_WHISPER_MODEL=small مدل دقیق‌تر bundled استفاده می‌شود."
+      "quality": "high",
+      "default_model": "small",
+      "strong_model": {
+        "name": "large-v3-turbo",
+        "available": false,
+        "downloading": false,
+        "done": false,
+        "bytes": 0,
+        "total": 0,
+        "progress": 0,
+        "error": "",
+        "auto_download": false,
+        "path": "",
+        "note": "مدل قوی‌تر large-v3-turbo (دقت بالاتر برای فارسی/انگلیسی) در پس‌زمینه در پوشهٔ دادهٔ برنامه دانلود می‌شود و پس از آماده‌شدن خودکار استفاده می‌شود؛ مدل small به‌صورت bundled آفلاین همیشه در دسترس است."
+      },
+      "note": "ضبط در پس‌زمینه انجام می‌شود و متن کامل پس از پایان ضبط با مدل faster-whisper (int8 روی CPU) استخراج می‌شود. پیش‌فرض اکنون مدل bundled small (دقیق‌تر از base) است؛ در صورت دسترسی شبکه، large-v3-turbo خودکار در پس‌زمینه دانلود و جایگزین می‌شود. با STUDIO_WHISPER_MODEL=base|small|large-v3-turbo می‌توان مدل را ثابت کرد."
     }
   },
   "runtime_info": {

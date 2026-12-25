@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle, ChevronDown, ChevronRight, CirclePlay, Code2, FileCode2, FilePlus2, FolderPlus, FolderTree, Loader2, Pencil, Play, RefreshCw, Save, Search, Sparkles, SplitSquareHorizontal, Square, Trash2, Wand2, Wrench, X,
+  AlertTriangle, ChevronDown, ChevronRight, CirclePlay, Code2, FileCode2, FilePlus2, Folder, FolderOpen, FolderPlus, FolderTree, Loader2, Maximize2, Minimize2, Pencil, Play, RefreshCw, Save, Search, Sparkles, SplitSquareHorizontal, Square, StopCircle, Trash2, Wand2, Wrench, X,
 } from 'lucide-react';
-import { del, formatError, get, patch, post, put } from '../lib/api';
+import { formatError, get, post, put } from '../lib/api';
 import { useStudio } from '../state/StudioContext';
-import { CodeEditor, type CodeEditorHandle, type EditorProblem } from '../components/CodeEditor';
+import { CodeEditor, type CodeEditorHandle, type EditorCompletion, type EditorProblem } from '../components/CodeEditor';
 import { TerminalPane } from '../components/TerminalPane';
 import { Badge, Button, EmptyState, ErrorNotice, PageHeader } from '../components/ui';
 
@@ -12,9 +12,37 @@ type Entry = { path: string; name: string; type: 'file' | 'dir' | string };
 type Tab = { path: string; name: string; content: string; savedContent: string; language: string; mtime: number | null; size: number };
 type AiResult = { ok: boolean; mode?: string; explanation?: string; proposed_content?: string | null; diff?: string; has_edit?: boolean; error?: string; provider_id?: string; model?: string };
 type RunState = { ok?: boolean; id?: string; label?: string; command?: string[]; cwd?: string; status?: string; running?: boolean; exit_code?: number | null; output?: string; error?: string };
+type Framework = { id: string; name: string; language: string; evidence?: string[] };
+type AnswerBlock = { title?: string; lines?: string[]; commands?: string[] };
 
-function depthOf(path: string): number {
-  return path.split('/').length - 1;
+function fileColorClass(name: string): string {
+  const lower = name.toLowerCase();
+  if (lower.startsWith('.')) {
+    if (lower.includes('env')) return 'ft-env';
+    if (lower.includes('git')) return 'ft-git';
+    return 'ft-config';
+  }
+  const ext = lower.includes('.') ? lower.split('.').pop() || '' : '';
+  if (['py', 'pyw', 'pyi'].includes(ext)) return 'ft-python';
+  if (['js', 'mjs', 'cjs', 'jsx'].includes(ext)) return 'ft-js';
+  if (['ts', 'tsx'].includes(ext)) return 'ft-ts';
+  if (['html', 'htm', 'vue', 'svelte'].includes(ext)) return 'ft-html';
+  if (['css', 'scss', 'sass', 'less'].includes(ext)) return 'ft-css';
+  if (['json', 'jsonc'].includes(ext)) return 'ft-json';
+  if (['md', 'mdx', 'txt', 'rst', 'log'].includes(ext)) return 'ft-md';
+  if (['yml', 'yaml', 'toml', 'ini', 'cfg', 'conf'].includes(ext)) return 'ft-config';
+  if (['sql', 'db', 'sqlite', 'sqlite3'].includes(ext)) return 'ft-db';
+  if (['sh', 'bash', 'zsh', 'ps1', 'bat', 'cmd'].includes(ext)) return 'ft-shell';
+  if (ext === 'php') return 'ft-php';
+  if (ext === 'go') return 'ft-go';
+  if (ext === 'rs') return 'ft-rust';
+  if (['java', 'kt', 'kts', 'swift', 'cs'].includes(ext)) return 'ft-java';
+  if (['c', 'h', 'cpp', 'hpp', 'cc', 'cxx'].includes(ext)) return 'ft-c';
+  if (ext === 'rb') return 'ft-ruby';
+  if (['xml', 'svg', 'plist'].includes(ext)) return 'ft-xml';
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'ico', 'bmp'].includes(ext)) return 'ft-image';
+  if (['mp3', 'wav', 'ogg', 'mp4', 'webm', 'flac'].includes(ext)) return 'ft-media';
+  return 'ft-default';
 }
 
 export function CodeEnvironmentPage() {
@@ -31,9 +59,11 @@ export function CodeEnvironmentPage() {
   const [lookup, setLookup] = useState<{ title: string; items: { path: string; line: number; col?: number; text?: string; kind?: string; name?: string }[] } | null>(null);
   const [rightTab, setRightTab] = useState<'ai' | 'run' | 'tools' | 'debug'>('ai');
   const [terminalOpen, setTerminalOpen] = useState(true);
+  const [fullscreen, setFullscreen] = useState(false);
   const [loadingTree, setLoadingTree] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
+  const [intel, setIntel] = useState<{ frameworks: Framework[]; completions: EditorCompletion[] }>({ frameworks: [], completions: [] });
   const mainRef = useRef<CodeEditorHandle>(null);
   const splitRef = useRef<CodeEditorHandle>(null);
   const lookupRef = useRef<HTMLDivElement>(null);
@@ -46,12 +76,14 @@ export function CodeEnvironmentPage() {
 
   // Run panel state
   const [runConfigs, setRunConfigs] = useState<any[]>([]);
-  const [runMeta, setRunMeta] = useState<{ missing?: string[]; validation?: { ready?: boolean; message?: string }; policy?: string }>({});
+  const [runMeta, setRunMeta] = useState<{ missing?: string[]; validation?: { ready?: boolean; message?: string }; policy?: any }>({});
   const [customCommand, setCustomCommand] = useState('');
   const [run, setRun] = useState<RunState | null>(null);
   const [runBusy, setRunBusy] = useState(false);
 
   // Debug panel state
+  const [dbgMode, setDbgMode] = useState<'project' | 'file'>('project');
+  const [dbgRunId, setDbgRunId] = useState('');
   const [dbgFile, setDbgFile] = useState('');
   const [dbgBreakpoints, setDbgBreakpoints] = useState('');
   const [dbgArgs, setDbgArgs] = useState('');
@@ -68,6 +100,7 @@ export function CodeEnvironmentPage() {
   const [overridePath, setOverridePath] = useState('');
   const [toolQuestion, setToolQuestion] = useState('');
   const [toolAnswer, setToolAnswer] = useState('');
+  const [toolBlocks, setToolBlocks] = useState<AnswerBlock[]>([]);
 
   const activeTab = tabs.find((tab) => tab.path === activePath) || null;
   const splitTab = tabs.find((tab) => tab.path === splitPath) || null;
@@ -123,6 +156,9 @@ export function CodeEnvironmentPage() {
     setDbgOutput('');
     setAiResult(null);
     setToolchain(null);
+    setToolAnswer('');
+    setToolBlocks([]);
+    setIntel({ frameworks: [], completions: [] });
     if (!selectedProjectId) return;
     void loadTree();
     void loadRunConfigs();
@@ -133,6 +169,43 @@ export function CodeEnvironmentPage() {
     if (rightTab === 'run' && selectedProjectId) void loadRunConfigs();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rightTab, selectedProjectId]);
+
+  // Framework-aware intelligence (Django/Flask/FastAPI/React/Next/Vue/Express/Laravel + project symbols).
+  useEffect(() => {
+    if (!selectedProjectId) {
+      setIntel({ frameworks: [], completions: [] });
+      return undefined;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      get<any>(`/api/projects/${selectedProjectId}/nce/intelligence${activePath ? `?path=${encodeURIComponent(activePath)}` : ''}`)
+        .then((data) => {
+          if (cancelled) return;
+          setIntel({ frameworks: Array.isArray(data.frameworks) ? data.frameworks : [], completions: Array.isArray(data.completions) ? data.completions : [] });
+        })
+        .catch(() => undefined);
+    }, 120);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [selectedProjectId, activePath, activeTab?.language]);
+
+  // Default run configuration for whole-project debugging.
+  useEffect(() => {
+    if (!runConfigs.length || dbgRunId) return;
+    const preferred = runConfigs.find((config) => config.id === 'python-main') || runConfigs.find((config) => config.language === 'python' || config.debug_supported) || runConfigs[0];
+    if (preferred?.id) setDbgRunId(String(preferred.id));
+  }, [runConfigs, dbgRunId]);
+
+  useEffect(() => {
+    if (!fullscreen) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setFullscreen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [fullscreen]);
 
   // ---------------- files & tabs ----------------
 
@@ -190,7 +263,7 @@ export function CodeEnvironmentPage() {
     }
   }, [activeTab, loadTree, notify, selectedProjectId]);
 
-  // editor Ctrl+S
+  // editor Ctrl+S (global fallback when focus is outside CodeMirror)
   const saveRef = useRef(saveTab);
   saveRef.current = saveTab;
   useEffect(() => {
@@ -281,7 +354,7 @@ export function CodeEnvironmentPage() {
         updateTab(activeTab.path, { content: data.content });
         notify(`Formatted with ${data.formatter || 'formatter'}.`, 'ok');
       } else {
-        notify(data.note || data.error || data.content === activeTab.content ? 'Already formatted.' : (data.error || 'No formatter available.'), data.ok ? 'ok' : 'error');
+        notify(data.note || data.error || (data.content === activeTab.content ? 'Already formatted.' : 'No formatter available.'), data.ok ? 'ok' : 'error');
       }
     } catch (err) {
       notify(formatError(err), 'error');
@@ -402,17 +475,27 @@ export function CodeEnvironmentPage() {
 
   const startDebug = async () => {
     if (!selectedProjectId) return;
-    const file = (dbgFile || activeTab?.path || '').trim();
-    if (!file) {
-      notify('Choose a Python file to debug.', 'error');
-      return;
-    }
     setDbgBusy(true);
     setDbgOutput('');
     try {
       const breakpoints = dbgBreakpoints.split(/[\s,]+/).map((value) => Number.parseInt(value, 10)).filter((value) => Number.isFinite(value) && value > 0);
       const args = dbgArgs.trim() ? dbgArgs.trim().split(/\s+/) : [];
-      const res = await post<any>(`/api/projects/${selectedProjectId}/nce/debug/start`, { file, breakpoints, args, auto_continue: breakpoints.length === 0 });
+      const payload: Record<string, any> = { breakpoints, args, auto_continue: breakpoints.length === 0, run_id: '', file: '' };
+      if (dbgMode === 'project') {
+        if (!dbgRunId) {
+          notify('پیکربندی اجرایی برای دیباگ پروژه پیدا نشد؛ از تب Run استفاده کن یا فایل Python را در حالت «یک فایل» انتخاب کن.', 'error');
+          return;
+        }
+        payload.run_id = dbgRunId;
+      } else {
+        const file = (dbgFile || activeTab?.path || '').trim();
+        if (!file || !/\.py$/i.test(file)) {
+          notify('برای دیباگ یک فایل، یک فایل Python باز یا انتخاب کن؛ یا حالت «پروژه کامل» را بزن.', 'error');
+          return;
+        }
+        payload.file = file;
+      }
+      const res = await post<any>(`/api/projects/${selectedProjectId}/nce/debug/start`, payload);
       if (res.session_id) {
         setDbgSession(res.session_id);
         setDbgAlive(Boolean(res.alive));
@@ -444,6 +527,21 @@ export function CodeEnvironmentPage() {
     }
   };
 
+  const stopDebug = async () => {
+    if (!selectedProjectId || !dbgSession) return;
+    setDbgBusy(true);
+    try {
+      const res = await post<any>(`/api/projects/${selectedProjectId}/nce/debug/stop`, { session_id: dbgSession });
+      setDbgAlive(false);
+      setDbgOutput(String(res.output || ''));
+      notify('نشست دیباگ متوقف شد.', 'ok');
+    } catch (err) {
+      notify(formatError(err), 'error');
+    } finally {
+      setDbgBusy(false);
+    }
+  };
+
   // ---------------- toolchain ----------------
 
   const saveOverride = async (clear = false) => {
@@ -468,9 +566,12 @@ export function CodeEnvironmentPage() {
   const askToolAssistant = async () => {
     if (!selectedProjectId || !toolQuestion.trim()) return;
     setToolBusy(true);
+    setToolAnswer('');
+    setToolBlocks([]);
     try {
       const res = await post<any>(`/api/projects/${selectedProjectId}/nce/toolchain/assistant`, { text: toolQuestion.trim() });
       setToolAnswer(String(res.answer || res.text || JSON.stringify(res)));
+      setToolBlocks(Array.isArray(res.blocks) ? res.blocks : []);
     } catch (err) {
       setToolAnswer(formatError(err));
     } finally {
@@ -478,22 +579,38 @@ export function CodeEnvironmentPage() {
     }
   };
 
-  // ---------------- tree view ----------------
+  // ---------------- tree view (proper nested hierarchy: children stay under their folder) ----------------
 
-  const visibleEntries = useMemo(() => {
+  const visibleTree = useMemo(() => {
     const filter = treeFilter.trim().toLowerCase();
-    const sorted = [...entries].sort((a, b) => {
-      if (a.type !== b.type) return a.type === 'dir' ? -1 : 1;
-      return a.path.localeCompare(b.path);
-    });
-    if (filter) return sorted.filter((entry) => entry.path.toLowerCase().includes(filter)).slice(0, 400);
-    return sorted.filter((entry) => {
-      const parts = entry.path.split('/');
-      for (let index = 1; index < parts.length; index += 1) {
-        if (collapsed[parts.slice(0, index).join('/')]) return false;
+    if (filter) {
+      return [...entries]
+        .filter((entry) => entry.path.toLowerCase().includes(filter))
+        .sort((a, b) => a.path.localeCompare(b.path))
+        .slice(0, 500)
+        .map((entry) => ({ entry, depth: 0 }));
+    }
+    const byParent = new Map<string, Entry[]>();
+    for (const entry of entries) {
+      const idx = entry.path.lastIndexOf('/');
+      const parent = idx >= 0 ? entry.path.slice(0, idx) : '';
+      const list = byParent.get(parent) || [];
+      list.push(entry);
+      byParent.set(parent, list);
+    }
+    for (const list of byParent.values()) {
+      list.sort((a, b) => (a.type === b.type ? a.name.localeCompare(b.name) : a.type === 'dir' ? -1 : 1));
+    }
+    const out: { entry: Entry; depth: number }[] = [];
+    const walk = (parent: string, depth: number) => {
+      for (const entry of byParent.get(parent) || []) {
+        out.push({ entry, depth });
+        if (out.length >= 2000) return;
+        if (entry.type === 'dir' && !collapsed[entry.path]) walk(entry.path, depth + 1);
       }
-      return true;
-    }).slice(0, 1200);
+    };
+    walk('', 0);
+    return out;
   }, [entries, collapsed, treeFilter]);
 
   if (!selectedProject) {
@@ -505,13 +622,18 @@ export function CodeEnvironmentPage() {
     );
   }
 
+  const policy = toolchain?.policy && typeof toolchain.policy === 'object' ? toolchain.policy : null;
+
   return (
-    <div className="page nf-code-page" data-testid="code-page">
+    <div className={`page nf-code-page ${fullscreen ? 'nce-fullscreen' : ''}`} data-testid="code-page">
       <PageHeader
         title="Code Environment (NCE)"
         description={`Editor, terminal, run/debug and toolchain inside ${selectedProject.name}. Git stays optional; tools are discovered from the project first and nothing is installed or added to PATH automatically.`}
         actions={
           <>
+            <Button onClick={() => setFullscreen((value) => !value)} data-testid="nce-fullscreen" title="تمام‌صفحه کردن صفحهٔ کد (Esc برای خروج)">
+              {fullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />} {fullscreen ? 'Exit full screen' : 'Full screen'}
+            </Button>
             <Button onClick={() => void loadTree()} disabled={loadingTree}>{loadingTree ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />} Refresh tree</Button>
             <Button onClick={() => setTerminalOpen((value) => !value)}>{terminalOpen ? 'Hide terminal' : 'Show terminal'}</Button>
           </>
@@ -537,20 +659,22 @@ export function CodeEnvironmentPage() {
           <div className="nce-tree" role="tree" aria-label="Project files">
             {loadingTree && entries.length === 0 && <div className="nce-tree-empty"><Loader2 className="spin" size={14} /> Loading files…</div>}
             {!loadingTree && entries.length === 0 && <div className="nce-tree-empty">No files in this folder.</div>}
-            {visibleEntries.map((entry) => {
+            {visibleTree.map(({ entry, depth }) => {
               const isDir = entry.type === 'dir';
               const isCollapsed = Boolean(collapsed[entry.path]);
               const isActive = entry.path === activePath;
-              const depth = treeFilter ? 0 : depthOf(entry.path);
+              const colorClass = fileColorClass(entry.name);
               return (
                 <div
                   key={entry.path}
                   className={`nce-tree-row ${isActive ? 'active' : ''} ${isDir ? 'dir' : 'file'}`}
-                  style={{ paddingLeft: 8 + depth * 13 }}
+                  style={{ paddingLeft: 8 + depth * 14 }}
                   role="treeitem"
                   aria-expanded={isDir ? !isCollapsed : undefined}
                   aria-selected={isActive}
                   data-path={entry.path}
+                  data-depth={depth}
+                  data-kind={isDir ? 'dir' : 'file'}
                   title={entry.path}
                 >
                   <button
@@ -568,8 +692,8 @@ export function CodeEnvironmentPage() {
                     }}
                   >
                     {isDir ? (isCollapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />) : <span className="nce-tree-dot" />}
-                    {isDir ? <FolderTree size={13} /> : <FileCode2 size={13} />}
-                    <span className="truncate">{entry.name}</span>
+                    {isDir ? (isCollapsed ? <Folder size={13} className="ft-folder" /> : <FolderOpen size={13} className="ft-folder" />) : <FileCode2 size={13} className={colorClass} />}
+                    <span className={`truncate ${isDir ? 'nce-dir-name' : `nce-file-name ${colorClass}`}`}>{entry.name}</span>
                   </button>
                   <span className="nce-tree-tools">
                     <button type="button" title={`Rename / move ${entry.path}`} aria-label={`Rename ${entry.path}`} onClick={() => void renameEntry(entry)}><Pencil size={11} /></button>
@@ -588,7 +712,7 @@ export function CodeEnvironmentPage() {
             {tabs.map((tab) => (
               <div key={tab.path} className={`nce-tab ${tab.path === activePath ? 'active' : ''} ${tab.content !== tab.savedContent ? 'dirty' : ''}`}>
                 <button type="button" role="tab" aria-selected={tab.path === activePath} title={tab.path} onClick={() => setActivePath(tab.path)} onDoubleClick={() => { if (window.confirm(`Close ${tab.name}?`)) closeTab(tab.path); }}>
-                  <FileCode2 size={12} /> <span className="truncate">{tab.name}</span>{tab.content !== tab.savedContent && <span className="nce-dirty-dot" aria-label="Unsaved changes" />}
+                  <FileCode2 size={12} className={fileColorClass(tab.name)} /> <span className={`truncate ${fileColorClass(tab.name)}`}>{tab.name}</span>{tab.content !== tab.savedContent && <span className="nce-dirty-dot" aria-label="Unsaved changes" />}
                 </button>
                 <button type="button" className="nce-tab-x" aria-label={`Close ${tab.name}`} onClick={() => closeTab(tab.path)}><X size={11} /></button>
               </div>
@@ -608,6 +732,9 @@ export function CodeEnvironmentPage() {
               </select>
             )}
             <span className="grow" />
+            <span className="nce-frameworks" data-testid="nce-frameworks" aria-label="Detected frameworks">
+              {intel.frameworks.slice(0, 4).map((fw) => <span key={fw.id} className="nce-fw-chip" title={(fw.evidence || []).join(' · ')}>{fw.name}</span>)}
+            </span>
             {activeTab && <span className="nce-cursor mono">Ln {cursor.line}, Col {cursor.col}{cursor.selection ? ` · ${cursor.selection} selected` : ''} · {activeTab.language}</span>}
           </div>
 
@@ -627,6 +754,7 @@ export function CodeEnvironmentPage() {
                   value={activeTab.content}
                   language={activeTab.language}
                   path={activeTab.path}
+                  completions={intel.completions}
                   onChange={(value) => updateTab(activeTab.path, { content: value })}
                   onSave={() => void saveTab()}
                   onCursor={setCursor}
@@ -643,6 +771,7 @@ export function CodeEnvironmentPage() {
                   value={splitTab.content}
                   language={splitTab.language}
                   path={splitTab.path}
+                  completions={intel.completions}
                   onChange={(value) => updateTab(splitTab.path, { content: value })}
                   onSave={() => { setActivePath(splitTab.path); window.setTimeout(() => void saveRef.current(), 0); }}
                   problems={[]}
@@ -749,7 +878,9 @@ export function CodeEnvironmentPage() {
                       {config.missing_tools?.length > 0 && <div className="text-xs" style={{ color: 'var(--warning, #fbbf24)' }}>Missing: {config.missing_tools.join(', ')}</div>}
                     </div>
                     <Button size="sm" variant="accent" onClick={() => void startRun(config.id)} disabled={runBusy || config.runnable === false} data-testid={`nce-run-${config.id}`}><Play size={12} /> Run</Button>
-                    {config.debug_supported && activeTab && <Button size="sm" onClick={() => { setDbgFile(config.file || activeTab.path); setRightTab('debug'); }}>Debug</Button>}
+                    {config.debug_supported && (
+                      <Button size="sm" onClick={() => { setDbgMode('project'); setDbgRunId(String(config.id)); setRightTab('debug'); }} title="اجرای کامل پروژه در حالت دیباگ" data-testid={`nce-debug-config-${config.id}`}>Debug</Button>
+                    )}
                   </div>
                 ))}
               </div>
@@ -773,15 +904,29 @@ export function CodeEnvironmentPage() {
 
           {rightTab === 'debug' && (
             <div className="nce-panel" data-testid="nce-debug-panel">
-              <p className="nce-hint">Python debugging with <span className="mono">pdb</span> (stdlib, no extension required). Set breakpoints, inspect variables, call stack and step through the running project.</p>
-              <label className="nce-field"><span>File</span><input className="input" value={dbgFile || activeTab?.path || ''} onChange={(event) => setDbgFile(event.target.value)} placeholder="app.py" aria-label="Debug file" /></label>
+              <p className="nce-hint">Python debugging with <span className="mono">pdb</span>. <strong>پروژهٔ کامل</strong> یک پیکربندی اجرا (مثل Django <span className="mono">manage.py runserver</span>) را زیر دیباگر اجرا می‌کند؛ یا یک فایل Python را جدا دیباگ کن.</p>
+              <div className="nce-mode-switch" role="group" aria-label="Debug mode">
+                <button type="button" className={dbgMode === 'project' ? 'active' : ''} onClick={() => setDbgMode('project')} data-testid="nce-debug-mode-project">دیباگ کل پروژه</button>
+                <button type="button" className={dbgMode === 'file' ? 'active' : ''} onClick={() => setDbgMode('file')} data-testid="nce-debug-mode-file">یک فایل Python</button>
+              </div>
+              {dbgMode === 'project' ? (
+                <label className="nce-field"><span>پیکربندی اجرای پروژه</span>
+                  <select className="select" value={dbgRunId} onChange={(event) => setDbgRunId(event.target.value)} aria-label="Debug run configuration" data-testid="nce-debug-run-config">
+                    {!runConfigs.length && <option value="">هنوز پیکربندی اجرایی شناسایی نشده</option>}
+                    {runConfigs.map((config) => <option key={config.id} value={config.id}>{config.name} — {config.command_display || (config.command || []).join(' ')}</option>)}
+                  </select>
+                </label>
+              ) : (
+                <label className="nce-field"><span>فایل Python</span><input className="input" value={dbgFile || activeTab?.path || ''} onChange={(event) => setDbgFile(event.target.value)} placeholder="app.py یا manage.py" aria-label="Debug file" /></label>
+              )}
               <div className="nce-field-row">
-                <label className="nce-field"><span>Breakpoints (lines)</span><input className="input" value={dbgBreakpoints} onChange={(event) => setDbgBreakpoints(event.target.value)} placeholder="12, 18" aria-label="Breakpoints" /></label>
-                <label className="nce-field"><span>Arguments</span><input className="input" value={dbgArgs} onChange={(event) => setDbgArgs(event.target.value)} placeholder="--verbose" aria-label="Debug arguments" /></label>
+                <label className="nce-field"><span>Breakpointها (شماره خط)</span><input className="input" value={dbgBreakpoints} onChange={(event) => setDbgBreakpoints(event.target.value)} placeholder="12, 18" aria-label="Breakpoints" /></label>
+                <label className="nce-field"><span>آرگومان‌ها</span><input className="input" value={dbgArgs} onChange={(event) => setDbgArgs(event.target.value)} placeholder="--verbose" aria-label="Debug arguments" /></label>
               </div>
               <div className="row-wrap" style={{ marginTop: 6 }}>
-                <Button size="sm" variant="accent" onClick={() => void startDebug()} disabled={dbgBusy} data-testid="nce-debug-start">{dbgBusy ? <Loader2 size={13} className="spin" /> : <Play size={12} />} Start debugging</Button>
-                {dbgSession && <Badge tone={dbgAlive ? 'accent' : 'neutral'}>{dbgSession} · {dbgAlive ? 'paused/running' : 'ended'}</Badge>}
+                <Button size="sm" variant="accent" onClick={() => void startDebug()} disabled={dbgBusy} data-testid="nce-debug-start">{dbgBusy ? <Loader2 size={13} className="spin" /> : <Play size={12} />} {dbgMode === 'project' ? 'اجرای پروژه در حالت دیباگ' : 'شروع دیباگ فایل'}</Button>
+                {dbgSession && <Badge tone={dbgAlive ? 'accent' : 'neutral'}>{dbgSession} · {dbgAlive ? 'alive' : 'ended'}</Badge>}
+                {dbgSession && dbgAlive && <Button size="sm" onClick={() => void stopDebug()} disabled={dbgBusy} data-testid="nce-debug-stop"><StopCircle size={12} /> توقف دیباگ</Button>}
               </div>
               {dbgSession && (
                 <>
@@ -813,15 +958,16 @@ export function CodeEnvironmentPage() {
               {!toolchain && <div className="nce-hint">{toolBusy ? 'Detecting tools…' : 'Press Detect to discover runtimes for this project.'}</div>}
               {toolchain && (
                 <>
-                  <div className="nce-hint" data-testid="nce-toolchain-policy">{typeof toolchain.policy === 'string' ? toolchain.policy : (toolchain.policy?.note || JSON.stringify(toolchain.policy))}</div>
-                  {toolchain.policy && typeof toolchain.policy === 'object' && (
+                  <div className="nce-hint" data-testid="nce-toolchain-policy">{typeof toolchain.policy === 'string' ? toolchain.policy : (policy?.note || JSON.stringify(toolchain.policy))}</div>
+                  {policy && (
                     <div className="row-wrap" data-testid="nce-toolchain-policy-flags">
-                      <Badge tone={toolchain.policy.auto_install ? 'danger' : 'ok'}>auto-install: {toolchain.policy.auto_install ? 'on' : 'off'}</Badge>
-                      {typeof toolchain.policy.auto_discovery !== 'undefined' && <Badge tone={toolchain.policy.auto_discovery ? 'ok' : 'neutral'}>auto-discovery: {toolchain.policy.auto_discovery ? 'on' : 'off'}</Badge>}
-                      {typeof toolchain.policy.auto_change_path !== 'undefined' && <Badge tone={toolchain.policy.auto_change_path ? 'danger' : 'ok'}>PATH changes: {toolchain.policy.auto_change_path ? 'on' : 'off'}</Badge>}
+                      <Badge tone={policy.auto_install ? 'danger' : 'ok'}>auto-install: {policy.auto_install ? 'on' : 'off'}</Badge>
+                      {typeof policy.auto_discovery !== 'undefined' && <Badge tone={policy.auto_discovery ? 'ok' : 'neutral'}>auto-discovery: {policy.auto_discovery ? 'on' : 'off'}</Badge>}
+                      {typeof policy.auto_change_path !== 'undefined' && <Badge tone={policy.auto_change_path ? 'danger' : 'ok'}>PATH changes: {policy.auto_change_path ? 'on' : 'off'}</Badge>}
                     </div>
                   )}
                   <div className="nce-stack-chips">Stack: {(toolchain.stack || []).map((item: string) => <Badge key={item} tone="accent">{item}</Badge>)} <Badge tone={(toolchain.missing || []).length ? 'danger' : 'ok'}>{(toolchain.missing || []).length ? `${toolchain.missing.length} missing` : 'ready'}</Badge></div>
+                  {intel.frameworks.length > 0 && <div className="nce-stack-chips" data-testid="nce-framework-list">Frameworks: {intel.frameworks.map((fw) => <Badge key={fw.id} tone="info">{fw.name}</Badge>)}</div>}
                   {toolchain.validation && <div className={`nce-validate ${toolchain.validation.ready ? 'ok' : 'warn'}`}>{toolchain.validation.message}</div>}
                   <div className="nce-tool-list">
                     {(toolchain.tools || []).map((tool: any) => (
@@ -858,9 +1004,24 @@ export function CodeEnvironmentPage() {
                   </div>
                   <div className="nce-override">
                     <strong className="nce-subhead">Toolchain assistant</strong>
-                    <input className="input" value={toolQuestion} onChange={(event) => setToolQuestion(event.target.value)} placeholder="چطور پروژه را اجرا کنم؟ چه ابزاری کم است؟" aria-label="Toolchain question" />
+                    <input className="input" value={toolQuestion} onChange={(event) => setToolQuestion(event.target.value)} placeholder="چطور پروژه را اجرا کنم؟ چه ابزاری کم است؟" aria-label="Toolchain question" onKeyDown={(event) => { if (event.key === 'Enter') void askToolAssistant(); }} />
                     <Button size="sm" style={{ marginTop: 6 }} onClick={() => void askToolAssistant()} disabled={!toolQuestion.trim() || toolBusy}>Ask</Button>
-                    {toolAnswer && <pre className="nce-tool-answer" style={{ whiteSpace: 'pre-wrap' }}>{toolAnswer}</pre>}
+                    {toolBlocks.length > 0 && (
+                      <div className="nce-tool-answer" data-testid="nce-tool-answer">
+                        {toolBlocks.map((block, blockIndex) => (
+                          <section className="nce-answer-block" key={blockIndex}>
+                            {block.title && <strong className="nce-answer-title">{block.title}</strong>}
+                            {(block.lines || []).map((line, lineIndex) => <p className="nce-answer-line" dir="auto" key={lineIndex}>{line}</p>)}
+                            {(block.commands || []).length > 0 && (
+                              <div className="nce-answer-commands">
+                                {(block.commands || []).map((cmd) => <code className="nce-cmd-chip" dir="ltr" key={cmd}>{cmd}</code>)}
+                              </div>
+                            )}
+                          </section>
+                        ))}
+                      </div>
+                    )}
+                    {toolBlocks.length === 0 && toolAnswer && <pre className="nce-tool-answer" style={{ whiteSpace: 'pre-wrap' }} dir="auto" data-testid="nce-tool-answer">{toolAnswer}</pre>}
                   </div>
                 </>
               )}

@@ -136,6 +136,7 @@ def main() -> int:
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, args=["--no-sandbox"])
             context = browser.new_context(viewport={"width": 1440, "height": 920}, accept_downloads=True)
+            context.add_init_script("try{window.localStorage.setItem('nf.studio.lang','fa')}catch(e){}")
             page = context.new_page()
             page.on("console", lambda msg: errors.append(f"console.{msg.type}: {msg.text[:320]}") if msg.type == "error" else None)
             page.on("pageerror", lambda exc: errors.append(f"pageerror: {str(exc)[:320]}"))
@@ -484,6 +485,7 @@ def main() -> int:
 
             # ---- Mobile viewport: responsive workspace and Karen HUD, no horizontal overflow
             mobile_context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+            mobile_context.add_init_script("try{window.localStorage.setItem('nf.studio.lang','fa')}catch(e){}")
             mpage = mobile_context.new_page()
             mpage.goto(base, wait_until="domcontentloaded")
             mpage.locator(".ws-welcome h1").wait_for(timeout=25000)

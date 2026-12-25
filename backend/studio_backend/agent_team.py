@@ -200,6 +200,7 @@ def build_delegation_prompt(*, lead: dict[str, Any], assignment: dict[str, Any],
         lines.append(f"Teammates working in parallel on other parts: {names}. Stay in your lane and do not duplicate their work unless you find a blocking conflict.")
     lines += [
         "Work directly in the project when the task needs code or files: inspect the relevant files first, make the changes with your tools, and run the relevant checks/tests.",
+        "You are part of a live parallel team: post concise progress/result updates in the room. If you need a teammate's detail, address them with `[[to:TeammateName]] your message` (peer chat) and continue; do not do their assigned part unless it blocks you.",
         f"Reply in {_language_name(language)}. Keep the reply concise and structured: what you did, files changed, commands/tests and exact results, and any blocker or open question. If no file change is needed, give your focused expert contribution.",
     ]
     if extra_instruction:
@@ -247,28 +248,35 @@ def choose_team_delegation(*, content: str, lead_agent: dict[str, Any], candidat
     message_scores = _score_profiles(text)
     fallback = _fallback_profiles(text)
     lead_id = str(lead_agent.get("id") or "")
+    text_l = text.lower()
     rows: list[dict[str, Any]] = []
     for candidate in candidates:
         agent_id = str(candidate.get("id") or "")
         if not agent_id or agent_id == lead_id:
             continue
-        if candidate.get("status") in {"paused", "disabled", "offline"} or candidate.get("internal") or (candidate.get("config") or {}).get("super"):
+        if candidate.get("status") in {"paused", "disabled", "offline"} or candidate.get("internal") or (candidate.get("config") or {}).get("super") or candidate.get("super_agent"):
             continue
         profile = _profile_for_agent(candidate)
+        norm_name = normalize_text(candidate.get("name")).lower()
+        norm_role = normalize_text(candidate.get("role")).lower()
+        mentioned = bool((norm_name and (norm_name in text_l or f"@{norm_name}" in text_l)) or (len(norm_role) >= 4 and norm_role in text_l))
         if profile == "generic":
-            # Generic helpers still join when the message itself is clearly technical.
+            # Every active helper joins the team with a focused contribution slice; generic helpers get a small base score.
             score = 2.0 + (0.5 if message_scores else 0.0)
         else:
             score = message_scores.get(profile, 0.0) * 3.0
             if score <= 0 and profile in fallback:
                 score = 1.6 - fallback.index(profile) * 0.2
             if score <= 0:
-                continue
-        rows.append({"agent": candidate, "profile": profile, "score": score})
+                score = 0.9
+        if mentioned:
+            score += 8.0
+        rows.append({"agent": candidate, "profile": profile, "score": score, "mentioned": mentioned})
     if not rows:
         return None
     rows.sort(key=lambda item: (-item["score"], str(item["agent"].get("name") or "")))
-    limit = max(1, min(int(max_workers or MAX_WORKERS_DEFAULT), 5))
+    # The whole active team works in parallel (capped by max_workers); no specialist is silently dropped.
+    limit = max(1, min(int(max_workers or MAX_WORKERS_DEFAULT), max(len(rows), 1)))
     selected: list[dict[str, Any]] = []
     used_profiles: set[str] = set()
     for row in rows:
@@ -278,9 +286,9 @@ def choose_team_delegation(*, content: str, lead_agent: dict[str, Any], candidat
             continue
         selected.append(row)
         used_profiles.add(row["profile"])
-    if len(selected) < min(2, limit):
+    if len(selected) < limit:
         for row in rows:
-            if len(selected) >= min(2, limit):
+            if len(selected) >= limit:
                 break
             if row not in selected:
                 selected.append(row)

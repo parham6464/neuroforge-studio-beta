@@ -30,6 +30,8 @@ def runtime_env() -> dict[str, str]:
     tmp.mkdir(parents=True, exist_ok=True)
     env = os.environ.copy()
     env["TEMP"] = env["TMP"] = env["TMPDIR"] = str(tmp)
+    env["STUDIO_VOICE_AUTO_DOWNLOAD"] = "0"
+    env["STUDIO_WHISPER_TURBO_AUTO"] = "0"
     return env
 
 
@@ -153,7 +155,7 @@ def main() -> int:
                 voice = json.loads(response.read().decode("utf-8"))
             whisper = (voice.get("stt") or {}).get("whisper") or {}
             report["checks"]["voice_engines_loaded"] = voice["stt"]["engine_installed"] is True and voice["tts"]["engine"] == "edge-tts" and len(voice["tts"]["voices"]) >= 6 and (str(voice["stt"]["engine"]).startswith("faster-whisper") or voice["stt"]["engine"] == "vosk-local")
-            report["checks"]["voice_whisper_bundled"] = bool(whisper.get("available")) and bool(whisper.get("bundled")) and str(voice["stt"]["engine"]).startswith("faster-whisper") and "base" in (whisper.get("bundled_models") or []) and "small" in (whisper.get("bundled_models") or [])
+            report["checks"]["voice_whisper_bundled"] = bool(whisper.get("available")) and bool(whisper.get("bundled")) and str(voice["stt"]["engine"]).startswith("faster-whisper") and "base" in (whisper.get("bundled_models") or []) and "small" in (whisper.get("bundled_models") or []) and "faster-whisper-small" == str(voice["stt"]["engine"])
             report["voice"] = {"stt_engine": voice["stt"]["engine"], "stt_engine_installed": voice["stt"]["engine_installed"], "tts_engine": voice["tts"]["engine"], "voices": len(voice["tts"]["voices"]), "whisper": whisper}
             report["runtime_info"] = {"version": info["neuroforge"]["version"], "source": info["neuroforge"]["source"], "tools": info["integrations"]["tool_count"]}
         log.close()

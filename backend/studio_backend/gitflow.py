@@ -648,7 +648,7 @@ def commit_action(project: str | Path, message: str = "", *, confirm: bool = Fal
     if not changes:
         return {"ok": False, "error": _friendly_error("nothing to commit")}
     if not confirm:
-        return {"ok": False, "requires_confirmation": True, "preview": {"changes": changes, "files": len(changes), "stat": _git(project, ["diff", "--stat", "HEAD"], allow_fail=True)["stdout"].strip()}, "simple": f"{len(changes)} تغییر آمادهٔ ثبت است. با تأیید تو یک نسخهٔ قابل برگشت ساخته می‌شود.", "learning": "Commit — ثبت یک نسخه از تغییرات"}
+        return {"ok": False, "requires_confirmation": True, "preview": {"changes": changes, "files": len(changes), "all_files": True, "stat": _git(project, ["diff", "--stat", "HEAD"], allow_fail=True)["stdout"].strip()}, "simple": f"همهٔ {len(changes)} فایل تغییرکرده (git add -A) با هم در یک Commit ثبت می‌شوند؛ یک نسخهٔ قابل برگشت ساخته می‌شود.", "learning": "Commit — ثبت همهٔ تغییرات در یک نسخه"}
     msg = str(message or "").strip() or f"chore: save work ({time.strftime('%Y-%m-%d %H:%M')})"
     ident = _identity(project)
     if not ident.get("configured"):
@@ -837,6 +837,105 @@ def file_diff_preview(project: Path, base: str, head: str, path: str) -> dict[st
 # ---------------------------------------------------------------------------------------------
 # GitHub REST API (official) — read-only PR/contributor intelligence
 # ---------------------------------------------------------------------------------------------
+def normalize_github_url(raw: str) -> str:
+    text = str(raw or "").strip().strip('"\'<>')
+    if not text:
+        return ""
+    if text.startswith("git@") and "github.com" in text.lower():
+        return text
+    m = re.match(r"^(?:https?://)?(?:www\.)?github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$", text, re.I)
+    if m:
+        return f"https://github.com/{m.group(1)}/{m.group(2)}.git"
+    return ""
+
+
+def set_remote(project: str | Path, url: str = "", *, name: str = "origin", remove: bool = False) -> dict[str, Any]:
+    project, err = _ensure_repo(project)
+    if err:
+        return err
+    name = str(name or "origin").strip() or "origin"
+    if remove:
+        existed = _git(project, ["remote", "get-url", name], allow_fail=True)["ok"]
+        if existed:
+            _git(project, ["remote", "remove", name], allow_fail=True)
+        return {"ok": True, "removed": existed, "remote": _origin(project), "simple": (f"ریموت «{name}» حذف شد. فایل‌ها و کامیت‌های محلی دست‌نخورده ماندند." if existed else "ریموت فعلی وجود نداشت.")}
+    raw = str(url or "").strip()
+    if not raw:
+        return {"ok": False, "error": "لینک مخزن گیت‌هاب را وارد کن؛ مثلاً https://github.com/username/repo"}
+    normalized = normalize_github_url(raw)
+    if not normalized:
+        return {"ok": False, "error": "لینک گیت‌هاب معتبر نیست. نمونهٔ درست: https://github.com/username/repo یا git@github.com:username/repo.git"}
+    existing = _git(project, ["remote", "get-url", name], allow_fail=True)
+    action = "set-url" if existing["ok"] else "add"
+    res = _git(project, ["remote", action, name, normalized], allow_fail=True)
+    if not res["ok"]:
+        return {"ok": False, "error": _friendly_error((res.get("error") or "") + " " + (res.get("stdout") or "")), "technical": res.get("error")}
+    return {
+        "ok": True, "remote": normalized, "name": name, "changed": action == "set-url",
+        "simple": f"ریموت «{name}» روی {normalized} تنظیم شد. حالا با دکمهٔ Push می‌توانی کامیت‌های محلی را به این مخزن بفرستی (بدون Force Push و بدون بازنویسی تاریخچه).",
+        "next": "push", "learning": "Remote — نشانی مخزن آنلاین", "technical_details": {"command": f"git remote {action} {name} {normalized}"},
+    }
+
+
+def github_create_repo(project: str | Path, name: str, *, token: str = "", private: bool = False, description: str = "", http_post: Callable[..., tuple[int, Any]] | None = None) -> dict[str, Any]:
+    """Create a GitHub repository with the user's token and point origin at it. Never pushes automatically."""
+    project, err = _ensure_repo(project)
+    if err:
+        return err
+    repo_name = str(name or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,100}", repo_name):
+        return {"ok": False, "error": "نام مخزن نامعتبر است؛ فقط حروف انگلیسی، عدد، نقطه، - و _ (بدون فاصله)."}
+    if not token:
+        return {"ok": False, "needs_token": True, "error": "برای ساخت مخزن گیت‌هاب به توکن GitHub نیاز است. توکن را در Env Vault با کلید GITHUB_TOKEN (دسترسی repo) ذخیره کن و دوباره امتحان کن.", "suggested_name": repo_name}
+    payload = {"name": repo_name, "private": bool(private), "description": str(description or "")[:300], "auto_init": False}
+    poster = http_post or _default_http_post
+    try:
+        status, data = poster("https://api.github.com/user/repos", token, payload)
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": f"ارتباط با GitHub برقرار نشد: {type(exc).__name__}: {str(exc)[:160]}"}
+    if status not in {200, 201} or not isinstance(data, dict):
+        message = ""
+        if isinstance(data, dict):
+            message = str(data.get("message") or "")
+            errs = data.get("errors")
+            if isinstance(errs, list) and errs:
+                message += " — " + "; ".join(str(item.get("message") or item) for item in errs if isinstance(item, dict))[:200]
+        if status == 401:
+            return {"ok": False, "error": "توکن گیت‌هاب نامعتبر یا منقضی است؛ آن را در Env Vault به‌روز کن."}
+        if status == 422:
+            return {"ok": False, "error": f"ساخت مخزن «{repo_name}» ممکن نشد (احتمالاً از قبل وجود دارد یا نام معتبر نیست): {message or 'Unprocessable'}", "remote": normalize_github_url(str((data or {}).get("html_url") or "")) if isinstance(data, dict) else ""}
+        return {"ok": False, "error": f"GitHub خطا داد (HTTP {status}): {message or 'unknown error'}"}
+    full_name = str(data.get("full_name") or f"{(data.get('owner') or {}).get('login') or ''}/{repo_name}")
+    clone_url = str(data.get("clone_url") or "")
+    html_url = str(data.get("html_url") or "")
+    remote_url = clone_url or normalize_github_url(html_url)
+    remote_res = set_remote(project, remote_url) if remote_url else {"ok": False, "error": "آدرس مخزن ساخته‌شده دریافت نشد."}
+    ok_remote = bool(remote_res.get("ok"))
+    return {
+        "ok": True, "created": True, "repo": {"full_name": full_name, "html_url": html_url, "clone_url": clone_url, "private": bool(data.get("private"))},
+        "remote": remote_res.get("remote") if ok_remote else "", "remote_set": ok_remote,
+        "simple": f"مخزن «{full_name}» در گیت‌هاب ساخته شد" + (f" و Remote روی {remote_res.get('remote')} تنظیم شد. حالا با دکمهٔ Push کامیت‌ها را بفرست." if ok_remote else f"، اما تنظیم Remote انجام نشد: {remote_res.get('error')}"),
+        "next": "push", "learning": "Repository — مخزن پروژه در گیت‌هاب",
+        "technical_details": {"api": "POST https://api.github.com/user/repos", "remote": remote_res.get("technical_details") or {}},
+    }
+
+
+def _default_http_post(url: str, token: str, payload: dict[str, Any]) -> tuple[int, Any]:
+    body = json.dumps(payload).encode("utf-8")
+    request = urllib.request.Request(url, data=body, method="POST", headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json", "Content-Type": "application/json", "User-Agent": "NeuroForge-Studio-Beta", "X-GitHub-Api-Version": "2022-11-28"})
+    try:
+        with urllib.request.urlopen(request, timeout=25) as response:
+            raw = response.read().decode("utf-8", "replace")
+            return response.status, json.loads(raw) if raw else {}
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode("utf-8", "replace") if hasattr(exc, "read") else ""
+        try:
+            data = json.loads(raw) if raw else {}
+        except Exception:
+            data = {"message": raw[:200]}
+        return exc.code, data
+
+
 def _default_http_get(url: str, token: str) -> tuple[int, Any]:
     req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "NeuroForge-Studio-GFI", **({"Authorization": f"Bearer {token}"} if token else {})})
     try:
@@ -922,6 +1021,47 @@ def assistant(project: str | Path, text: str, *, branch: str = "main", github_to
     base = _base_branch(project)
     changes = _porcelain(project)
     people = contributors_summary(project, limit=20)["contributors"]
+    # 0a) Connect / set GitHub remote (explicit URL in the request)
+    url_match = re.search(r"((?:https?://|git@)[^\s\"'<>]*github\.com[:/][^\s\"'<>]+)", raw, re.I)
+    if url_match is None:
+        url_match = re.search(r"github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)", raw, re.I)
+    if url_match:
+        raw_url = url_match.group(1) if url_match.lastindex else url_match.group(0)
+        norm = normalize_github_url(raw_url if "github.com" in raw_url.lower() else "github.com/" + raw_url)
+        if norm:
+            steps = [
+                {"step": 1, "kind": "set_remote", "endpoint": "/api/projects/{id}/gitflow/remote", "payload": {"url": norm, "confirm": True}, "risk": "low", "requires_confirm": False, "note": f"ریموت origin روی {norm} تنظیم می‌شود؛ فایل‌ها دست‌نخورده می‌مانند."},
+                {"step": 2, "kind": "push", "endpoint": "/api/projects/{id}/gitflow/sync", "payload": {"action": "push", "confirm": True}, "risk": "medium", "requires_confirm": True, "note": "بعد از تنظیم ریموت، ارسال کامیت‌ها به همین مخزن (بدون Force Push)."},
+            ]
+            return {"ok": True, "intent": "connect_github_plan", "executed": False, "simple_answer": f"مخزن گیت‌هاب شناسایی شد: {norm}. با اجرای مرحلهٔ اول Remote پروژه روی همین آدرس تنظیم می‌شود؛ بعد می‌توانی Push کنی." + (f" {len(changes)} فایل تغییر ذخیره‌نشده داری؛ اول Commit کن." if changes else ""), "plan": steps, "result": {"remote_url": norm, "current_remote": _origin(project), "changes": len(changes)}, "technical_details": {"command": f"git remote add origin {norm} (or set-url if it exists)"}, "learning_terms": ["Remote", "Push"]}
+    # 0b) Ask to create a new GitHub repository (optionally then commit & push)
+    create_repo_intent = bool(re.search(r"(?i)(?:مخزن|ریپو|رپو|repository|repo)", raw)) and bool(re.search(r"(?i)(بساز|ایجاد|درست|create|new|بسازم)", raw)) and not re.search(r"(?i)(شاخه|branch)", raw)
+    if create_repo_intent:
+        name_m = re.search(r"(?i)(?:به\s*نام|با\s*نام|بنام|named|called|name\s*[:=]?)\s*[\"'`]?([A-Za-z0-9._-]{2,80})", raw)
+        repo_name = (name_m.group(1) if name_m else re.sub(r"[^A-Za-z0-9._-]+", "-", project.name).strip("-").lower() or "my-project")[:80]
+        private = bool(re.search(r"(?i)(private|خصوصی|پرایوت)", raw))
+        steps: list[dict[str, Any]] = []
+        if changes:
+            steps.append({"step": 1, "kind": "commit_all", "endpoint": "/api/projects/{id}/gitflow/commit", "payload": {"message": f"chore: initial commit for {repo_name}", "confirm": True}, "risk": "low", "requires_confirm": True, "note": f"همهٔ {len(changes)} فایل تغییرکرده قبل از ارسال در یک Commit ثبت می‌شوند."})
+        steps.append({"step": len(steps) + 1, "kind": "create_github_repo", "endpoint": "/api/projects/{id}/gitflow/github/create", "payload": {"name": repo_name, "private": private, "confirm": True}, "risk": "medium", "requires_confirm": True, "note": f"یک مخزن {'خصوصی' if private else 'عمومی'} به نام {repo_name} در حساب GitHub ساخته و Remote تنظیم می‌شود."})
+        steps.append({"step": len(steps) + 1, "kind": "push", "endpoint": "/api/projects/{id}/gitflow/sync", "payload": {"action": "push", "confirm": True}, "risk": "medium", "requires_confirm": True, "note": "ارسال کامیت‌ها به مخزن تازه‌ساخته‌شده (بدون Force Push)."})
+        tok_note = "" if github_token else " توجه: برای ساخت مخزن، توکن GitHub را در Env Vault (کلید GITHUB_TOKEN) ذخیره کن."
+        return {"ok": True, "intent": "create_github_repo_plan", "executed": False, "simple_answer": f"مخزن جدید «{repo_name}» ({'خصوصی' if private else 'عمومی'}) در گیت‌هاب ساخته می‌شود، Remote تنظیم می‌شود و در صورت تأیید کامیت‌ها Push می‌شوند.{tok_note}", "plan": steps, "result": {"name": repo_name, "private": private, "has_token": bool(github_token), "changes": len(changes)}, "technical_details": {"api": "POST https://api.github.com/user/repos"}, "learning_terms": ["Repository", "Remote", "Push"]}
+    # 0c) Connect to GitHub without a URL (explain what is needed)
+    connect_intent = bool(re.search(r"(?i)(وصل|لینک|اتصال|connect|link)", raw)) and bool(re.search(r"(?i)(github|گیت\s*هاب|گیت‌هاب)", raw))
+    if connect_intent:
+        current_remote = _origin(project)
+        if current_remote:
+            return {"ok": True, "intent": "remote_status", "executed": True, "simple_answer": f"این پروژه الان به این مخزن وصل است: {current_remote}. اگر می‌خواهی آدرسش عوض شود، لینک جدید را بنویس: «به https://github.com/username/new-repo وصل کن».", "plan": [], "result": {"remote_url": current_remote}, "technical_details": {"command": "git remote -v"}, "learning_terms": ["Remote"]}
+        return {"ok": True, "intent": "connect_github_help", "executed": True, "simple_answer": "برای وصل کردن پروژه به گیت‌هاب، لینک مخزن را بفرست؛ مثلاً: «به https://github.com/username/repo وصل کن». اگر مخزن نداری بگو: «یک مخزن جدید به نام my-app بساز» تا خودم بسازم و وصل کنم. در کادر «اتصال به GitHub» همین صفحه هم می‌توانی لینک را مستقیم وارد کنی.", "plan": [], "result": {"remote_url": "", "has_token": bool(github_token)}, "technical_details": {"command": "git remote add origin <repo-url>"}, "learning_terms": ["Remote", "Repository"]}
+    # 0d) Commit ALL dirty files in one step
+    commit_all_intent = bool(re.search(r"(?i)(?:کامیت|commit|ثبت|ذخیره)\s*(?:همه|کل|تمام|all)|(?:همه|کل|تمام|all)\s*(?:فایل|فایل‌ها|تغییرات|تغییرها)\s*(?:رو|را)?\s*(?:کامیت|commit|ثبت)|^\s*(?:همه\s*)?(?:رو\s*|را\s*)?(?:کامیت|commit)\s*کن\s*[.!]?\s*$", raw))
+    if commit_all_intent:
+        if not changes:
+            return {"ok": True, "intent": "commit_all_no_changes", "executed": True, "simple_answer": "الان هیچ تغییر ذخیره‌نشده‌ای برای Commit وجود ندارد.", "plan": [], "result": {"changes": []}, "technical_details": {}, "learning_terms": ["Commit"]}
+        msg_m = re.search(r"(?i)(?:با\s*پیام|پیام|message)\s*[:：]?\s*[\"'`]?(.+?)[\"'`]?\s*$", raw)
+        msg = (msg_m.group(1).strip() if msg_m and len(msg_m.group(1).strip()) >= 2 else f"chore: save all changes ({time.strftime('%Y-%m-%d %H:%M')})")[:200]
+        return {"ok": True, "intent": "commit_all_plan", "executed": False, "simple_answer": f"{len(changes)} فایل تغییر کرده است. با تأیید تو همهٔ آن‌ها با پیام «{msg}» در یک Commit ثبت می‌شوند.", "plan": [{"step": 1, "kind": "commit_all", "endpoint": "/api/projects/{id}/gitflow/commit", "payload": {"message": msg, "confirm": True}, "risk": "low", "requires_confirm": True, "note": "همهٔ فایل‌های تغییرکرده (git add -A) در یک کامیت ثبت می‌شوند."}], "result": {"files": len(changes), "message": msg}, "technical_details": {"command": f'git add -A && git commit -m "{msg}"'}, "learning_terms": ["Commit"]}
     feats = [c["label"] for c in changes if c["path"].replace("\\", "/").startswith("backend\\")]
     # phrases from commit messages are ignored by assistant
     _ = feats if False else None
@@ -1014,9 +1154,23 @@ def assistant(project: str | Path, text: str, *, branch: str = "main", github_to
             return {"ok": True, "intent": "create_branch_plan", "executed": False, "simple_answer": (f"یک شاخهٔ جدید به نام «{name}» از وضعیت فعلی ({current}) ساخته می‌شود؛ برای تأیید دکمه را بزن." if name else "اسم شاخهٔ جدید را بنویس؛ مثلاً: «شاخهٔ جدید به نام fix-login بساز»."), "plan": steps if name else [], "result": branches(project), "technical_details": {"command": f"git switch -c {name or '<name>'} {current}"}, "learning_terms": ["Branch"]}
         data = branches(project)
         return {"ok": True, "intent": "branches", "executed": True, "simple_answer": f"الان روی شاخهٔ «{data['current']}» هستی و {len(data['branches'])} شاخه داری: " + "، ".join(f"{b['name']} ({b['last_subject'][:40]})" for b in data["branches"][:6]) + ".", "plan": [], "result": data, "technical_details": {"command": "git for-each-ref refs/heads"}, "learning_terms": ["Branch"]}
-    # 9) default: status & guide
+    # 9) default: status guide for "how is the project?" style questions, otherwise a free-form answer
+    #    from the live repository state (+ optional LLM elaboration in the route for arbitrary questions).
     ov = overview(project, github_token=github_token)
-    return {"ok": True, "intent": "status_guide", "executed": True, "simple_answer": ov.get("explanation", "") + " می‌توانی بپرسی: «آخرین تغییرات بقیه رو بگیر ولی کدهای من دست‌نخورده بمونه»، «چه کسی این فایل رو تغییر داده؟»، «این شاخه رو با main مقایسه کن»، «قبل از Push چی می‌ره؟» یا «چرا نمی‌تونم ادغام کنم؟».", "plan": [], "result": ov, "technical_details": {"hint": "assistant maps Persian/English intents to real git operations; mutating steps always need confirmation."}, "learning_terms": ["Branch", "Commit", "Pull", "Push"]}
+    suggestions: list[str] = []
+    default_plan: list[dict[str, Any]] = []
+    if changes:
+        suggestions.append(f"{len(changes)} فایل تغییر ذخیره‌نشده داری؛ می‌توانی بگویی «همه رو کامیت کن» تا یک‌جا ثبت شوند.")
+        default_plan.append({"step": 1, "kind": "commit_all", "endpoint": "/api/projects/{id}/gitflow/commit", "payload": {"message": f"chore: save changes ({time.strftime('%Y-%m-%d %H:%M')})", "confirm": True}, "risk": "low", "requires_confirm": True, "note": f"همهٔ {len(changes)} فایل تغییرکرده را در یک Commit ثبت می‌کند."})
+    if not ov.get("remote_url"):
+        suggestions.append("برای اتصال به گیت‌هاب، لینک مخزن را بفرست (مثلاً «به https://github.com/user/repo وصل کن») یا بگو «مخزن جدید به نام my-app بساز».")
+    elif not ov.get("upstream"):
+        suggestions.append("ریموت تنظیم شده ولی این شاخه هنوز Upstream ندارد؛ بگو «Push کن» تا اولین Push انجام شود.")
+    if not suggestions:
+        suggestions.append("وضعیت مخزن پاک است. می‌توانی بگویی «همه رو کامیت کن»، «Push کن»، «آخرین تغییرات بقیه رو بگیر» یا هر سؤال دیگری دربارهٔ گیت بپرسی.")
+    base_answer = (str(ov.get("explanation") or "").strip() + " " + " ".join(suggestions)).strip()
+    status_intent = bool(re.search(r"(?i)(وضعیت|status|چطوره|چطور است|چه خبر|چخبر)", raw))
+    return {"ok": True, "intent": "status_guide" if status_intent else "freeform_question", "executed": True, "needs_llm": True, "simple_answer": base_answer, "plan": default_plan, "result": ov, "technical_details": {"hint": "Status and free-form questions are answered from the live repo state; an available model provider may add a natural-language explanation."}, "learning_terms": ["Branch", "Commit", "Pull", "Push"]}
 
 
 def rich_overview(project: str | Path, *, github_token: str = "") -> dict[str, Any]:

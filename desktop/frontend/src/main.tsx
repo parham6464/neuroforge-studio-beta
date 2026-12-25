@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { StudioProvider } from './state/StudioContext';
+import { LanguageProvider } from './lib/i18n';
 import './index.css';
 import './v2.css';
 import './v3.css';
@@ -26,9 +27,11 @@ try {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
-      <StudioProvider>
-        <App />
-      </StudioProvider>
+      <LanguageProvider>
+        <StudioProvider>
+          <App />
+        </StudioProvider>
+      </LanguageProvider>
     </ErrorBoundary>
   </StrictMode>,
 );

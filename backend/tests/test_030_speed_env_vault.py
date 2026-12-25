@@ -6,7 +6,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from studio_backend import karen as karen_planner, vault
+from studio_backend import karen as karen_planner
+from studio_backend import vault
 from studio_backend.adapters import cli_agents, openai_compatible
 from studio_backend.adapters.base import AdapterReply
 

@@ -199,6 +199,7 @@ def main() -> int:
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, args=["--no-sandbox"])
             context = browser.new_context(viewport={"width": 1520, "height": 980})
+            context.add_init_script("try{window.localStorage.setItem('nf.studio.lang','fa')}catch(e){}")
             page = context.new_page()
             page.on("console", lambda msg: errors.append(f"console.{msg.type}: {msg.text[:320]}") if msg.type == "error" else None)
             page.on("pageerror", lambda exc: errors.append(f"pageerror: {str(exc)[:320]}"))
@@ -207,12 +208,14 @@ def main() -> int:
             page.locator('.nf-rail button[aria-label^="Workspace"]').click()
             page.locator(".ws-tree").wait_for(timeout=20000)
             room_row = page.locator(".ws-room-row", has_text="V5 Chat").first
-            if room_row.count() == 0:
-                # select the project first if rooms are listed under an unselected project
-                proj_row = page.locator(".ws-tree").get_by_text("UI v5 Demo").first
-                if proj_row.count():
-                    proj_row.click()
-                page.wait_for_timeout(500)
+            try:
+                room_row.wait_for(state="visible", timeout=20000)
+            except Exception:
+                # Projects default to expanded; if one was collapsed, expand it instead of toggling blindly.
+                collapsed = page.locator('.ws-project-row .ws-project-toggle[aria-expanded="false"]')
+                if collapsed.count():
+                    collapsed.first.click()
+                room_row.wait_for(state="visible", timeout=20000)
             room_row.click()
             page.locator(".nf-composer").wait_for(timeout=20000)
 

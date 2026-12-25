@@ -121,7 +121,7 @@ def test_auto_team_dispatch_posts_plan_assigns_specialists_in_parallel_and_lead_
     evidence = (plan.get("artifact") or {}).get("evidence") or {}
     assert evidence.get("message_id") == posted["id"]
     assignments = evidence.get("assignments") or []
-    assert 2 <= len(assignments) <= 3, assignments
+    assert 2 <= len(assignments) <= 8, assignments  # the whole active team joins (no silent 3-worker cap)
     assert len({item["agent_id"] for item in assignments}) == len(assignments)
     assert all(item.get("agent_name") and item.get("task") for item in assignments)
     assert any("بک‌اند" in item["agent_name"] or "back" in item["agent_name"].lower() for item in assignments)

@@ -420,7 +420,11 @@ def diagnostics(project: str | Path, raw_path: str, content: str | None = None) 
             diags.append({"line": ln_no, "col": col, "end_col": col + 1, "severity": "error", "message": f"«{ch}» بسته نشده است.", "source": "brackets"})
     else:
         note = "برای این نوع فایل تشخیص خطای نحوی تعریف نشده است."
-    return {"ok": True, "path": rel, "language": language, "diagnostics": diags, "supports_full_lint": full_lint, "note": note}
+    try:
+        fw_names = [f["name"] for f in detect_frameworks(project)]
+    except Exception:
+        fw_names = []
+    return {"ok": True, "path": rel, "language": language, "diagnostics": diags, "supports_full_lint": full_lint, "note": note, "frameworks": fw_names}
 
 
 def format_code(project: str | Path, raw_path: str, content: str) -> dict[str, Any]:
@@ -846,26 +850,450 @@ def build_run_configs(project: Path, stack: dict[str, Any], tools: dict[str, dic
     return configs
 
 
+FRAMEWORK_COMPLETIONS: dict[str, list[tuple[str, str, str]]] = {
+    "django": [
+        ("from django.shortcuts import render, redirect, get_object_or_404", "keyword", "Django shortcuts"),
+        ("from django.http import HttpResponse, JsonResponse", "keyword", "Django HTTP responses"),
+        ("from django.db import models", "keyword", "Django models"),
+        ("from django.contrib import admin", "keyword", "Django admin"),
+        ("from django.urls import path, include", "keyword", "Django URL routing"),
+        ("from django.conf import settings", "keyword", "Django settings"),
+        ("from django.contrib.auth.decorators import login_required", "keyword", "Django auth decorator"),
+        ("from django.views.decorators.http import require_POST", "keyword", "Django HTTP decorator"),
+        ("from django.core.exceptions import ValidationError", "keyword", "Django validation"),
+        ("from django.core.management import call_command", "keyword", "Django management call"),
+        ("models.Model", "class", "Django model base class"),
+        ("models.CharField(max_length=255)", "snippet", "Django char field"),
+        ("models.TextField(blank=True)", "snippet", "Django text field"),
+        ("models.IntegerField(default=0)", "snippet", "Django integer field"),
+        ("models.BooleanField(default=False)", "snippet", "Django boolean field"),
+        ("models.DateTimeField(auto_now_add=True)", "snippet", "Django timestamp field"),
+        ("models.ForeignKey(", "snippet", "on_delete=models.CASCADE"),
+        ("models.CASCADE", "constant", "Django cascade delete"),
+        ("models.SET_NULL", "constant", "Django set null on delete"),
+        ("models.ImageField(upload_to='images/')", "snippet", "Django image field"),
+        ("models.FileField(upload_to='files/')", "snippet", "Django file field"),
+        ("models.SlugField(unique=True)", "snippet", "Django slug field"),
+        ("models.EmailField()", "snippet", "Django email field"),
+        ("models.URLField(blank=True)", "snippet", "Django URL field"),
+        ("admin.ModelAdmin", "class", "Django admin model"),
+        ("admin.site.register(", "function", "Register model in admin"),
+        ("@admin.register", "keyword", "Register model decorator"),
+        ("path('', views.index, name='index')", "snippet", "Django URL pattern"),
+        ("include('app.urls')", "snippet", "Include app urls"),
+        ("render(request, 'template.html', {'key': value})", "snippet", "Render a Django template"),
+        ("redirect('name')", "function", "Redirect to a named URL"),
+        ("get_object_or_404(Model, pk=pk)", "function", "Get object or raise 404"),
+        ("JsonResponse({'ok': True})", "snippet", "JSON response"),
+        ("HttpResponse(", "function", "Plain HTTP response"),
+        ("urlpatterns = [", "snippet", "URL patterns list"),
+        ("def __str__(self):", "function", "Model string representation"),
+        ("@login_required", "keyword", "Require authenticated user"),
+        ("@require_POST", "keyword", "Allow POST only"),
+        ("settings.AUTH_USER_MODEL", "constant", "Django user model setting"),
+        ("settings.MEDIA_URL", "constant", "Django media URL setting"),
+        ("settings.MEDIA_ROOT", "constant", "Django media root setting"),
+        ("objects.all()", "method", "QuerySet all"),
+        ("objects.filter(", "method", "QuerySet filter"),
+        ("objects.get(", "method", "QuerySet get"),
+        ("objects.create(", "method", "QuerySet create"),
+        ("self.save()", "method", "Save model instance"),
+        ("get_absolute_url", "method", "Model canonical URL"),
+        ("reverse_lazy(", "function", "Lazy URL reverse"),
+        ("transaction.atomic", "function", "Atomic DB transaction"),
+        ("class Meta:", "class", "Model metadata"),
+        ("ordering = ['-created_at']", "property", "Default ordering"),
+        ("manage.py runserver", "text", "Django dev server command"),
+        ("manage.py makemigrations", "text", "Django make migrations"),
+        ("manage.py migrate", "text", "Django apply migrations"),
+        ("manage.py createsuperuser", "text", "Django superuser"),
+        ("manage.py test", "text", "Django tests"),
+    ],
+    "flask": [
+        ("from flask import Flask, render_template, request, redirect, url_for, jsonify, session", "keyword", "Flask imports"),
+        ("Flask(__name__)", "class", "Flask app"),
+        ("@app.route('/')", "keyword", "Flask route"),
+        ("render_template('index.html')", "function", "Render template"),
+        ("jsonify({'ok': True})", "function", "JSON response"),
+        ("request.args.get('q')", "method", "Query parameter"),
+        ("request.form.get('name')", "method", "Form field"),
+        ("redirect(url_for('index'))", "function", "Redirect"),
+        ("url_for('static', filename='style.css')", "function", "Static URL"),
+        ("app.run(debug=True)", "method", "Run dev server"),
+    ],
+    "fastapi": [
+        ("from fastapi import FastAPI, HTTPException, Depends", "keyword", "FastAPI imports"),
+        ("from pydantic import BaseModel", "keyword", "Pydantic model"),
+        ("app = FastAPI()", "snippet", "FastAPI app"),
+        ("@app.get('/')", "keyword", "GET route"),
+        ("@app.post('/')", "keyword", "POST route"),
+        ("HTTPException(status_code=404, detail='Not found')", "snippet", "HTTP error"),
+        ("uvicorn main:app --reload", "text", "Run FastAPI dev server"),
+    ],
+    "react": [
+        ("import React, { useState, useEffect, useMemo, useCallback } from 'react'", "keyword", "React imports"),
+        ("useState(", "function", "React state hook"),
+        ("useEffect(() => {}, [])", "snippet", "React effect hook"),
+        ("useMemo(() => {}, [])", "snippet", "React memo hook"),
+        ("useCallback(() => {}, [])", "snippet", "React callback hook"),
+        ("export default function App()", "class", "React component"),
+        ("className=", "property", "React className"),
+        ("onClick={() => {}}", "property", "Click handler"),
+    ],
+    "next": [
+        ("'use client'", "keyword", "Next.js client component"),
+        ("import Link from 'next/link'", "keyword", "Next Link"),
+        ("import { useRouter } from 'next/navigation'", "keyword", "Next router"),
+        ("export default function Page()", "class", "Next.js page"),
+        ("export async function getServerSideProps()", "function", "Next.js SSR data"),
+    ],
+    "vue": [
+        ("import { ref, computed, onMounted } from 'vue'", "keyword", "Vue imports"),
+        ("<template>", "keyword", "Vue template"),
+        ("<script setup>", "keyword", "Vue script setup"),
+        ("defineProps", "function", "Vue props"),
+        ("v-for=\"item in items\"", "property", "Vue list rendering"),
+        ("v-model=\"value\"", "property", "Vue two-way binding"),
+        ("@click=\"handler\"", "property", "Vue click handler"),
+    ],
+    "express": [
+        ("const express = require('express')", "keyword", "Express import"),
+        ("const app = express()", "snippet", "Express app"),
+        ("app.use(express.json())", "snippet", "JSON body parser"),
+        ("app.get('/', (req, res) => {})", "snippet", "Express GET route"),
+        ("app.post('/', (req, res) => {})", "snippet", "Express POST route"),
+        ("res.json({ ok: true })", "method", "JSON response"),
+        ("app.listen(3000)", "snippet", "Listen on port"),
+    ],
+    "laravel": [
+        ("Route::get('/', function () { return view('welcome'); });", "snippet", "Laravel route"),
+        ("return view('welcome');", "snippet", "Laravel view"),
+        ("$request->validate([...]);", "snippet", "Laravel validation"),
+        ("return response()->json([]);", "snippet", "Laravel JSON response"),
+        ("use Illuminate\\Http\\Request;", "keyword", "Laravel request"),
+        ("php artisan serve", "text", "Laravel dev server"),
+        ("php artisan migrate", "text", "Laravel migrations"),
+        ("php artisan make:model Post -m", "text", "Laravel make model"),
+        ("composer install", "text", "Install PHP dependencies"),
+    ],
+}
+
+GENERIC_CODE_COMPLETIONS: dict[str, list[tuple[str, str, str]]] = {
+    "python": [
+        ("def ", "keyword", "Define function"),
+        ("async def ", "keyword", "Define async function"),
+        ("class ", "keyword", "Define class"),
+        ("if __name__ == \"__main__\":", "snippet", "Script entry point"),
+        ("try:\n    ...\nexcept Exception as exc:\n    ...", "snippet", "Error handling"),
+        ("with open(", "function", "Open file context"),
+        ("print(", "function", "Print value"),
+        ("len(", "function", "Length"),
+        ("range(", "function", "Range"),
+        ("enumerate(", "function", "Enumerate"),
+        ("isinstance(", "function", "Type check"),
+    ],
+    "javascript": [
+        ("console.log(", "function", "Log to console"),
+        ("async function ", "keyword", "Async function"),
+        ("await ", "keyword", "Await promise"),
+        ("export function ", "keyword", "Export function"),
+        ("try {\n  ...\n} catch (error) {\n  ...\n}", "snippet", "Error handling"),
+        ("document.querySelector(", "function", "Query DOM element"),
+        ("addEventListener(", "method", "Event listener"),
+    ],
+    "typescript": [
+        ("interface ", "keyword", "Interface"),
+        ("type ", "keyword", "Type alias"),
+        ("export type ", "keyword", "Export type"),
+        ("async function ", "keyword", "Async function"),
+        ("const ", "keyword", "Constant"),
+    ],
+}
+
+_INTEL_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+
+
+def _project_scan_files(project: Path, limit: int = 900) -> list[Path]:
+    out: list[Path] = []
+    heavy = {".git", ".neuroforge", "node_modules", ".venv", "venv", "env", "__pycache__", "dist", "build", ".next", ".nuxt", "target", "coverage", "media", "staticfiles"}
+    for current, dirs, files in os.walk(project):
+        dirs[:] = sorted(d for d in dirs if d not in heavy and not d.startswith(".git"))
+        for name in sorted(files):
+            out.append(Path(current) / name)
+            if len(out) >= limit:
+                return out
+    return out
+
+
+def detect_frameworks(project: str | Path) -> list[dict[str, Any]]:
+    project = Path(project).expanduser().resolve()
+    try:
+        files = _project_scan_files(project)
+    except Exception:
+        files = []
+    rels = {f.relative_to(project).as_posix().lower() for f in files if project in f.parents or f == project}
+    py_texts: list[str] = []
+    js_texts: list[str] = []
+    css_texts: list[str] = []
+    pkg: dict[str, Any] = {}
+    composer_text = ""
+    for f in files:
+        low = f.name.lower()
+        rel = f.relative_to(project).as_posix().lower() if project in f.parents else ""
+        try:
+            if low.startswith("requirements") or low in {"pyproject.toml", "pipfile"}:
+                py_texts.append(f.read_text(encoding="utf-8", errors="replace")[:30000].lower())
+            elif low == "manage.py":
+                py_texts.append(f.read_text(encoding="utf-8", errors="replace")[:5000].lower())
+            elif low == "package.json" and rel.count("/") == 0:
+                try:
+                    pkg = json.loads(f.read_text(encoding="utf-8", errors="replace"))
+                except Exception:
+                    pkg = {}
+            elif low == "composer.json":
+                composer_text = f.read_text(encoding="utf-8", errors="replace").lower()[:20000]
+            elif f.suffix.lower() == ".py" and len(py_texts) < 70 and f.stat().st_size < 300_000:
+                py_texts.append(f.read_text(encoding="utf-8", errors="replace")[:30000])
+            elif f.suffix.lower() in {".js", ".jsx", ".ts", ".tsx", ".vue", ".svelte"} and len(js_texts) < 70 and f.stat().st_size < 300_000:
+                js_texts.append(f.read_text(encoding="utf-8", errors="replace")[:24000])
+            elif f.suffix.lower() in {".css", ".scss"} and len(css_texts) < 20 and f.stat().st_size < 200_000:
+                css_texts.append(f.read_text(encoding="utf-8", errors="replace")[:16000])
+        except Exception:
+            continue
+    py = "\n".join(py_texts)
+    js = "\n".join(js_texts)
+    css = "\n".join(css_texts)
+    deps = {**(pkg.get("dependencies") or {}), **(pkg.get("devDependencies") or {})} if isinstance(pkg, dict) else {}
+    found: list[dict[str, Any]] = []
+
+    def add(fid: str, name: str, language: str, evidence: list[str]) -> None:
+        if evidence:
+            found.append({"id": fid, "name": name, "language": language, "evidence": evidence[:3]})
+
+    ev = []
+    if "manage.py" in rels:
+        ev.append("manage.py")
+    if "django" in py:
+        ev.append("django in requirements/imports")
+    add("django", "Django", "python", ev)
+    ev = []
+    if re.search(r"\bfrom flask\b|\bimport flask\b|\bflask\s*\(", py):
+        ev.append("flask import")
+    add("flask", "Flask", "python", ev)
+    ev = []
+    if re.search(r"\bfrom fastapi\b|\bimport fastapi\b|\bfastapi\s*\(", py):
+        ev.append("fastapi import")
+    add("fastapi", "FastAPI", "python", ev)
+    ev = []
+    if "react" in deps or re.search(r"from ['\"]react['\"]|require\(['\"]react['\"]\)", js):
+        ev.append("react dependency/import")
+    add("react", "React", "javascript", ev)
+    ev = []
+    if "next" in deps or any(r.startswith("next.config") for r in rels):
+        ev.append("next dependency/config")
+    add("next", "Next.js", "javascript", ev)
+    ev = []
+    if "vue" in deps or any(r.endswith(".vue") for r in rels):
+        ev.append("vue dependency/.vue SFC")
+    add("vue", "Vue", "javascript", ev)
+    ev = []
+    if "express" in deps or re.search(r"require\(['\"]express['\"]\)|from ['\"]express['\"]", js):
+        ev.append("express dependency/import")
+    add("express", "Express", "javascript", ev)
+    ev = []
+    if "artisan" in rels or "laravel/framework" in composer_text or "laravel/framework" in py:
+        ev.append("artisan / laravel/framework")
+    add("laravel", "Laravel", "php", ev)
+    ev = []
+    if "tailwindcss" in deps or "@tailwind" in css or "tailwindcss" in css:
+        ev.append("tailwind dependency/css")
+    add("tailwind", "Tailwind CSS", "css", ev)
+    return found
+
+
+def _project_symbols(project: Path, frameworks: list[dict[str, Any]], limit: int = 260) -> list[dict[str, str]]:
+    items: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    exts = {".py", ".js", ".jsx", ".ts", ".tsx", ".vue", ".php", ".go", ".rs", ".java", ".cs", ".rb", ".kt", ".swift", ".dart"}
+    for f in _project_scan_files(project, limit=500):
+        if f.suffix.lower() not in exts or len(items) >= limit:
+            continue
+        try:
+            if f.stat().st_size > 160_000:
+                continue
+            text = f.read_text(encoding="utf-8", errors="replace")
+        except Exception:
+            continue
+        rel = f.relative_to(project).as_posix() if project in f.parents else f.name
+        ext = f.suffix.lower()
+        found: list[tuple[str, str, str]] = []
+        if ext == ".py":
+            for m in re.finditer(r"(?m)^\s*(?:async\s+)?def\s+([A-Za-z_]\w*)\s*\(", text):
+                found.append((m.group(1), "function", "function"))
+            for m in re.finditer(r"(?m)^\s*class\s+([A-Za-z_]\w*)", text):
+                found.append((m.group(1), "class", "class"))
+            for m in re.finditer(r"(?m)^([A-Z][A-Z0-9_]{2,})\s*=", text):
+                found.append((m.group(1), "constant", "constant"))
+            for m in re.finditer(r"(?m)^\s*([a-zA-Z_]\w*)\s*=\s*models\.(\w+)\(", text):
+                found.append((m.group(1), "property", f"model field ({m.group(2)})"))
+        elif ext in {".js", ".jsx", ".ts", ".tsx", ".vue"}:
+            for m in re.finditer(r"(?m)^\s*(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)", text):
+                found.append((m.group(1), "function", "function"))
+            for m in re.finditer(r"(?m)^\s*(?:export\s+)?class\s+([A-Za-z_$][\w$]*)", text):
+                found.append((m.group(1), "class", "class"))
+            for m in re.finditer(r"(?m)^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=", text):
+                found.append((m.group(1), "variable", "variable"))
+            for m in re.finditer(r"(?m)^\s*(?:export\s+)?(?:interface|type)\s+([A-Za-z_$][\w$]*)", text):
+                found.append((m.group(1), "type", "type"))
+        elif ext == ".php":
+            for m in re.finditer(r"(?m)^\s*(?:public\s+|private\s+|protected\s+)?function\s+([A-Za-z_]\w*)", text):
+                found.append((m.group(1), "function", "method"))
+            for m in re.finditer(r"(?m)^\s*class\s+([A-Za-z_]\w*)", text):
+                found.append((m.group(1), "class", "class"))
+        elif ext == ".go":
+            for m in re.finditer(r"(?m)^func\s+(?:\([^)]*\)\s*)?([A-Za-z_]\w*)", text):
+                found.append((m.group(1), "function", "function"))
+            for m in re.finditer(r"(?m)^type\s+([A-Za-z_]\w*)\s+(?:struct|interface)", text):
+                found.append((m.group(1), "class", "type"))
+        elif ext == ".rs":
+            for m in re.finditer(r"(?m)^\s*(?:pub\s+)?(?:async\s+)?fn\s+([A-Za-z_]\w*)", text):
+                found.append((m.group(1), "function", "function"))
+            for m in re.finditer(r"(?m)^\s*(?:pub\s+)?(?:struct|enum|trait)\s+([A-Za-z_]\w*)", text):
+                found.append((m.group(1), "class", "type"))
+        elif ext == ".java":
+            for m in re.finditer(r"(?m)^\s*(?:public|private|protected)\s+(?:static\s+)?(?:[\w<>\[\]]+)\s+([A-Za-z_]\w*)\s*\(", text):
+                found.append((m.group(1), "function", "method"))
+            for m in re.finditer(r"(?m)^\s*(?:public\s+)?class\s+([A-Za-z_]\w*)", text):
+                found.append((m.group(1), "class", "class"))
+        else:
+            for m in re.finditer(r"(?m)\b(?:function|def|fn|fun)\s+([A-Za-z_]\w*)", text):
+                found.append((m.group(1), "function", "function"))
+        for label, typ, kind in found:
+            if not label or len(label) < 2 or (label, typ) in seen:
+                continue
+            seen.add((label, typ))
+            items.append({"label": label, "type": typ, "detail": f"{kind} · {rel}", "file": rel, "source": "project"})
+            if len(items) >= limit:
+                break
+    return items
+
+
+def intelligence(project: str | Path, raw_path: str = "") -> dict[str, Any]:
+    """Framework-aware completions + project symbols for the code editor (Django/Flask/FastAPI/React/Next/Vue/Express/Laravel...)."""
+    project = Path(project).expanduser().resolve()
+    cache_key = str(project)
+    now_ts = time.time()
+    cached = _INTEL_CACHE.get(cache_key)
+    if cached and now_ts - cached[0] < 25:
+        data = dict(cached[1])
+    else:
+        frameworks = detect_frameworks(project)
+        completions: list[dict[str, Any]] = []
+        seen: set[str] = set()
+
+        def push(label: str, typ: str, detail: str, source: str, boost: int, kind: str = "completion") -> None:
+            key = f"{label}|{typ}"
+            if key in seen:
+                return
+            seen.add(key)
+            completions.append({"label": label, "type": typ, "detail": detail, "source": source, "boost": boost, "kind": kind})
+
+        for fw in frameworks:
+            for label, typ, detail in FRAMEWORK_COMPLETIONS.get(str(fw.get("id") or ""), []):
+                push(label, typ, f"{fw['name']} · {detail}", fw["name"], 95, "framework")
+        for sym in _project_symbols(project, frameworks):
+            push(sym["label"], sym["type"], sym["detail"], "project", 72, "symbol")
+        data = {"ok": True, "project": str(project), "frameworks": frameworks, "framework_ids": [f["id"] for f in frameworks], "completions": completions[:1400], "count": len(completions), "note": "Framework-aware suggestions combine detected project frameworks (Django, Flask, FastAPI, React, Next.js, Vue, Express, Laravel, Tailwind) with symbols found in this project; full type inference requires an LSP."}
+        _INTEL_CACHE[cache_key] = (now_ts, data)
+    language = lang_for(raw_path) if raw_path else ""
+    result = dict(data)
+    result["language"] = language
+    if language in GENERIC_CODE_COMPLETIONS:
+        extra = [{"label": label, "type": typ, "detail": detail, "source": "language", "boost": 40, "kind": "snippet"} for label, typ, detail in GENERIC_CODE_COMPLETIONS[language]]
+        existing = {c["label"] for c in result.get("completions") or []}
+        result["completions"] = list(result.get("completions") or []) + [item for item in extra if item["label"] not in existing]
+    return result
+
+
+def _framework_commands(frameworks: list[dict[str, Any]]) -> list[tuple[str, str]]:
+    ids = {str(f.get("id")) for f in frameworks}
+    out: list[tuple[str, str]] = []
+    if "django" in ids:
+        out += [("اجرای سرور توسعه", "python manage.py runserver"), ("ساخت مهاجرت‌ها", "python manage.py makemigrations"), ("اعمال مهاجرت‌ها", "python manage.py migrate"), ("تست‌ها", "python manage.py test"), ("ساخت کاربر ادمین", "python manage.py createsuperuser")]
+    if "flask" in ids:
+        out += [("اجرای سرور توسعه", "flask --app app run --debug"), ("تست‌ها", "pytest -q")]
+    if "fastapi" in ids:
+        out += [("اجرای سرور توسعه", "uvicorn main:app --reload"), ("تست‌ها", "pytest -q")]
+    if ids & {"react", "next", "vue", "express"}:
+        out += [("اجرای توسعه", "npm run dev"), ("ساخت نسخهٔ نهایی", "npm run build"), ("نصب وابستگی‌ها", "npm install")]
+    if "laravel" in ids:
+        out += [("اجرای سرور توسعه", "php artisan serve"), ("مهاجرت دیتابیس", "php artisan migrate"), ("نصب وابستگی‌ها", "composer install")]
+    return out
+
+
 def toolchain_assistant(project: str | Path, text: str) -> dict[str, Any]:
     project = Path(project).expanduser().resolve()
     tc = discover_toolchain(project, refresh=True)
+    frameworks = detect_frameworks(project)
     low = str(text or "").lower()
     missing = tc.get("missing") or []
     ready = [t for t in tc["tools"] if t["available"] and (t["id"] in tc["required"] or t["id"] in {"python", "node"} or t["source"] in {"project_venv", "manual"})]
-    lines = [f"پروژهٔ «{tc['project_name']}» با فناوری‌های {', '.join(tc['stack']) or 'نامشخص'} شناسایی شد."]
-    lines.append("ابزارهای آماده: " + ("، ".join(f"{t['name']} ({t['version'][:40]})" for t in ready) + "." if ready else "موردی پیدا نشد."))
-    if tc["selected_python"]["path"]:
-        lines.append(f"مفسر Python انتخاب‌شده: {tc['selected_python']['path']} (منبع: {tc['selected_python']['source_label'] if 'source_label' in tc['selected_python'] else tc['selected_python']['source']}).")
-    if missing:
-        lines.append("برای اجرای کامل این‌ها لازم است: " + "، ".join(missing) + ". " + "؛ ".join(r["install_hint"] for r in tc["recommendations"][:3]))
-        lines.append("من هیچ ابزاری را بدون اجازهٔ صریح تو نصب یا PATH را تغییر نمی‌دهم؛ می‌توانی مسیر دستی بدهی یا از راهنمای نصب استفاده کنی.")
+    runnable = [c for c in tc["run_configs"] if c.get("runnable")]
+    blocks: list[dict[str, Any]] = []
+
+    project_lines = [f"نام پروژه: {tc['project_name']}", f"فناوری‌های شناسایی‌شده: {', '.join(tc['stack']) or 'نامشخص'}"]
+    if frameworks:
+        project_lines.append("فریم‌ورک‌ها: " + "، ".join(f"{f['name']} ({'، '.join(f['evidence'][:2])})" for f in frameworks))
     else:
-        lines.append("همهٔ ابزارهای لازم پیدا شدند ✅ حالا می‌توانی از بخش «اجرا» پروژه را اجرا یا تست کنی.")
-    configs = [c for c in tc["run_configs"] if c["runnable"]]
-    if configs:
-        lines.append("دستورهای آمادهٔ اجرا: " + "؛ ".join(f"{c['name']} → {c['command_display']}" for c in configs[:4]) + ".")
+        project_lines.append("فریم‌ورک شناخته‌شده‌ای از روی فایل‌های پروژه تشخیص داده نشد.")
+    blocks.append({"title": "شناسایی پروژه", "lines": project_lines, "commands": []})
+
+    tool_lines = [f"• {t['name']} — {t['source_label']} — {t['version'][:46]}" for t in ready[:10]] or ["ابزار آماده‌ای در مسیرهای پروژه/سیستم پیدا نشد."]
+    if tc["selected_python"]["path"]:
+        source = tc["selected_python"].get("source_label") or tc["selected_python"].get("source") or ""
+        tool_lines.append(f"مفسر Python انتخاب‌شده: {tc['selected_python']['path']} ({source})")
+    blocks.append({"title": "ابزارهای آماده", "lines": tool_lines, "commands": []})
+
+    if missing:
+        miss_lines = [f"• {name}" for name in missing]
+        hints = [f"{r.get('tool') or r.get('id') or ''}: {r.get('install_hint') or r.get('hint') or r.get('message') or ''}".strip(": ") for r in (tc.get("recommendations") or [])[:4]]
+        if hints:
+            miss_lines.append("راهنمای رفع کمبود: " + " | ".join(hints))
+        miss_lines.append("هیچ ابزاری خودکار نصب نمی‌شود و PATH تغییر نمی‌کند؛ می‌توانی مسیر دستی بدهی.")
+        blocks.append({"title": "ابزارهای کم", "lines": miss_lines, "commands": []})
+
+    commands: list[str] = []
+    if runnable:
+        for c in runnable[:6]:
+            commands.append(f"{c.get('command_display') or ' '.join(c.get('command') or [])}")
+    fw_commands = _framework_commands(frameworks)
+    for _label, cmd in fw_commands:
+        if cmd not in commands:
+            commands.append(cmd)
+    if commands:
+        detail_lines = []
+        for c in runnable[:4]:
+            detail_lines.append(f"• {c['name']} ← {c.get('command_display')}")
+        for label, cmd in fw_commands:
+            detail_lines.append(f"• {label} ← {cmd}")
+        blocks.append({"title": "دستورهای آمادهٔ اجرا و تست", "lines": detail_lines[:12], "commands": commands[:12]})
+
+    if "python" in tc["stack"] or tc["selected_python"]["path"]:
+        blocks.append({"title": "نکتهٔ اجرای Python", "lines": ["از مفسر انتخاب‌شده (اول محیط مجازی پروژه، سپس تنظیم پروژه، سپس سیستم) استفاده کن. در ترمینال NCE دستور python خودکار به همین مفسر وصل می‌شود."], "commands": []})
+
     asks_tool_change = any(k in low for k in ("عوض", "تغییر", "change", "switch"))
-    return {"ok": True, "assistant": "toolchain", "answer": " ".join(lines), "requires_confirmation_for_changes": True, "auto_install": False, "toolchain": {"stack": tc["stack"], "missing": missing, "selected_python": tc["selected_python"], "ready": [t["id"] for t in ready]}, "plan": ({"actions": [{"action": "set_tool_path", "endpoint": "/api/projects/{id}/nce/toolchain/config", "payload_hint": {"tool_paths": {"python": "<مسیر python.exe موردنظر>"}}, "requires_confirm": True, "note": "تغییر نسخهٔ Python فقط با انتخاب دستی مسیر معتبر یا ساخت/تنظیم محیط مجازی پروژه انجام می‌شود؛ ما خودکار نسخهٔ سیستم را عوض نمی‌کنیم."}]} if asks_tool_change else None)}
+    text_lines: list[str] = []
+    for b in blocks:
+        text_lines.append(f"▸ {b['title']}")
+        text_lines.extend(str(line) for line in b["lines"])
+        text_lines.append("")
+    answer = "\n".join(text_lines).strip()
+    return {
+        "ok": True, "assistant": "toolchain", "answer": answer, "blocks": blocks, "frameworks": frameworks,
+        "requires_confirmation_for_changes": True, "auto_install": False,
+        "toolchain": {"stack": tc["stack"], "missing": missing, "selected_python": tc["selected_python"], "ready": [t["id"] for t in ready]},
+        "plan": ({"actions": [{"action": "set_tool_path", "endpoint": "/api/projects/{id}/nce/toolchain/config", "payload_hint": {"tool_paths": {"python": "<مسیر python.exe موردنظر>"}}, "requires_confirm": True, "note": "تغییر نسخهٔ Python فقط با انتخاب دستی مسیر معتبر یا ساخت/تنظیم محیط مجازی پروژه انجام می‌شود؛ ما خودکار نسخهٔ سیستم را عوض نمی‌کنیم."}]} if asks_tool_change else None),
+    }
 
 
 # ---------------------------------------------------------------------------------------------
@@ -1081,56 +1509,121 @@ class ProcessManager:
             run = self.runs.get(run_id)
         return run.stop() if run else {"ok": False, "error": "نشست اجرا پیدا نشد."}
 
-    def start_debug(self, project: Path, file: str, *, breakpoints: list[dict[str, Any]] | None = None, args: list[str] | None = None, auto_continue: bool = True) -> dict[str, Any]:
-        try:
-            full, rel = _safe_path(project, file)
-        except ValueError as exc:
-            return {"ok": False, "error": str(exc)}
-        if not full.is_file() or full.suffix.lower() != ".py":
-            return {"ok": False, "error": "دیباگ تعاملی فعلاً برای فایل‌های Python (pdb) فعال است؛ فایل را انتخاب کن."}
+    def _resolve_cfg_command(self, tc: dict[str, Any], cfg: dict[str, Any]) -> list[str]:
+        tools = {t["id"]: t for t in tc["tools"]}
+        resolved: list[str] = []
+        for i, token in enumerate(cfg.get("command") or []):
+            tok = str(token)
+            if tok == "{python}":
+                resolved.append(str(tc["selected_python"].get("path") or "python"))
+            elif tok == "{npm}":
+                npm = tools.get("npm") or {}
+                pnpm = tools.get("pnpm") or {}
+                resolved.append(str(npm.get("path") or pnpm.get("path") or "npm"))
+            else:
+                if i == 0:
+                    t = tools.get(tok)
+                    if t and t.get("path"):
+                        resolved.append(str(t["path"]))
+                        continue
+                resolved.append(tok)
+        return resolved
+
+    def start_debug(self, project: Path, file: str = "", *, breakpoints: list[dict[str, Any]] | None = None, args: list[str] | None = None, auto_continue: bool = True, run_id: str = "", custom_command: str = "") -> dict[str, Any]:
+        """Debug a single Python file OR a whole project run configuration (e.g. Django `manage.py runserver`) under pdb."""
+        project = Path(project).expanduser().resolve()
         tc = discover_toolchain(project)
         py = tc["selected_python"]["path"]
         if not py:
             return {"ok": False, "error": "Python پیدا نشد؛ در زنجیرهٔ ابزار وضعیت را ببین یا مسیر دستی بده."}
+        entry = ""
+        script_args: list[str] = [str(a) for a in (args or [])][:20]
+        debug_mode = "file"
+        if run_id or custom_command:
+            cfg = next((c for c in tc["run_configs"] if c["id"] == run_id), None) if run_id else None
+            if custom_command:
+                command = str(custom_command).strip()
+                parts = command.split()
+                if not parts:
+                    return {"ok": False, "error": "دستور خالی است."}
+                if Path(parts[0]).name.lower().startswith(("python", "py")):
+                    parts = parts[1:]
+                if not parts:
+                    return {"ok": False, "error": "دستور Python معتبر نیست."}
+                entry, script_args = parts[0], parts[1:] + script_args
+            elif cfg is None:
+                return {"ok": False, "error": "پیکربندی اجرای انتخاب‌شده پیدا نشد."}
+            else:
+                resolved = self._resolve_cfg_command(tc, cfg)
+                is_python = str(cfg.get("language") or "").lower() == "python" or (bool(resolved) and Path(resolved[0]).name.lower().startswith(("python", "py")))
+                if not is_python or len(resolved) < 2:
+                    return {"ok": False, "error": "دیباگ کامل پروژه با pdb برای اجراهای Python فعال است (مثل Django/Flask/FastAPI). برای اجراهای دیگر از تب Run استفاده کن."}
+                entry, script_args = resolved[1], resolved[2:] + script_args
+                cwd_rel = str(cfg.get("cwd") or ".")
+                if cwd_rel not in {"", "."} and not Path(entry).is_absolute():
+                    entry = (Path(cwd_rel) / entry).as_posix()
+                debug_mode = "project"
+        else:
+            try:
+                full, rel = _safe_path(project, file)
+            except ValueError as exc:
+                return {"ok": False, "error": str(exc)}
+            if not full.is_file() or full.suffix.lower() != ".py":
+                return {"ok": False, "error": "برای دیباگ یک فایل Python انتخاب کن یا یک پیکربندی پروژه را در حالت دیباگ کامل اجرا کن."}
+            entry = rel
+        full_entry = Path(entry) if Path(entry).is_absolute() else (project / entry)
+        if not full_entry.is_file():
+            return {"ok": False, "error": f"فایل ورودی پیدا نشد: {entry}"}
+        if not str(entry).lower().endswith(".py"):
+            return {"ok": False, "error": "دیباگ pdb فقط برای اسکریپت‌های Python است."}
         try:
-            session = DebugSession(project, py, rel, [str(a) for a in (args or [])][:20])
+            session = DebugSession(project, py, entry, script_args)
         except Exception as exc:  # noqa: BLE001
             return {"ok": False, "error": f"نشست دیباگ ساخته نشد: {type(exc).__name__}: {exc}"}
         with self.lock:
             self.debugs[session.id] = session
             for old in list(self.debugs)[:-6]:
                 self.debugs.pop(old, None)
-        time.sleep(0.55)
-        initial = session.send("", 0.05)
-        _ = initial
+        time.sleep(0.65)
+        session.send("", 0.05)
         for bp in breakpoints or []:
             try:
-                bp_file = str(bp.get("file") or "")
-                if bp_file:
-                    _, bp_rel = _safe_path(project, bp_file)
+                bp_file = str(bp.get("file") or "") if isinstance(bp, dict) else ""
+                if isinstance(bp, dict):
+                    _, bp_rel = _safe_path(project, bp_file or entry)
                     ln = max(1, int(bp.get("line") or 1))
                     session.send(f"b {bp_rel}:{ln}", 0.2)
             except Exception:
                 continue
         if auto_continue:
-            final = session.send("c", 0.6)
+            final = session.send("c", 0.7)
         else:
             final = session.send("", 0.1)
-        final.update({"session_id": session.id, "file": rel, "python": py, "breakpoints_set": len(breakpoints or [])})
+        final.update({"session_id": session.id, "file": entry, "python": py, "breakpoints_set": len(breakpoints or []), "debug_mode": debug_mode, "args": script_args[:12]})
         return final
+
+    def stop_debug(self, session_id: str) -> dict[str, Any]:
+        with self.lock:
+            session = self.debugs.get(str(session_id or ""))
+        if not session:
+            return {"ok": False, "error": "نشست دیباگ پیدا نشد."}
+        res = session.close()
+        with self.lock:
+            self.debugs.pop(session.id, None)
+        return res
 
     def debug_command(self, session_id: str, command: str) -> dict[str, Any]:
         with self.lock:
-            session = self.debugs.get(session_id)
+            session = self.debugs.get(str(session_id or ""))
         if not session:
-            return {"ok": False, "error": "نشست دیباگ پیدا نشد."}
+            return {"ok": False, "error": "نشست دیباگ پیدا نشد.", "alive": False}
         cmd = str(command or "").strip()
         if cmd == "stop":
             return session.close()
         if not cmd:
-            return {"ok": False, "error": "دستور دیباگ خالی است."}
+            return {"ok": False, "error": "دستور دیباگ خالی است.", "session_id": session.id, "alive": session.alive}
         if len(cmd) > 300:
-            return {"ok": False, "error": "دستور طولانی است."}
+            return {"ok": False, "error": "دستور طولانی است.", "session_id": session.id, "alive": session.alive}
         return session.send(cmd)
 
 

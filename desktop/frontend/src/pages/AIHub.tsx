@@ -3,6 +3,7 @@ import { Bot, Cable, CheckCircle2, Crown, KeyRound, Pencil, PlugZap, Plus, Refre
 import { del, formatError, get, patch, post } from '../lib/api';
 import type { KarenInfo, Provider } from '../lib/types';
 import { useStudio } from '../state/StudioContext';
+import { LanguageSwitcher, useI18n } from '../lib/i18n';
 import { Badge, Button, CapabilityPill, CopyButton, ErrorNotice, Field, Modal, PageHeader, StatusBadge } from '../components/ui';
 
 const KIND_LABELS: Record<string, string> = {
@@ -49,6 +50,7 @@ function providerIcon(kind: string) {
 
 export function AIHubPage() {
   const { providers, refreshProviders, agents, refreshAgents, notify, setPage } = useStudio();
+  const { t } = useI18n();
   const [integr, setIntegr] = useState<any>(null);
   const [integTab, setIntegTab] = useState<'opencode' | 'claude-code' | 'codex'>('opencode');
   const [testingId, setTestingId] = useState('');
@@ -294,6 +296,16 @@ export function AIHubPage() {
           </>
         }
       />
+
+      <div className="card nf-lang-card" data-testid="settings-language">
+        <div className="row-wrap" style={{ alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <div className="grow">
+            <strong>{t('language')}</strong>
+            <div className="text-xs text-muted">{t('language_hint')}</div>
+          </div>
+          <LanguageSwitcher />
+        </div>
+      </div>
 
       <div className="nf-mandatory-banner">
         <div className="nf-mandatory-icon"><ShieldCheck size={20} /></div>

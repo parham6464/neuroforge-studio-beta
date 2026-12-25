@@ -62,6 +62,7 @@ import { MobilePage } from './pages/Mobile';
 import { Logo } from './components/Logo';
 import { CommandPalette } from './components/CommandPalette';
 import { useStudio } from './state/StudioContext';
+import { LanguageChooser, LanguageSwitcher, railLabelKey, useI18n } from './lib/i18n';
 import type { PageId } from './lib/types';
 
 type RailItem = { id: PageId; label: string; short: string; icon: typeof LayoutDashboard };
@@ -164,10 +165,14 @@ export default function App() {
     toasts,
     dismissToast,
   } = useStudio();
+  const { t, needsChoice } = useI18n();
   const [hidden, setHidden] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>(() => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'));
   const electron = Boolean(window.studio?.isElectron);
+  const pageTitleKey = `page_${page}`;
+  const translatedTitle = t(pageTitleKey);
+  const pageTitle = translatedTitle === pageTitleKey ? (PAGE_TITLES[page] || 'NeuroForge Studio Beta') : translatedTitle;
 
   const toggleTheme = () => {
     const next = theme === 'dark' ? 'light' : 'dark';
@@ -229,7 +234,7 @@ export default function App() {
           <Logo size={17} />
           <strong>NeuroForge Studio Beta</strong>
           <span className="nf-titlebar-sep">·</span>
-          <span className="nf-titlebar-sub">{PAGE_TITLES[page] || 'AI Engineering Workspace'}</span>
+          <span className="nf-titlebar-sub">{pageTitle || 'AI Engineering Workspace'}</span>
         </div>
       )}
       <aside className="nf-rail" aria-label="Primary navigation">
@@ -251,7 +256,7 @@ export default function App() {
                 title={item.label}
               >
                 <Icon size={18} aria-hidden="true" />
-                <span>{item.short}</span>
+                <span>{t(railLabelKey(item.id))}</span>
               </button>
             );
           })}
@@ -260,11 +265,11 @@ export default function App() {
             className={`nf-rail-item ${railActive === 'more' ? 'active' : ''}`}
             onClick={() => setPage('more')}
             aria-current={railActive === 'more' ? 'page' : undefined}
-            aria-label="All tools"
-            title="All tools"
+            aria-label={t('nav_more')}
+            title={t('nav_more')}
           >
             <LayoutGrid size={18} aria-hidden="true" />
-            <span>More</span>
+            <span>{t('nav_more')}</span>
           </button>
         </nav>
         <div className="nf-rail-bottom">
@@ -276,7 +281,7 @@ export default function App() {
             title="Privacy Center"
           >
             <ShieldCheck size={18} aria-hidden="true" />
-            <span>Privacy</span>
+            <span>{t('nav_privacy')}</span>
             {pendingApprovals > 0 && <span className="nf-rail-count">{pendingApprovals}</span>}
           </button>
           <button
@@ -287,7 +292,7 @@ export default function App() {
             title="Command Palette (Ctrl+K)"
           >
             <Command size={18} aria-hidden="true" />
-            <span>Search</span>
+            <span>{t('nav_search')}</span>
           </button>
           <button
             type="button"
@@ -297,7 +302,7 @@ export default function App() {
             title={theme === 'dark' ? 'تم روشن' : 'تم تیره'}
           >
             {theme === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
-            <span>{theme === 'dark' ? 'تم روشن' : 'تم تیره'}</span>
+            <span>{theme === 'dark' ? t('nav_theme_light') : t('nav_theme_dark')}</span>
           </button>
           <div className="nf-rail-status" title={dashboard?.neuroforge.identity || 'AI-First, NeuroForge-Assisted'}>
             <span className={`nf-live-dot ${connected ? '' : 'off'}`} />
@@ -314,13 +319,14 @@ export default function App() {
           <div className="nf-light-shell">
             <header className="nf-light-topbar">
               <div className="nf-light-title">
-                <strong>{PAGE_TITLES[page] || 'NeuroForge Studio Beta'}</strong>
-                <span className="nf-live-pill"><i className={connected ? '' : 'off'} /> {connected ? 'Live' : 'Reconnecting'}</span>
+                <strong>{pageTitle}</strong>
+                <span className="nf-live-pill"><i className={connected ? '' : 'off'} /> {connected ? t('live') : t('reconnecting')}</span>
                 <span className="badge badge-accent" title="NeuroForge advisory layer is always on">NeuroForge always on</span>
               </div>
               <div className="nf-light-topbar-right">
+                <LanguageSwitcher />
                 {projectSwitch}
-                <button type="button" className="btn btn-sm" onClick={() => setPage('workspace')}><MessagesSquare size={13} /> Workspace</button>
+                <button type="button" className="btn btn-sm" onClick={() => setPage('workspace')}><MessagesSquare size={13} /> {t('workspace_button')}</button>
               </div>
             </header>
             <main className="page-scroll nf-legacy-scroll">
@@ -341,6 +347,8 @@ export default function App() {
           </div>
         )}
       </div>
+
+      {needsChoice && <LanguageChooser />}
 
       <div className="toast-stack" aria-live="polite">
         {toasts.map((toast) => (

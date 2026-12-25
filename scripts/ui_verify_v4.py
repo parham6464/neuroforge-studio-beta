@@ -172,10 +172,8 @@ def main() -> int:
         env["PYTHONPATH"] = str(ROOT / "backend")
         env["PYTHONUTF8"] = "1"
         command = [str(PYTHON), "-m", "studio_backend", "serve", "--port", str(port), "--token", TOKEN, "--data-dir", str(data_dir), "--static-dir", str(ROOT / "desktop" / "frontend" / "dist"), "--neuroforge-source", r"D:\NeuroForge-v2"]
-        backend_kind = "source-python"
     else:
         command = [str(FROZEN), "serve", "--port", str(port), "--token", TOKEN, "--data-dir", str(data_dir), "--static-dir", str(ROOT / "desktop" / "frontend" / "dist")]
-        backend_kind = "frozen-runtime"
     log = open(LOG_PATH, "wb")
     proc = subprocess.Popen(command, cwd=str(ROOT), env=env, stdout=log, stderr=subprocess.STDOUT)
     checks: dict[str, bool] = {}
@@ -199,6 +197,7 @@ def main() -> int:
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, args=["--no-sandbox"])
             context = browser.new_context(viewport={"width": 1440, "height": 960})
+            context.add_init_script("try{window.localStorage.setItem('nf.studio.lang','fa')}catch(e){}")
             page = context.new_page()
             page.on("console", lambda msg: errors.append(f"console.{msg.type}: {msg.text[:320]}") if msg.type == "error" else None)
             page.on("pageerror", lambda exc: errors.append(f"pageerror: {str(exc)[:320]}"))

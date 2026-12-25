@@ -3,6 +3,7 @@ import { BookOpen, Brain, ChevronDown, ChevronUp, Loader2, RefreshCw, Search } f
 import { formatError, get } from '../lib/api';
 import { formatWhen } from '../lib/format';
 import { Badge, Button, Modal } from './ui';
+import { useI18n } from '../lib/i18n';
 
 interface StudioMemoryRow {
   id: string;
@@ -37,6 +38,7 @@ interface MemoryOverview {
 }
 
 export function MemoryViewer({ open, onClose, projectId }: { open: boolean; onClose: () => void; projectId?: string }) {
+  const { t } = useI18n();
   const [query, setQuery] = useState('');
   const [data, setData] = useState<MemoryOverview | null>(null);
   const [error, setError] = useState('');
@@ -75,8 +77,8 @@ export function MemoryViewer({ open, onClose, projectId }: { open: boolean; onCl
       open={open}
       onClose={onClose}
       wide
-      title="Memory · حافظه‌ها"
-      footer={<Button onClick={onClose}>Close · بستن</Button>}
+      title={t('memory_title')}
+      footer={<Button onClick={onClose}>{t('memory_close')}</Button>}
     >
       <div className="nf-memory-viewer" data-testid="memory-viewer">
         <div className="row-wrap nf-memory-viewer-bar">
@@ -86,14 +88,14 @@ export function MemoryViewer({ open, onClose, projectId }: { open: boolean; onCl
             className="input grow"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search saved memories, ADRs, lessons, notes… / جستجو در حافظه"
+            placeholder={t('memory_search_ph')}
             aria-label="Search memory"
             data-testid="memory-viewer-search"
             style={{ minWidth: 200 }}
           />
           <Badge tone="neutral">{data ? `${data.counts.total} · ${data.counts.studio} studio + ${data.counts.neuroforge} NeuroForge` : '…'}</Badge>
           <Button size="sm" onClick={() => void load(query)} disabled={busy} aria-label="Refresh memory">
-            {busy ? <Loader2 size={13} className="spin" /> : <RefreshCw size={13} />} Refresh
+            {busy ? <Loader2 size={13} className="spin" /> : <RefreshCw size={13} />}             {t('memory_refresh')}
           </Button>
         </div>
         {data && (

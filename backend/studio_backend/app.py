@@ -7,9 +7,6 @@ import base64
 import binascii
 import json
 import mimetypes
-import os
-import subprocess
-import threading
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -27,6 +24,7 @@ from . import integrations as integration_hub
 from . import nce as nce_engine
 from .config import Settings
 from .store import StudioStore
+from .terminal import ProjectShell
 from .voice import VoiceUnavailable
 
 # Windows registries sometimes map .js to text/plain, which breaks ES modules.
@@ -256,7 +254,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return store.create_snapshot(project_id, [str(item) for item in (payload.get("paths") or [])], str(payload.get("note") or ""))
 
     @app.get("/api/projects/{project_id}/graph")
-    def project_graph(project_id: str, refresh: bool = True, diff: str = "", max_nodes: int = 300) -> dict[str, Any]:
+    def project_graph(project_id: str, refresh: bool = False, diff: str = "", max_nodes: int = 300) -> dict[str, Any]:
         return store.project_graph(project_id, refresh=refresh, diff_text=diff, max_nodes=max_nodes)
 
     @app.get("/api/projects/{project_id}/git")
@@ -330,6 +328,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def nce_references(project_id: str, symbol: str = "") -> dict[str, Any]:
         return nce_engine.references(_nce_project(project_id), symbol)
 
+    @app.get("/api/projects/{project_id}/nce/intelligence")
+    def nce_intelligence(project_id: str, path: str = "") -> dict[str, Any]:
+        return nce_engine.intelligence(_nce_project(project_id), path)
+
     @app.post("/api/projects/{project_id}/nce/diagnostics")
     def nce_diagnostics(project_id: str, payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
         content = payload.get("content")
@@ -373,12 +375,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def nce_debug_start(project_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
         breakpoints = payload.get("breakpoints") if isinstance(payload.get("breakpoints"), list) else []
         args = payload.get("args") if isinstance(payload.get("args"), list) else []
-        return nce_engine.PROCESSES.start_debug(_nce_project(project_id), str(payload.get("file") or ""), breakpoints=breakpoints, args=args, auto_continue=bool(payload.get("auto_continue", True)))
+        return nce_engine.PROCESSES.start_debug(
+            _nce_project(project_id), str(payload.get("file") or ""), breakpoints=breakpoints, args=args,
+            auto_continue=bool(payload.get("auto_continue", True)), run_id=str(payload.get("run_id") or ""),
+            custom_command=str(payload.get("custom_command") or ""),
+        )
 
     @app.post("/api/projects/{project_id}/nce/debug/command")
     def nce_debug_command(project_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
         store.get_project(project_id)
         return nce_engine.PROCESSES.debug_command(str(payload.get("session_id") or ""), str(payload.get("command") or ""))
+
+    @app.post("/api/projects/{project_id}/nce/debug/stop")
+    def nce_debug_stop(project_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        store.get_project(project_id)
+        return nce_engine.PROCESSES.stop_debug(str(payload.get("session_id") or ""))
 
     @app.post("/api/projects/{project_id}/nce/ai")
     def nce_ai(project_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
@@ -394,80 +405,69 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 return
         try:
             project_dir = _nce_project(project_id)
-        except Exception as exc:  # noqa: BLE001
+        except Exception:
             await websocket.close(code=4404)
-            _ = exc
             return
         await websocket.accept()
-        shell_cmd = ["cmd.exe", "/Q", "/K"] if os.name == "nt" else ["/bin/bash"]
-        env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
         try:
-            shell = subprocess.Popen(shell_cmd, cwd=str(project_dir), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", bufsize=1, env=env)
-        except Exception as exc:  # noqa: BLE001
-            await websocket.send_json({"type": "output", "data": f"Could not start shell: {exc}"})
-            await websocket.close()
-            return
+            tc = await asyncio.to_thread(nce_engine.discover_toolchain, project_dir)
+            python_path = str((tc.get("selected_python") or {}).get("path") or "")
+        except Exception:
+            python_path = ""
+        shell = ProjectShell(project_dir, python_path=python_path)
         loop = asyncio.get_running_loop()
-        queue: asyncio.Queue[str] = asyncio.Queue()
+        queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
 
-        def _pump() -> None:
+        def emit(payload: dict[str, Any]) -> None:
             try:
-                assert shell.stdout is not None
-                for line in shell.stdout:
-                    loop.call_soon_threadsafe(queue.put_nowait, line.rstrip("\r\n"))
+                loop.call_soon_threadsafe(queue.put_nowait, payload)
             except Exception:
                 pass
-            loop.call_soon_threadsafe(queue.put_nowait, "__SHELL_EXIT__")
 
-        threading.Thread(target=_pump, daemon=True).start()
+        sender_task: asyncio.Task[Any] | None = None
 
         async def _sender() -> None:
             while True:
                 item = await queue.get()
-                if item == "__SHELL_EXIT__":
-                    await websocket.send_json({"type": "exit"})
+                try:
+                    await websocket.send_json(item)
+                except Exception:
                     break
-                await websocket.send_json({"type": "output", "data": item})
+                if item.get("type") == "exit":
+                    break
 
-        sender = asyncio.create_task(_sender())
-        await websocket.send_json({"type": "ready", "cwd": str(project_dir), "shell": "cmd.exe" if os.name == "nt" else "bash", "note": "Real shell process connected to the project folder. Full-screen TUI apps may be limited; line commands, tests, package managers and scripts run natively."})
-        if os.name == "nt":
-            try:
-                shell.stdin.write("chcp 65001>nul\r\n")
-                shell.stdin.flush()
-            except Exception:
-                pass
+        sender_task = asyncio.create_task(_sender())
         try:
+            await websocket.send_json({"type": "ready", "cwd": str(project_dir), "shell": "project-shell", "note": "ترمینال واقعی متصل به پوشهٔ پروژه — Ctrl+C دستور در حال اجرا را متوقف می‌کند؛ ls / cd / cat / pwd / clear پشتیبانی می‌شوند."})
+            await websocket.send_json({"type": "prompt", "prompt": shell.prompt()})
             while True:
                 raw = await websocket.receive_text()
                 try:
                     message = json.loads(raw)
                 except Exception:
                     message = {"type": "input", "line": raw}
-                if message.get("type") == "input":
+                kind = message.get("type")
+                if kind == "input":
                     line = str(message.get("line") or "")
-                    if shell.poll() is not None or shell.stdin is None:
-                        await websocket.send_json({"type": "output", "data": "[shell has exited]"})
-                        continue
                     if len(line) > 4000:
-                        await websocket.send_json({"type": "output", "data": "[command too long]"})
+                        emit({"type": "output", "data": "[command too long]"})
+                        emit({"type": "prompt", "prompt": shell.prompt()})
                         continue
-                    try:
-                        shell.stdin.write(line + "\r\n")
-                        shell.stdin.flush()
-                    except Exception as exc:  # noqa: BLE001
-                        await websocket.send_json({"type": "output", "data": f"[write error: {exc}]"})
-                elif message.get("type") == "ping":
-                    await websocket.send_json({"type": "pong"})
+                    await asyncio.to_thread(shell.submit, line, emit)
+                elif kind == "interrupt":
+                    await asyncio.to_thread(shell.interrupt, emit)
+                elif kind == "ping":
+                    emit({"type": "pong"})
         except WebSocketDisconnect:
             pass
         except Exception:
             pass
         finally:
-            sender.cancel()
+            shell.close()
+            if sender_task is not None:
+                sender_task.cancel()
             try:
-                if shell.poll() is None:
-                    shell.terminate()
+                await websocket.close()
             except Exception:
                 pass
 
@@ -479,6 +479,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/api/projects/{project_id}/gitflow/init")
     def gfi_init(project_id: str, payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
         return gfi.init_repo(_nce_project(project_id), confirm=bool(payload.get("confirm")))
+
+    @app.post("/api/projects/{project_id}/gitflow/remote")
+    def gfi_remote(project_id: str, payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+        return gfi.set_remote(_nce_project(project_id), str(payload.get("url") or ""), name=str(payload.get("name") or "origin"), remove=bool(payload.get("remove")))
+
+    @app.post("/api/projects/{project_id}/gitflow/github/create")
+    def gfi_github_create(project_id: str, payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+        return gfi.github_create_repo(_nce_project(project_id), str(payload.get("name") or ""), token=_gh_token(), private=bool(payload.get("private")), description=str(payload.get("description") or ""))
 
     @app.get("/api/projects/{project_id}/gitflow/terms")
     def gfi_terms(project_id: str) -> dict[str, Any]:
@@ -547,7 +555,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/api/projects/{project_id}/gitflow/assistant")
     def gfi_assistant(project_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
-        return gfi.assistant(_nce_project(project_id), str(payload.get("text") or ""), github_token=_gh_token())
+        project_dir = _nce_project(project_id)
+        text = str(payload.get("text") or "")
+        token = _gh_token()
+        result = gfi.assistant(project_dir, text, github_token=token)
+        if isinstance(result, dict) and result.get("ok") and result.get("needs_llm"):
+            try:
+                agent = store._get_agent("agt_karen") or {}
+                provider_id = str(agent.get("brain_provider_id") or agent.get("provider_id") or "")
+                model = str(agent.get("brain_model") or agent.get("model") or "")
+                if not provider_id:
+                    for prov in store.list_providers():
+                        if prov.get("kind") in {"openai-compatible", "ollama-local", "opencode", "claude-code", "codex"} and (prov.get("models") or (prov.get("config") or {}).get("default_model")):
+                            provider_id = str(prov.get("id") or "")
+                            model = str((prov.get("config") or {}).get("default_model") or (prov.get("models") or [""])[0])
+                            break
+                if provider_id and model:
+                    overview_data = result.get("result") if isinstance(result.get("result"), dict) else {}
+                    state = {k: overview_data.get(k) for k in ("branch", "base_branch", "dirty", "changes_count", "remote_url", "github", "explanation", "upstream") if k in overview_data}
+                    system = ("You are the Git assistant inside NeuroForge Studio. Answer the user's Git/GitHub question in the SAME language as the user's message, simply and accurately, in 2-6 short sentences for a non-technical user. Use the repository state JSON below; never invent remotes, credentials or results. If an action is needed, name the GitFlow button/step in one short sentence. No headings.\nRepository state: " + json.dumps(state, ensure_ascii=False)[:1800])
+                    llm = store._call_auxiliary_model(provider_id=provider_id, model=model, system=system, user=text[:1500], max_tokens=700, timeout=45, purpose="gitflow_assistant")
+                    llm_text = str(llm.get("text") or "").strip() if llm.get("ok") else ""
+                    if llm_text:
+                        result["simple_answer"] = llm_text
+                        result["llm_used"] = True
+                        result["llm_model"] = model
+            except Exception:
+                pass
+        return result
 
     @app.get("/api/projects/{project_id}/gitflow/github/pulls")
     def gfi_github_pulls(project_id: str, state: str = "open", limit: int = 20) -> dict[str, Any]:
@@ -1102,6 +1137,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         settings_payload.setdefault("memory_mode", True)
         settings_payload.setdefault("mobile_public_url", "")
         settings_payload.setdefault("workspace_root", "")
+        settings_payload.setdefault("ui_language", "")
         return settings_payload
 
     @app.patch("/api/settings")
@@ -1115,6 +1151,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             store.set_setting("workspace_root", str(payload.get("workspace_root") or ""))
         if "faith_love_layer" in payload:
             store.set_setting("faith_love_layer", bool(payload["faith_love_layer"]))
+        if "ui_language" in payload:
+            lang = str(payload.get("ui_language") or "").strip().lower()
+            if lang not in {"fa", "en", "ru", "tr", "hi", "ar"}:
+                raise ValueError("ui_language must be one of fa, en, ru, tr, hi, ar")
+            store.set_setting("ui_language", lang)
+            store.emit("settings.changed", {"ui_language": lang})
         return get_settings()
 
     @app.post("/api/browser/screenshots")

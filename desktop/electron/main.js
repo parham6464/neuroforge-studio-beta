@@ -486,6 +486,14 @@ async function runBrowserVerify(outputPath) {
         throw new Error('Timed out waiting for: ' + label);
       };
       await waitFor(() => document.querySelector('.ws-welcome h1'), 30000, 'workspace welcome');
+      // First-run language chooser: a returning user dismisses it with one click; do the same here so the
+      // Browser verification exercises the real post-chooser UI (no blocking modal over fullscreen webview).
+      await sleep(700);
+      const langChoice = document.querySelector('[data-testid="lang-choice-fa"]');
+      if (langChoice) {
+        langChoice.click();
+        await waitFor(() => !document.querySelector('[data-testid="lang-chooser"]'), 8000, 'first-run language chooser dismissed');
+      }
       const rail = Array.from(document.querySelectorAll('.nf-rail button')).find((button) => (button.getAttribute('aria-label') || '').startsWith('Studio Browser'));
       if (!rail) throw new Error('Studio Browser nav button not found');
       rail.click();

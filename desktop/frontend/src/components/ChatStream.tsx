@@ -54,6 +54,44 @@ export function ThinkingIndicator({ label, run, dark = false }: { label: string;
   );
 }
 
+export function TeamActivityCard({ run, dark = false }: { run: Run; dark?: boolean }) {
+  const team = (run.meta || {}).team_orchestration;
+  const assignments: any[] = Array.isArray(team?.assignments) ? team.assignments : [];
+  if (!team || assignments.length === 0) return null;
+  const done = assignments.filter((item) => item.status === 'done').length;
+  const failed = assignments.filter((item) => item.status === 'failed').length;
+  const activeCount = assignments.length - done - failed;
+  const running = run.status === 'running' || run.status === 'waiting_input' || activeCount > 0;
+  const headline = running
+    ? `تیم در حال کار موازی است — ${activeCount || assignments.length} ایجنت فعال`
+    : failed
+      ? `اجرای تیم تمام شد — ${failed} بخش ناموفق`
+      : 'اجرای تیم کامل شد';
+  return (
+    <div className={`nf-team-card ${dark ? 'dark' : ''} ${running ? 'running' : 'finished'}`} data-testid="team-activity-card" data-team-status={running ? 'running' : 'finished'}>
+      <div className="nf-team-card-head">
+        <span className="nf-team-card-icon" aria-hidden="true">👥</span>
+        <strong className="grow">{headline}</strong>
+        <span className="nf-team-card-count">{done}/{assignments.length} تمام شد</span>
+      </div>
+      <div className="nf-team-card-rows" role="list" aria-label="Team members and live tasks">
+        {assignments.map((item) => {
+          const st = String(item.status || item.task_status || 'in_progress');
+          return (
+            <div className={`nf-team-card-row status-${st}`} key={item.agent_id || item.agent_name} role="listitem" data-agent-id={item.agent_id || ''}>
+              <span className={`nf-team-card-dot ${st}`} aria-hidden="true" />
+              <strong>{item.agent_name}</strong>
+              <small className="nf-team-card-role">{item.role || ''}</small>
+              <span className="grow nf-team-card-task">{item.task || ''}</span>
+              <span className={`nf-team-card-state ${st}`}>{st === 'done' ? 'تمام شد' : st === 'failed' ? 'ناموفق' : 'در حال کار…'}</span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function ChatStream({
   messages,
   agents,
@@ -221,7 +259,10 @@ export function ChatStream({
         const activityMeta =
           artifact.action === 'team-dispatch' ? { label: 'تقسیم کار تیمی', cls: 'team' }
             : artifact.action === 'team-worker-start' ? { label: 'شروع کار تیمی', cls: 'worker' }
-              : artifact.action === 'subagent-dispatch' ? { label: 'Subagent شروع شد', cls: 'subagent' }
+              : artifact.action === 'team-worker-done' ? { label: 'بخش تیمی تمام شد', cls: 'done' }
+                : artifact.action === 'team-worker-failed' ? { label: 'بخش تیمی ناموفق', cls: 'failed' }
+                  : artifact.action === 'team-supervision' ? { label: ok ? 'نظارت کارن' : 'هشدار نظارت کارن', cls: ok ? 'team' : 'failed' }
+                    : artifact.action === 'subagent-dispatch' ? { label: 'Subagent شروع شد', cls: 'subagent' }
                 : artifact.action === 'subagent-result' ? { label: ok ? 'Subagent تمام شد' : 'Subagent ناموفق', cls: ok ? 'done' : 'failed' }
                   : artifact.action === 'side-addition-ack' ? { label: 'افزوده به تسک فعال', cls: 'team' }
                     : memoryActivity;
@@ -332,7 +373,7 @@ export function ChatStream({
             </div>
             {isUser && <div className="nf-avatar user" aria-hidden="true">You</div>}
           </div>
-          {isUser && triggerRun && <RunPlanCard run={triggerRun} dark={dark} />}
+          {isUser && triggerRun && <><RunPlanCard run={triggerRun} dark={dark} /><TeamActivityCard run={triggerRun} dark={dark} /></>}
           </Fragment>
         );
       })}

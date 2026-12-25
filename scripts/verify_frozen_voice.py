@@ -57,6 +57,7 @@ def main() -> int:
     for key in ("STUDIO_WHISPER_MODEL_DIR", "STUDIO_WHISPER_BASE_DIR", "STUDIO_WHISPER_SMALL_DIR"):
         env.pop(key, None)
     env["STUDIO_VOICE_AUTO_DOWNLOAD"] = "0"
+    env["STUDIO_WHISPER_TURBO_AUTO"] = "0"
     env["STUDIO_REMOTE_DISABLE"] = "1"
     env["STUDIO_SCHEDULER_DISABLE"] = "1"
     log_path = ROOT / "build" / "frozen-voice-serve.log"

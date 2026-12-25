@@ -1,0 +1,156 @@
+{
+  "ok": true,
+  "backend_kind": "source-python",
+  "checked_at": "2026-12-25T10:26:52Z",
+  "checks": {
+    "language_chooser_first_run_shows_six_languages": true,
+    "language_switch_en_translates_shell_and_persists": true,
+    "language_switch_back_to_persian_from_workspace": true,
+    "language_choice_skips_chooser_on_reload": true,
+    "settings_language_menu_lists_all_six": true,
+    "language_change_from_aihub_settings_works_for_tr_ru_fa": true,
+    "room_click_opens_chat_without_switching_sidebar": true,
+    "agent_card_right_click_opens_edit_menu": true,
+    "numeric_input_allows_clearing_and_typing_arbitrary_value": true,
+    "team_activity_card_visible_in_chat_for_all_active_specialists": true,
+    "team_work_completes_with_done_rows_and_worker_messages": true,
+    "team_lead_synthesis_visible_after_workers": true,
+    "completed_run_todo_details_stay_open": true,
+    "nce_tree_nested_children_render_under_parent_with_indent": true,
+    "nce_file_tree_uses_distinct_per_type_icon_colors": true,
+    "code_page_fits_viewport_without_outer_scroll": true,
+    "nce_framework_chip_shows_django": true,
+    "nce_editor_scrolls_internally_not_whole_page": true,
+    "nce_fullscreen_covers_viewport_and_keeps_editor": true,
+    "nce_fullscreen_exits_with_escape": true,
+    "nce_completion_popup_suggests_django_symbols": true,
+    "nce_completion_tooltip_is_dark_with_readable_text": true,
+    "nce_toolchain_shows_framework_list": true,
+    "nce_toolchain_assistant_returns_readable_blocks_and_commands": true,
+    "terminal_ls_lists_project_files": true,
+    "terminal_runs_python_server": true,
+    "terminal_ctrl_c_stops_running_server_and_returns_prompt": true,
+    "gitflow_connect_github_remote_by_url_works": true,
+    "gitflow_create_repo_without_token_is_honest_and_changes_nothing": true,
+    "gitflow_commit_all_assistant_plan_commits_every_dirty_file": true,
+    "gitflow_freeform_assistant_answers_arbitrary_question_with_model": true,
+    "graph_first_open_builds_with_edges": true,
+    "graph_reopen_uses_cache_without_rebuild": true,
+    "graph_zero_edges_renders_nodes_inside_canvas_not_on_borders": true
+  },
+  "notes": {
+    "completion_tooltip": {
+      "text": "HttpResponse(Django · Plain HTTP response\nfrom django.http import HttpResponse, JsonResponseDjango · Django HTTP responses\nfrom django.views.decorators.http import require_POSTDjango · Django HTTP decorator",
+      "background": "rgb(15, 26, 46)",
+      "text_color": "rgb(255, 255, 255)"
+    },
+    "terminal_interrupt_seconds": 0.42,
+    "assistant_commit_plan_text": "2 فایل تغییر کرده است. با تأیید تو همهٔ آن‌ها با پیام «chore: save all changes (2026-12-25 13:56)» در یک Commit ثبت می‌شوند.\n\n1. commit_all\nنیاز به تأیید\nاجرای این مرحله\nهمهٔ فایل‌های تغییرکرده (git add -A) در یک کامیت ثبت می‌شوند.\nCommit",
+    "graph_diag": {
+      "first_none": false,
+      "solo_pid": "prj_71ff40eaf175",
+      "django_pid": "prj_f46b8b48c43c",
+      "count": 1,
+      "entries": [
+        {
+          "url": "http://127.0.0.1:54002/api/projects/prj_f46b8b48c43c/graph?refresh=false",
+          "rebuilt": true,
+          "cached": false,
+          "has_nodes": true
+        }
+      ],
+      "first_nodes": 11,
+      "files_text": "11",
+      "select_value": "prj_f46b8b48c43c"
+    },
+    "graph_cache": {
+      "first": {
+        "rebuilt": true,
+        "cached": false
+      },
+      "reopen": {
+        "rebuilt": false,
+        "cached": true
+      }
+    },
+    "graph_solo": {
+      "edges": 0,
+      "nodes": 1,
+      "viewBox": "0 0 900 640",
+      "positions": [
+        "translate(86.0 320.0)"
+      ]
+    },
+    "graph_raw": [
+      {
+        "url": "http://127.0.0.1:54002/api/projects/prj_f46b8b48c43c/graph?refresh=false",
+        "rebuilt": true,
+        "cached": false,
+        "keys": [
+          "approach",
+          "auto_update",
+          "blind_spots",
+          "cached",
+          "communities",
+          "domain",
+          "duration_ms",
+          "edges"
+        ]
+      },
+      {
+        "url": "http://127.0.0.1:54002/api/projects/prj_f46b8b48c43c/graph?refresh=false",
+        "rebuilt": false,
+        "cached": true,
+        "keys": [
+          "approach",
+          "auto_update",
+          "blind_spots",
+          "cached",
+          "communities",
+          "domain",
+          "duration_ms",
+          "edges"
+        ]
+      },
+      {
+        "url": "http://127.0.0.1:54002/api/projects/prj_71ff40eaf175/graph?refresh=false",
+        "rebuilt": true,
+        "cached": false,
+        "keys": [
+          "approach",
+          "auto_update",
+          "blind_spots",
+          "cached",
+          "communities",
+          "domain",
+          "duration_ms",
+          "edges"
+        ]
+      }
+    ]
+  },
+  "screenshots": [
+    "docs/screenshots/v6-01-language-chooser.png",
+    "docs/screenshots/v6-02-number-input.png",
+    "docs/screenshots/v6-03-team-running.png",
+    "docs/screenshots/v6-04-team-finished.png",
+    "docs/screenshots/v6-05-team-todos-open.png",
+    "docs/screenshots/v6-06-nce-tree-colors.png",
+    "docs/screenshots/v6-07-nce-django-editor.png",
+    "docs/screenshots/v6-08-nce-fullscreen.png",
+    "docs/screenshots/v6-09-nce-dark-tooltip.png",
+    "docs/screenshots/v6-10-nce-toolchain-answer.png",
+    "docs/screenshots/v6-11-terminal-ctrlc.png",
+    "docs/screenshots/v6-12-gitflow-github.png",
+    "docs/screenshots/v6-13-gitflow-commit-plan.png",
+    "docs/screenshots/v6-14-gitflow-freeform.png",
+    "docs/screenshots/v6-15-graph-built.png",
+    "docs/screenshots/v6-16-graph-zero-edges.png"
+  ],
+  "errors": [],
+  "summary": {
+    "total": 34,
+    "passed": 34,
+    "failed": []
+  }
+}

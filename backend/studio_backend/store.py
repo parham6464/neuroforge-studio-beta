@@ -22,8 +22,8 @@ import threading
 import time
 import uuid
 from collections import OrderedDict, deque
-from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -72,6 +72,7 @@ RUN_DIRECTIVE_RE = re.compile(r"^\s*\[\[\s*(?:run|exec)\s*:\s*(.+?)\s*\]\]\s*$",
 KAREN_ID = "agt_karen"
 INTERNAL_AGENT_IDS = frozenset({"agt_core", "agt_reviewer", "agt_scout"})
 KAREN_DEFAULT_BRAIN = "opencode-go/deepseek-v4.1-flash"
+_TEAM_META_LOCK = threading.RLock()
 SHARED_MEMORY_SCOPE = "__shared__"
 CONSULTANT_SYSTEM_PROMPT = (
     "You are a senior silent consultant (second opinion) for another AI engineering agent. You never speak to the user. "
@@ -2302,35 +2303,56 @@ class StudioStore:
         except Exception:
             return False
 
-    def _team_candidates(self, room: dict[str, Any], project: dict[str, Any] | None, exclude_ids: set[str]) -> list[dict[str, Any]]:
-        candidates: list[dict[str, Any]] = []
+    def _team_candidates(self, room: dict[str, Any], project: dict[str, Any] | None, exclude_ids: set[str], text: str = "") -> list[dict[str, Any]]:
+        """All active specialist agents can join a team request; agents mentioned in the message come first."""
+        mentioned: list[dict[str, Any]] = []
+        others: list[dict[str, Any]] = []
         seen = set(exclude_ids)
+        blocked: set[str] = set()
+        try:
+            all_now = self.list_agents()
+        except Exception:
+            all_now = []
+        for agent in all_now:
+            if agent.get("status") in {"paused", "disabled", "offline"} or (agent.get("config") or {}).get("paused"):
+                blocked.add(str(agent.get("id") or ""))
 
-        def add(agent: dict[str, Any] | None) -> None:
-            if not agent or agent.get("id") in seen:
+        def add(agent: dict[str, Any] | None, *, is_mentioned: bool = False) -> None:
+            if not agent or agent.get("id") in seen or str(agent.get("id") or "") in blocked:
                 return
             if agent.get("id") in INTERNAL_AGENT_IDS or agent.get("internal") or agent.get("parent_agent_id"):
                 return
-            if (agent.get("config") or {}).get("super") or agent.get("status") in {"paused", "disabled", "offline"}:
+            if (agent.get("config") or {}).get("super") or agent.get("super_agent"):
+                return
+            if agent.get("status") in {"paused", "disabled", "offline"} or (agent.get("config") or {}).get("paused"):
                 return
             seen.add(agent["id"])
-            candidates.append(agent)
+            (mentioned if is_mentioned else others).append(agent)
 
+        content_l = str(text or "").lower()
+        try:
+            all_agents = self.list_agents()
+        except Exception:
+            all_agents = []
+        for agent in all_agents:
+            name_l = str(agent.get("name") or "").strip().lower()
+            role_l = str(agent.get("role") or "").strip().lower()
+            is_mentioned = bool(name_l) and (("@" + name_l) in content_l or name_l in content_l) or (len(role_l) >= 4 and role_l in content_l)
+            add(agent, is_mentioned=is_mentioned)
         for agent in room.get("agents") or []:
             add(agent)
-        if len(candidates) < 2 and project:
-            try:
-                for item in self.list_rooms(project["id"]):
-                    if item.get("kind") != "team":
-                        continue
-                    name = str(item.get("name") or "")
-                    if name == "Goal Mode" or name.startswith("Infinity"):
-                        continue
-                    for agent in item.get("agents") or []:
-                        add(agent)
-            except Exception:
-                pass
-        return candidates
+        if not all_agents:
+            # Fallback for older DBs / unusual setups: pull from any team rooms.
+            if project:
+                try:
+                    for item in self.list_rooms(project["id"]):
+                        if item.get("kind") != "team":
+                            continue
+                        for agent in item.get("agents") or []:
+                            add(agent)
+                except Exception:
+                    pass
+        return mentioned + others
 
     def _build_team_delegation_plan(self, room: dict[str, Any], project: dict[str, Any] | None, message: dict[str, Any], targets: list[dict[str, Any]]) -> dict[str, Any] | None:
         if os.environ.get("STUDIO_TEAM_ORCHESTRATION", "1") in {"0", "false", "no"}:
@@ -2347,13 +2369,28 @@ class StudioStore:
             return None
         if self._has_deterministic_karen_actions(content):
             return None
-        candidates = self._team_candidates(room, project, {str(lead.get("id") or "")})
+        # A single explicitly mentioned specialist is a direct collaboration, not a full-team broadcast.
+        try:
+            content_l = content.lower()
+            explicit_ids: list[str] = []
+            for agent in self.list_agents():
+                if agent.get("id") == lead.get("id") or agent.get("internal") or agent.get("parent_agent_id") or agent.get("super_agent"):
+                    continue
+                nm = str(agent.get("name") or "").strip().lower()
+                if nm and (("@" + nm) in content_l or nm in content_l):
+                    explicit_ids.append(str(agent.get("id") or ""))
+            if len(set(explicit_ids)) == 1:
+                return None
+        except Exception:
+            pass
+        candidates = self._team_candidates(room, project, {str(lead.get("id") or "")}, text=content)
         if not candidates:
             return None
         try:
-            max_workers = int(os.environ.get("STUDIO_TEAM_MAX_WORKERS", "3") or 3)
+            max_workers = int(os.environ.get("STUDIO_TEAM_MAX_WORKERS", "8") or 8)
         except ValueError:
-            max_workers = 3
+            max_workers = 8
+        max_workers = max(2, min(max_workers, 12))
         language = reply_style.detect_language(content)
         plan = agent_team.choose_team_delegation(content=content, lead_agent=lead, candidates=candidates, language=language, max_workers=max_workers)
         if not plan:
@@ -2403,6 +2440,97 @@ class StudioStore:
             )
         except Exception:
             return None
+
+    def _update_team_assignment(self, run_id: str, agent_id: str, status: str, result: str = "") -> None:
+        if not run_id:
+            return
+        with _TEAM_META_LOCK:
+            run = self.get_run(run_id)
+            meta = run.get("meta") or {}
+            team = dict(meta.get("team_orchestration") or {})
+            assignments = [dict(a) for a in (team.get("assignments") or [])]
+            changed = False
+            for item in assignments:
+                if str(item.get("agent_id") or "") == str(agent_id):
+                    item["status"] = status
+                    item["task_status"] = status
+                    if result:
+                        item["result"] = str(result)[:400]
+                    changed = True
+            if not changed:
+                return
+            team["assignments"] = assignments
+            self._merge_run_meta(run_id, {"team_orchestration": team})
+        try:
+            self._emit_run(run_id)
+        except Exception:
+            pass
+
+    def _reconcile_agent_statuses(self, *, emit: bool = True) -> int:
+        """Single source of truth: derive agent working/idle from active runs, team assignments and run tasks.
+
+        Keeps Workspace, Operations, Agents and chat views in sync even if a provider call crashes or two
+        turns overlap in different rooms.
+        """
+        active_map: dict[str, str] = {}
+        try:
+            active_runs = self.db.query("SELECT * FROM runs WHERE status IN ('running', 'waiting_input', 'queued')")
+        except Exception:
+            return 0
+        for run in active_runs:
+            meta = _loads(run.get("meta_json"), {}) or {}
+            run_id = str(run.get("id") or "")
+            team = meta.get("team_orchestration") if isinstance(meta.get("team_orchestration"), dict) else {}
+            team_assignments = team.get("assignments") if isinstance(team.get("assignments"), list) else []
+            for item in team_assignments:
+                if str(item.get("status") or item.get("task_status") or "") in {"in_progress", "running", "working"}:
+                    aid = str(item.get("agent_id") or "")
+                    if aid:
+                        active_map.setdefault(aid, str(item.get("task") or "Team task"))
+            try:
+                tasks = self.db.query("SELECT owner_agent_id, title FROM run_tasks WHERE run_id = ? AND status = 'in_progress'", (run_id,))
+            except Exception:
+                tasks = []
+            for task in tasks:
+                aid = str(task.get("owner_agent_id") or "")
+                if aid:
+                    active_map.setdefault(aid, str(task.get("title") or "Working"))
+            if not team_assignments:
+                for aid in meta.get("target_agent_ids") or []:
+                    if str(aid):
+                        active_map.setdefault(str(aid), str(run.get("title") or "Working"))
+        changed = 0
+        try:
+            rows = self.db.query("SELECT id, status, current_task FROM agents")
+        except Exception:
+            return 0
+        for row in rows:
+            aid = str(row.get("id") or "")
+            status_now = str(row.get("status") or "idle")
+            if status_now in {"paused", "disabled", "offline"}:
+                continue
+            if aid in INTERNAL_AGENT_IDS and not aid.startswith("agt_"):
+                continue
+            current_task_now = str(row.get("current_task") or "")
+            if aid in active_map:
+                # Someone owns active work right now (run task or team assignment).
+                task_text = active_map[aid]
+                if status_now == "working" and current_task_now == task_text[:500]:
+                    continue
+                desired = "working"
+            elif status_now == "working":
+                # Stale working status with no active run/task: return to idle.
+                desired = "idle"
+                task_text = ""
+            else:
+                # Preserve other explicit states (idle, done, failed, error, ...) for subagents/workflows.
+                continue
+            if emit:
+                self._set_agent_status(aid, desired, task_text)
+            else:
+                self.db.execute("UPDATE agents SET status = ?, current_task = ?, last_active_at = ? WHERE id = ?", (desired, task_text[:500], now(), aid))
+            changed += 1
+        return changed
 
     def _run_team_delegation(
         self,
@@ -2516,6 +2644,10 @@ class StudioStore:
                 recipient_id=message.get("sender_id") or "all",
             )
             posted = self._post_agent_reply(team_room, worker, reply, recipient_id=message.get("sender_id") or "all")
+            try:
+                self._update_team_assignment(run_id or "", worker["id"], "done" if reply.ok else "failed", str(reply.text or "")[:400])
+            except Exception:
+                pass
             task_id = item.get("run_task_id")
             if task_id and self._run_task_exists(task_id):
                 self._update_run_task(
@@ -2538,9 +2670,51 @@ class StudioStore:
                 pass
             return {"item": item, "posted": posted, "reply": reply, "text": str(reply.text or ""), "ok": bool(reply.ok), "error": "" if reply.ok else str(reply.text or "")[:200]}
 
-        workers = max(1, min(len(assignments), 3))
+        try:
+            env_workers = int(os.environ.get("STUDIO_TEAM_MAX_WORKERS", "8") or 8)
+        except ValueError:
+            env_workers = 8
+        workers = max(1, min(len(assignments), max(2, env_workers), 12))
+        results: list[dict[str, Any]] = []
         with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="studio-team") as pool:
-            results = list(pool.map(run_one, assignments))
+            future_map = {pool.submit(run_one, item): item for item in assignments}
+            for future in as_completed(future_map):
+                item = future_map[future]
+                try:
+                    results.append(future.result())
+                except Exception as exc:  # noqa: BLE001
+                    worker = item["agent"]
+                    detail = f"{type(exc).__name__}: {exc}"
+                    try:
+                        self._update_team_assignment(run_id or "", worker["id"], "failed", detail[:300])
+                    except Exception:
+                        pass
+                    try:
+                        if self._get_agent(worker["id"]).get("status") == "working":
+                            self._set_agent_status(worker["id"], "idle", "")
+                    except Exception:
+                        pass
+                    alert = (
+                        f"⚠️ نظارت کارن: اجرای بخش «{item.get('task')}» توسط {worker.get('name')} ناموفق بود ({detail[:160]}). بقیهٔ تیم ادامه می‌دهند."
+                        if fa else
+                        f"⚠️ Karen supervision: {worker.get('name')} failed on «{item.get('task')}» ({detail[:160]}). The rest of the team continues."
+                    )
+                    try:
+                        self._insert_message(
+                            team_room["id"], sender_type="agent", sender_id=str(lead.get("id") or KAREN_ID), sender_name=str(lead.get("name") or "Karen"),
+                            recipient_id=message.get("sender_id") or "all", kind="message", content=alert[:600],
+                            artifact={"action": "team-supervision", "ok": False, "evidence": {"run_id": run_id or "", "agent_id": worker["id"], "task": item.get("task"), "error": detail[:240]}},
+                            requires_response=False,
+                        )
+                    except Exception:
+                        pass
+                    results.append({"item": item, "posted": None, "reply": None, "text": "", "ok": False, "error": detail[:200]})
+        order = {id(item): idx for idx, item in enumerate(assignments)}
+        results.sort(key=lambda entry: order.get(id(entry.get("item")), 999))
+        try:
+            self._reconcile_agent_statuses()
+        except Exception:
+            pass
         return results
 
     @staticmethod
@@ -2846,6 +3020,127 @@ class StudioStore:
         )
         return [posted]
 
+    def _handle_activity_report(self, message: dict[str, Any], room: dict[str, Any], project: dict[str, Any] | None, agent: dict[str, Any]) -> list[dict[str, Any]] | None:
+        """Fast, deterministic agent/team report for ordinary chat (no model, no NeuroForge v2 advisory)."""
+        content = str(message.get("content") or "").strip()
+        language = reply_style.detect_language(content)
+        if language not in {"fa", "en"}:
+            return None
+        fa = language == "fa"
+        try:
+            agents = self.list_agents()
+        except Exception:
+            agents = []
+        working = [item for item in agents if item.get("status") == "working"]
+        paused = [item for item in agents if item.get("status") in {"paused", "disabled"}]
+        since_iso = (datetime.now(UTC) - timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        now_local = datetime.now().strftime("%Y-%m-%d %H:%M")
+        try:
+            runs = [run for run in self.list_runs(limit=80) if str(run.get("created_at") or "") >= since_iso]
+        except Exception:
+            runs = []
+        counts = {"completed": 0, "running": 0, "failed": 0, "waiting_input": 0, "other": 0}
+        for run in runs:
+            status = str(run.get("status") or "")
+            if status in counts:
+                counts[status] += 1
+            else:
+                counts["other"] += 1
+        recent_runs = sorted(runs, key=lambda r: str(r.get("updated_at") or r.get("created_at") or ""), reverse=True)[:4]
+        try:
+            msg_rows = self.db.query(
+                "SELECT sender_name, COUNT(*) AS n FROM messages WHERE sender_type = 'agent' AND created_at >= ? AND sender_name != '' GROUP BY sender_name ORDER BY n DESC LIMIT 6",
+                (since_iso,),
+            )
+        except Exception:
+            msg_rows = []
+        try:
+            latest_replies = self.db.query(
+                "SELECT sender_name, content, created_at FROM messages WHERE sender_type = 'agent' AND created_at >= ? AND kind = 'message' AND content NOT LIKE '%شروع به کار%' ORDER BY created_at DESC LIMIT 5",
+                (since_iso,),
+            )
+        except Exception:
+            latest_replies = []
+        active_run_titles: list[str] = []
+        for run in runs:
+            if run.get("status") == "running":
+                active_run_titles.append(str(run.get("title") or "")[:70])
+        if fa:
+            lines = [f"📊 گزارش تیم — {now_local} (۲۴ ساعت گذشته)"]
+            if working:
+                lines.append(f"الان {len(working)} ایجنت در حال کارند:")
+                for item in working[:12]:
+                    task = str(item.get("current_task") or "").strip()[:90] or "در حال کار"
+                    lines.append(f"• {item.get('name')}: {task}")
+            else:
+                lines.append("الان هیچ ایجنتی در حال کار نیست.")
+            lines.append(f"کارهای ۲۴ ساعت اخیر: {len(runs)} اجرا — تکمیل‌شده {counts['completed']}، در حال اجرا {counts['running']}، ناموفق {counts['failed']}" + (f"، منتظر پاسخ {counts['waiting_input']}" if counts["waiting_input"] else ""))
+            if active_run_titles:
+                lines.append("در حال اجرا: " + " | ".join(active_run_titles[:3]))
+            if recent_runs:
+                lines.append("آخرین کارها:")
+                for run in recent_runs[:3]:
+                    status_label = {"completed": "تمام شد", "running": "در حال اجرا", "failed": "ناموفق", "waiting_input": "منتظر پاسخ", "cancelled": "لغو شد", "stopped": "متوقف شد"}.get(str(run.get("status")), str(run.get("status") or ""))
+                    title = str(run.get("title") or "بدون عنوان").strip()[:70]
+                    lines.append(f"• {title} — {status_label}")
+            if msg_rows:
+                lines.append("فعالیت پیام‌ها: " + "، ".join(f"{row.get('sender_name')} ({int(row.get('n') or 0)})" for row in msg_rows[:5]))
+            snippets: list[str] = []
+            for row in latest_replies:
+                text = re.sub(r"\s+", " ", str(row.get("content") or "")).strip()
+                if text and len(text) > 8:
+                    snippets.append(f"• {row.get('sender_name')}: {text[:110]}")
+                if len(snippets) >= 3:
+                    break
+            if snippets:
+                lines.append("آخرین به‌روزرسانی‌ها:")
+                lines.extend(snippets)
+            if paused:
+                lines.append("غیرفعال/متوقف: " + "، ".join(str(item.get("name")) for item in paused[:5]))
+            text_out = "\n".join(lines)
+        else:
+            lines = [f"📊 Team report — {now_local} (last 24h)"]
+            if working:
+                lines.append(f"{len(working)} agent(s) working right now:")
+                for item in working[:12]:
+                    task = str(item.get("current_task") or "").strip()[:90] or "Working"
+                    lines.append(f"• {item.get('name')}: {task}")
+            else:
+                lines.append("No agent is working right now.")
+            lines.append(f"Runs in the last 24h: {len(runs)} — completed {counts['completed']}, running {counts['running']}, failed {counts['failed']}" + (f", waiting {counts['waiting_input']}" if counts["waiting_input"] else ""))
+            if active_run_titles:
+                lines.append("Running: " + " | ".join(active_run_titles[:3]))
+            if recent_runs:
+                lines.append("Latest work:")
+                for run in recent_runs[:3]:
+                    lines.append(f"• {str(run.get('title') or 'Untitled').strip()[:70]} — {run.get('status')}")
+            if msg_rows:
+                lines.append("Messages: " + ", ".join(f"{row.get('sender_name')} ({int(row.get('n') or 0)})" for row in msg_rows[:5]))
+            snippets = []
+            for row in latest_replies:
+                text = re.sub(r"\s+", " ", str(row.get("content") or "")).strip()
+                if text and len(text) > 8:
+                    snippets.append(f"• {row.get('sender_name')}: {text[:110]}")
+                if len(snippets) >= 3:
+                    break
+            if snippets:
+                lines.append("Latest updates:")
+                lines.extend(snippets)
+            if paused:
+                lines.append("Paused/disabled: " + ", ".join(str(item.get("name")) for item in paused[:5]))
+            text_out = "\n".join(lines)
+        try:
+            posted = self._record_instant_run(
+                message, room, project, agent, kind="quick", text=text_out, action="agent-activity-report",
+                evidence={"quick": True, "agent_report": True, "agents_working": len(working), "runs_24h": len(runs)},
+                meta={"quick_status": True, "agent_report": True},
+                todo_title=("گزارش فعالیت ایجنت‌ها" if fa else "Agent activity report"),
+                summary="Agent activity report answered from Studio database (no NeuroForge v2 advisory).",
+            )
+            return [posted]
+        except Exception:
+            return None
+
     def _post_queue_ack(self, room: dict[str, Any], agent: dict[str, Any], message: dict[str, Any], run: dict[str, Any], active: dict[str, Any] | None = None) -> dict[str, Any] | None:
         fa = reply_style.detect_language(message.get("content") or "") == "fa"
         if active is not None:
@@ -2898,18 +3193,22 @@ class StudioStore:
             pass
         content = str(message.get("content") or "")
         preferred = next((agent for agent in targets if agent.get("super_agent")), targets[0])
-        if not (message.get("attachments") or []) and karen_planner.is_quick_status_query(content):
+        side_add = karen_planner.is_side_addition(content)
+        if not side_add and not (message.get("attachments") or []) and karen_planner.is_quick_status_query(content):
             self._handle_quick_status(message, room, project, [preferred])
             return
-        if not (message.get("attachments") or []):
+        if not side_add and not (message.get("attachments") or []):
             instant = self._instant_reply_for(message, room, project, preferred)
             if instant is not None:
                 return
-            if karen_planner.is_simple_question(content):
+            if karen_planner.is_agent_activity_query(content):
+                report = self._handle_activity_report(message, room, project, preferred)
+                if report is not None:
+                    return
+            if karen_planner.is_simple_question(content) or karen_planner.is_ordinary_chat(content):
                 fast = self._try_fast_question(message, room, project, preferred)
                 if fast is not None:
                     return
-        side_add = karen_planner.is_side_addition(content)
         active: dict[str, Any] | None = None
         if side_add:
             for run in self.list_runs(room_id=room["id"], limit=10):
@@ -3060,12 +3359,15 @@ class StudioStore:
         if first_todo:
             self._update_run_todo(first_todo["id"], status="in_progress", progress=40)
         roster_names = [agent["name"] for agent in room["agents"]]
+        # Pre-filter: ordinary chat / general questions / agent reports never pass through the NeuroForge v2
+        # engineering advisory (much faster, direct answers). Engineering work still gets the full advisory.
+        skip_nf_advisory = (not internal_mode) and karen_planner.is_ordinary_chat(message.get("content") or "") and not continuation_model_eligible
         advisory: dict[str, Any] | None = None
         if internal_mode:
             advisory_task = self._add_run_task(run_id, "NeuroForge advisory analysis (mandatory)")
         else:
             advisory_task = context_task
-        if project.get("path") and Path(project["path"]).is_dir():
+        if project.get("path") and Path(project["path"]).is_dir() and not skip_nf_advisory:
             advisory_message = message
             if continuation_model_eligible and continuation and continuation.get("advisory_request"):
                 # Route the real task (original request + previous state + continuation
@@ -3075,6 +3377,9 @@ class StudioStore:
             if isinstance(advisory, dict) and continuation_model_eligible and continuation:
                 advisory["continuation_for_message"] = message.get("id")
                 advisory["continuation_request"] = str(continuation.get("advisory_request") or "")
+        elif skip_nf_advisory:
+            advisory = {"ok": True, "skipped": True, "skip_reason": "ordinary_chat_prefilter", "compact": "", "mode": "ordinary-chat", "checks": {}}
+            self._update_run_task(advisory_task["id"], status="done", progress=100, detail=("فیلتر چت عادی: بدون عبور از NeuroForge v2 برای پاسخ سریع‌تر" if fa else "Ordinary-chat pre-filter: NeuroForge v2 skipped for a faster answer"), result="")
         else:
             self._update_run_task(advisory_task["id"], status="failed", progress=100, detail="پوشهٔ پروژه روی دیسک پیدا نشد؛ بررسی اولیهٔ NeuroForge انجام نشد.")
         if internal_mode:
@@ -3082,7 +3387,7 @@ class StudioStore:
             if first_todo:
                 self._update_run_todo(first_todo["id"], status="done", progress=100, detail="پوشش داده شد" if fa else "Covered")
         else:
-            prep_detail = "مرور درخواست و بررسی اولیه انجام شد" if fa else "Request reviewed and initial checks are ready"
+            prep_detail = ("فیلتر چت عادی: مستقیم و بدون NeuroForge v2" if fa else "Ordinary-chat pre-filter: direct answer without NeuroForge v2") if skip_nf_advisory else ("مرور درخواست و بررسی اولیه انجام شد" if fa else "Request reviewed and initial checks are ready")
             advisory_checks = (advisory or {}).get("checks") or {}
             advisory_labels = "+".join(name for name in ("plan", "analyze", "security") if advisory_checks.get(name))
             if advisory and advisory.get("ok") is False:
@@ -3429,6 +3734,10 @@ class StudioStore:
                     self.db.execute("INSERT OR IGNORE INTO room_agents (room_id,agent_id) VALUES (?,?)", (room_id, agent_id))
 
     def list_agents(self, *, include_internal: bool = False) -> list[dict[str, Any]]:
+        try:
+            self._reconcile_agent_statuses()
+        except Exception:
+            pass
         rows = self.db.query("SELECT * FROM agents ORDER BY CASE WHEN parent_agent_id IS NULL THEN 0 ELSE 1 END, name")
         result = []
         for row in rows:
@@ -10674,16 +10983,17 @@ class StudioStore:
         return self.db.query_one("SELECT * FROM run_tasks WHERE id = ?", (task_id,)) or {}
 
     def _merge_run_meta(self, run_id: str, updates: dict[str, Any]) -> None:
-        row = self.db.query_one("SELECT meta_json FROM runs WHERE id = ?", (run_id,))
-        if not row:
-            return
-        meta = _loads(row["meta_json"], {})
-        for key, value in (updates or {}).items():
-            if key == "retries" and isinstance(value, int):
-                meta["retries"] = max(int(meta.get("retries") or 0), value)
-            else:
-                meta[key] = value
-        self.db.execute("UPDATE runs SET meta_json = ?, updated_at = ? WHERE id = ?", (_dumps(meta), now(), run_id))
+        with _TEAM_META_LOCK:
+            row = self.db.query_one("SELECT meta_json FROM runs WHERE id = ?", (run_id,))
+            if not row:
+                return
+            meta = _loads(row["meta_json"], {})
+            for key, value in (updates or {}).items():
+                if key == "retries" and isinstance(value, int):
+                    meta["retries"] = max(int(meta.get("retries") or 0), value)
+                else:
+                    meta[key] = value
+            self.db.execute("UPDATE runs SET meta_json = ?, updated_at = ? WHERE id = ?", (_dumps(meta), now(), run_id))
 
     def _finish_run(self, run_id: str, *, status: str, summary: str = "", meta: dict[str, Any] | None = None) -> dict[str, Any]:
         self._run_cancel_events.pop(run_id, None)
@@ -10694,6 +11004,10 @@ class StudioStore:
         run = self._emit_run(run_id)
         if run.get("room_id"):
             self._session_event(self.get_room(run["room_id"]).get("active_session_id") or "", run["room_id"], "run.finished", {"run_id": run_id, "status": status, "progress": run.get("progress", 0), "summary": summary})
+        try:
+            self._reconcile_agent_statuses()
+        except Exception:
+            pass
         return run
 
     # ================================================== context & optimization
@@ -11113,10 +11427,43 @@ class StudioStore:
             raise ValueError("Project folder is not available on disk.")
         return path
 
-    def project_graph(self, project_id: str, *, refresh: bool = True, diff_text: str = "", max_nodes: int = 300) -> dict[str, Any]:
+    def project_graph(self, project_id: str, *, refresh: bool = False, diff_text: str = "", max_nodes: int = 300) -> dict[str, Any]:
+        """Build the causal graph once, reuse the cached graph while the project is unchanged, and rebuild
+        automatically only when files were added/changed/removed (or when force-refresh is requested)."""
         path = self._project_dir(project_id)
-        args = ["graph", "--project", str(path), "--max-nodes", str(max(10, min(int(max_nodes or 300), 2000)))]
-        if not refresh:
+        graph_dir = path / ".neuroforge" / "graph"
+        graph_file = graph_dir / "graph.json"
+        cache_file = graph_dir / "studio_cache.json"
+        max_n = max(10, min(int(max_nodes or 300), 2000))
+        skip_dirs = {".neuroforge", ".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".next", ".nuxt", "target", "coverage", ".idea", ".vscode", ".pytest_cache", ".mypy_cache", "site-packages"}
+
+        def signature() -> str:
+            rows: list[str] = []
+            for current, dirs, files in os.walk(path):
+                dirs[:] = sorted(d for d in dirs if d not in skip_dirs)
+                for name in sorted(files):
+                    if name.endswith((".pyc", ".pyo")):
+                        continue
+                    full = os.path.join(current, name)
+                    try:
+                        st = os.stat(full)
+                    except OSError:
+                        continue
+                    rows.append(f"{os.path.relpath(full, path).replace(os.sep, '/')}|{st.st_size}|{st.st_mtime_ns}")
+            return hashlib.sha256("\n".join(rows).encode("utf-8")).hexdigest()
+
+        sig = signature()
+        cache: dict[str, Any] = {}
+        try:
+            if cache_file.is_file():
+                cache = json.loads(cache_file.read_text(encoding="utf-8")) or {}
+        except Exception:
+            cache = {}
+        exists = graph_file.is_file()
+        cache_ok = isinstance(cache, dict) and cache.get("signature") == sig and int(cache.get("max_nodes") or 0) == max_n
+        must_build = bool(refresh) or (not exists) or (not cache_ok)
+        args = ["graph", "--project", str(path), "--max-nodes", str(max_n)]
+        if not must_build:
             args.append("--no-build")
         if diff_text and diff_text.strip():
             args += ["--diff", diff_text[:80000]]
@@ -11126,6 +11473,14 @@ class StudioStore:
             raise RuntimeError(str(result.get("stderr") or result.get("parse_error") or "NeuroForge graph did not return JSON")[:400])
         data["engine_ok"] = bool(result.get("ok"))
         data["duration_ms"] = result.get("duration_ms")
+        data["rebuilt"] = bool(must_build)
+        data["cached"] = not must_build
+        if must_build:
+            try:
+                graph_dir.mkdir(parents=True, exist_ok=True)
+                cache_file.write_text(json.dumps({"signature": sig, "max_nodes": max_n, "built_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")}, ensure_ascii=False), encoding="utf-8")
+            except Exception:
+                pass
         return data
 
     def project_git(self, project_id: str) -> dict[str, Any]:

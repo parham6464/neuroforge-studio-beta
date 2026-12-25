@@ -7,6 +7,7 @@ import type { useVoice } from '../hooks/useVoice';
 import { formatBytes } from './Attachments';
 import { Button } from './ui';
 import { MemoryViewer } from './MemoryViewer';
+import { useI18n } from '../lib/i18n';
 
 type VoiceController = ReturnType<typeof useVoice>;
 
@@ -27,7 +28,7 @@ export function Composer({
   onAutoSpeakChange,
   recipientId = 'all',
   voiceRecipientId,
-  placeholder = 'Type a message, attach any file, or use the microphone.',
+  placeholder,
   dark = false,
   onSent,
   autoSendVoice = true,
@@ -57,6 +58,7 @@ export function Composer({
   const [redoCount, setRedoCount] = useState(0);
   const [mention, setMention] = useState<{ start: number; query: string; index: number } | null>(null);
   const [previewAttachment, setPreviewAttachment] = useState<Attachment | null>(null);
+  const { t } = useI18n();
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [previewZoom, setPreviewZoom] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -395,7 +397,7 @@ export function Composer({
           value={voice.recording ? voice.interimText : text}
           rows={1}
           dir="auto"
-          placeholder={voice.recording ? 'در حال ضبط… دوباره بزن تا متوقف شود.' : placeholder}
+          placeholder={voice.recording ? t('composer_recording') : (placeholder || t('composer_ph'))}
           aria-label="Message"
           readOnly={voice.recording}
           onChange={(event) => {
@@ -472,7 +474,7 @@ export function Composer({
           >
             <AtSign size={16} />
           </button>
-          <button type="button" className="nf-icon-btn" onClick={() => setMemoryOpen(true)} aria-label="Open memory viewer" title="مشاهدهٔ حافظه‌ها (Studio vault + NeuroForge memory)" data-testid="composer-memory-btn"><Brain size={16} /></button>
+          <button type="button" className="nf-icon-btn" onClick={() => setMemoryOpen(true)} aria-label="Open memory viewer" title={t('composer_memory_title')} data-testid="composer-memory-btn"><Brain size={16} /></button>
           <button type="button" className="nf-icon-btn" onClick={undo} disabled={!undoCount} aria-label="Undo typing (Ctrl+Z)" title="Undo (Ctrl+Z)"><Undo2 size={16} /></button>
           <button type="button" className="nf-icon-btn" onClick={redo} disabled={!redoCount} aria-label="Redo typing (Ctrl+Y)" title="Redo (Ctrl+Y)"><Redo2 size={16} /></button>
           <button

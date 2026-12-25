@@ -26,6 +26,7 @@ import { del, formatError, get, post } from '../lib/api';
 import { formatWhen, initials } from '../lib/format';
 import type { Agent, Message, Project, Room, Run } from '../lib/types';
 import { useStudio, useStudioEvent } from '../state/StudioContext';
+import { LanguageSwitcher, useI18n } from '../lib/i18n';
 import { AgentContextMenu } from '../components/AgentModelMenu';
 import { AgentAvatar } from '../components/AgentAvatar';
 import { ChatStream } from '../components/ChatStream';
@@ -68,6 +69,7 @@ function statusClass(status: string): string {
 
 export function WorkspacePage() {
   const studio = useStudio();
+  const { t } = useI18n();
   const {
     projects,
     selectedProjectId,
@@ -106,6 +108,7 @@ export function WorkspacePage() {
   const [expandedAgents, setExpandedAgents] = useState<Record<string, boolean>>({});
   const [optimisticAgent, setOptimisticAgent] = useState<{ agent: Agent; projectId: string } | null>(null);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('agents');
+  const [openRunIds, setOpenRunIds] = useState<Record<string, boolean>>({});
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>(() => (window.localStorage.getItem('nf.v2.sidebar_tab') === 'agents' ? 'agents' : 'projects'));
   const [sidebarQuery, setSidebarQuery] = useState('');
   const [treeOpen, setTreeOpen] = useState(false);
@@ -240,7 +243,7 @@ export function WorkspacePage() {
   );
 
   const activateRoom = useCallback(
-    async (room: Room, options: { addTab?: boolean } = {}) => {
+    async (room: Room, options: { addTab?: boolean; revealAgent?: boolean } = {}) => {
       setActiveRoom(room.id);
       setSelectedProjectId(room.project_id);
       setExpandedProjects((current) => ({ ...current, [room.project_id]: true }));
@@ -251,9 +254,12 @@ export function WorkspacePage() {
         const agentId = room.agents[0].id;
         setSelectedAgentId(agentId);
         setExpandedAgents((current) => ({ ...current, [agentId]: true }));
-        // Opening a dedicated agent chat reveals that agent's folder (personal chat + subagents) in the sidebar.
-        setSidebarTab('agents');
-        try { window.localStorage.setItem('nf.v2.sidebar_tab', 'agents'); } catch { /* ignore */ }
+        // Only the explicit agent-chat entry points reveal the Agents sidebar; clicking a project room in
+        // the Projects tree must stay in the Projects tab and open that room's chat.
+        if (options.revealAgent) {
+          setSidebarTab('agents');
+          try { window.localStorage.setItem('nf.v2.sidebar_tab', 'agents'); } catch { /* ignore */ }
+        }
       } else {
         setSelectedAgentId('');
       }
@@ -298,7 +304,7 @@ export function WorkspacePage() {
       );
       if (cached) {
         setOptimisticAgent(null);
-        void activateRoom(cached);
+        void activateRoom(cached, { revealAgent: true });
         if (cached.agents.length !== 1 || cached.agents[0]?.id !== agentId) {
           void post<Room>(`/api/agents/${agentId}/room`, { project_id: projectId }).then((room) => upsertRoom(room)).catch(() => undefined);
         }
@@ -813,10 +819,10 @@ export function WorkspacePage() {
         </div>
         <div className="ws-side-tabs" role="tablist" aria-label="Agents and Projects">
           <button type="button" role="tab" aria-selected={sidebarTab === 'agents'} className={sidebarTab === 'agents' ? 'active' : ''} onClick={() => switchSidebarTab('agents')}>
-            <Users size={14} /> ایجنت‌ها <span>{agentList.length}</span>
+            <Users size={14} /> {t('ws_tab_agents')} <span>{agentList.length}</span>
           </button>
           <button type="button" role="tab" aria-selected={sidebarTab === 'projects'} className={sidebarTab === 'projects' ? 'active' : ''} onClick={() => switchSidebarTab('projects')}>
-            <Folder size={14} /> پروژه‌ها <span>{projects.length}</span>
+            <Folder size={14} /> {t('ws_tab_projects')} <span>{projects.length}</span>
           </button>
         </div>
         <div className="ws-side-search">
@@ -825,8 +831,8 @@ export function WorkspacePage() {
             type="search"
             value={sidebarQuery}
             onChange={(event) => setSidebarQuery(event.target.value)}
-            placeholder={sidebarTab === 'agents' ? 'جستجوی ایجنت…' : 'جستجوی پروژه یا اتاق…'}
-            aria-label={sidebarTab === 'agents' ? 'جستجوی ایجنت' : 'جستجوی پروژه یا اتاق'}
+            placeholder={sidebarTab === 'agents' ? t('ws_filter_agents') : t('ws_filter_projects')}
+            aria-label={sidebarTab === 'agents' ? t('ws_filter_agents') : t('ws_filter_projects')}
           />
           {sidebarQuery && <button type="button" onClick={() => setSidebarQuery('')} aria-label="پاک‌کردن جستجو"><X size={12} /></button>}
         </div>
@@ -834,8 +840,8 @@ export function WorkspacePage() {
           {sidebarTab === 'agents' ? (
             <>
               <div className="ws-tree-label">
-                <span>ایجنت‌ها</span>
-                <button type="button" className="ws-label-action" onClick={() => { setTreeOpen(false); setPage('agents'); }}><Plus size={12} /> New Agent</button>
+                <span>{t('ws_label_agents')}</span>
+                <button type="button" className="ws-label-action" onClick={() => { setTreeOpen(false); setPage('agents'); }}><Plus size={12} /> {t('ws_new_agent')}</button>
               </div>
               {filteredAgents.length === 0 && (
                 <div className="ws-tree-empty compact"><Bot size={18} /><span>ایجنتـی با این جستجو پیدا نشد.</span></div>
@@ -867,7 +873,8 @@ export function WorkspacePage() {
                           className={`ws-agent-card ${active ? 'active' : ''} ${agent.super_agent ? 'super' : ''} ${working ? 'working' : ''}`}
                           onClick={() => void openAgentRoom(agent.id)}
                           title={`صفحه چت اختصاصی ${agent.name}`}
-                          data-agent-card={agent.id}
+                          onContextMenu={(event) => { event.preventDefault(); setAgentMenu({ agentId: agent.id, x: event.clientX, y: event.clientY }); }}
+                  data-agent-card={agent.id}
                         >
                           <AgentAvatar agent={agent} size="sm" working={working} />
                           <span className="grow ws-agent-card-text">
@@ -1021,7 +1028,7 @@ export function WorkspacePage() {
         <header className="ws-topbar">
           <button type="button" className="nf-icon-btn ws-mobile-only" onClick={() => setTreeOpen(true)} aria-label="Open projects panel"><Menu size={18} /></button>
           <div className="ws-tabs" role="tablist" aria-label="Open chats">
-            {openTabs.length === 0 && <span className="ws-breadcrumb">{activeRoom ? `${activeRoom.project_name} / ${activeRoom.category} / ${activeRoom.name}` : 'Workspace'}</span>}
+            {openTabs.length === 0 && <span className="ws-breadcrumb">{activeRoom ? `${activeRoom.project_name} / ${activeRoom.category} / ${activeRoom.name}` : t('page_workspace')}</span>}
             {openTabs.map((tab) => (
               <button
                 type="button"
@@ -1054,6 +1061,7 @@ export function WorkspacePage() {
             <button type="button" className="nf-icon-btn" onClick={() => openNewRoomModal(activeProject?.id || selectedProjectId || projects[0]?.id || '')} disabled={!projects.length} aria-label="New room" title="New room"><Plus size={15} /></button>
           </div>
           <div className="ws-topbar-right">
+            <LanguageSwitcher />
             <UsageWidget roomId={activeRoomId || undefined} providerId={selectedModelForUsage.providerId} model={selectedModelForUsage.model} />
             <button type="button" className="nf-icon-btn ws-inspector-toggle" onClick={() => setInspectorOpen((value) => !value)} aria-label="Toggle agents and tasks panel"><PanelRight size={17} /></button>
           </div>
@@ -1243,8 +1251,17 @@ export function WorkspacePage() {
               {orderedRuns.length === 0 && <TaskPanel run={null} />}
               {orderedRuns.slice(0, 8).map((run, index) => {
                 const doneTodos = (run.todos || []).filter((todo) => todo.status === 'done').length;
+                const runOpen = openRunIds[run.id] ?? (run.id === activeRun?.id || index === 0);
                 return (
-                  <details className={`ws-run-prompt ${run.id === activeRun?.id ? 'active' : ''} status-${run.status}`} key={run.id} open={run.id === activeRun?.id || index === 0}>
+                  <details
+                    className={`ws-run-prompt ${run.id === activeRun?.id ? 'active' : ''} status-${run.status}`}
+                    key={run.id}
+                    open={runOpen}
+                    onToggle={(event) => {
+                      const nextOpen = (event.currentTarget as HTMLDetailsElement).open;
+                      setOpenRunIds((current) => (current[run.id] === nextOpen ? current : { ...current, [run.id]: nextOpen }));
+                    }}
+                  >
                     <summary className="ws-run-prompt-head">
                       <span className="ws-run-prompt-dot" aria-hidden="true" />
                       <span className="grow">
