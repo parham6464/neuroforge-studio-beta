@@ -65,7 +65,7 @@ class ProjectShell:
         else:
             candidate = candidate.resolve()
         if candidate != self.root and self.root not in candidate.parents:
-            raise ValueError("فقط مسیرهای داخل پوشهٔ پروژه مجاز است")
+            raise ValueError("Only paths inside the project folder are allowed")
         return candidate
 
     # ------------------------------------------------------------------ state
@@ -107,7 +107,7 @@ class ProjectShell:
             return
         text = str(line or "")
         if self.is_running():
-            self._out(emit, "[یک دستور در حال اجراست؛ برای توقف آن Ctrl+C را بزنید]")
+            self._out(emit, "[a command is already running; press Ctrl+C to stop it]")
             return
         stripped = text.strip()
         if not stripped:
@@ -148,7 +148,7 @@ class ProjectShell:
                     self._emit(emit, {"type": "prompt", "prompt": self.prompt()})
                     return True
             if not dest.is_dir():
-                self._out(emit, f"cd: پوشه پیدا نشد: {target}")
+                self._out(emit, f"cd: folder not found: {target}")
             else:
                 self.cwd = dest
             self._emit(emit, {"type": "prompt", "prompt": self.prompt()})
@@ -166,7 +166,7 @@ class ProjectShell:
             if path.is_file():
                 self._out(emit, path.name)
             elif not path.is_dir():
-                self._out(emit, f"ls: مسیر پیدا نشد: {target[0] if target else '.'}")
+                self._out(emit, f"ls: path not found: {target[0] if target else '.'}")
             else:
                 try:
                     entries = sorted(path.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))
@@ -186,38 +186,38 @@ class ProjectShell:
             return True
         if cmd in {"cat", "type"}:
             if not args:
-                self._out(emit, "cat: نام فایل را بده — مثلاً: cat manage.py")
+                self._out(emit, "cat: give a file name, for example: cat manage.py")
             else:
                 try:
                     path = self._safe(args[0])
                     if not path.is_file():
-                        self._out(emit, f"cat: فایل پیدا نشد: {args[0]}")
+                        self._out(emit, f"cat: file not found: {args[0]}")
                     else:
                         data = path.read_bytes()
                         text = data[:200_000].decode("utf-8", errors="replace")
                         self._out(emit, text.rstrip("\n"))
                         if len(data) > 200_000:
-                            self._out(emit, "[… فایل طولانی است؛ فقط ۲۰۰ کیلوبایت اول نمایش داده شد]")
+                            self._out(emit, "[... the file is long; only the first 200 KB is shown]")
                 except Exception as exc:
                     self._out(emit, f"cat: {exc}")
             self._emit(emit, {"type": "prompt", "prompt": self.prompt()})
             return True
         if cmd == "help":
             for line in (
-                "ترمینال پروژه — دستورهای داخلی:",
-                "  ls [path] · dir [path]   نمایش فایل‌ها و پوشه‌ها",
-                "  cd <path>                رفتن به پوشه (فقط داخل پروژه)",
-                "  pwd                      مسیر فعلی",
-                "  cat <file>               نمایش محتوای فایل",
-                "  clear / cls              پاک کردن صفحه",
-                "  Ctrl+C                   توقف دستور در حال اجرا (مثل runserver)",
-                "  هر دستور دیگر (python, npm, php, git, ...) واقعاً در پوشهٔ پروژه اجرا می‌شود.",
+                "Project terminal - built-in commands:",
+                "  ls [path] / dir [path]   list files and folders",
+                "  cd PATH                  change folder (inside the project only)",
+                "  pwd                      current folder",
+                "  cat FILE                 show a file",
+                "  clear / cls              clear the screen",
+                "  Ctrl+C                   stop the running command (for example runserver)",
+                "  any other command (python, npm, php, git, ...) really runs in the project folder.",
             ):
                 self._out(emit, line)
             self._emit(emit, {"type": "prompt", "prompt": self.prompt()})
             return True
         if cmd in {"exit", "quit"}:
-            self._out(emit, "خروج از نشست ترمینال…")
+            self._out(emit, "leaving the terminal session...")
             self._emit(emit, {"type": "exit"})
             return True
         return False
@@ -253,7 +253,7 @@ class ProjectShell:
                 creationflags=CREATE_FLAGS if IS_WINDOWS else 0,
             )
         except Exception as exc:  # noqa: BLE001
-            self._out(emit, f"اجرای دستور ممکن نشد: {type(exc).__name__}: {exc}")
+            self._out(emit, f"could not run the command: {type(exc).__name__}: {exc}")
             self._emit(emit, {"type": "prompt", "prompt": self.prompt()})
             return
         with self._lock:

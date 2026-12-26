@@ -1,0 +1,80 @@
+{
+  "ok": true,
+  "checks": {
+    "personal_chat_is_global_and_not_under_a_project": true,
+    "system_project_is_hidden_from_projects": true,
+    "no_personal_room_under_any_project": true,
+    "projects_page_rename_dialog": true,
+    "personal_chats_are_listed_top_level": true,
+    "no_direct_category_under_projects": true,
+    "personal_chat_header_has_no_project_name": true,
+    "agent_card_opens_the_same_personal_chat": true,
+    "chat_rename_changes_the_project": true,
+    "chat_rename_has_no_team_card": true,
+    "chat_rename_is_a_model_decision": true,
+    "terminal_hint_is_rtl_html": true,
+    "terminal_buffer_has_no_persian_text": true,
+    "terminal_hint_isolates_latin_commands": true,
+    "chat_path_is_isolated_ltr": true
+  },
+  "errors": [],
+  "notes": {
+    "projects_page_rename": {
+      "ui": true,
+      "api": "V8 Renamed"
+    },
+    "personal_chat_header": "چت اختصاصی Karen\nSuper Agent · چت شخصی\nحالت هدف\nکارها",
+    "chat_rename": {
+      "api": "v8-landing",
+      "turn_plan": {
+        "mode": "actions",
+        "actions": [
+          {
+            "action": "project.update",
+            "args": {
+              "project_id": "prj_6dba5c83865b",
+              "name": "v8-landing"
+            },
+            "title": "rename"
+          }
+        ],
+        "team": {
+          "agents": [],
+          "brief": "",
+          "tasks": {}
+        },
+        "project_id": "",
+        "model": "stub-model",
+        "provider": "V8 Stub",
+        "latency_ms": 1576
+      },
+      "run_status": "completed",
+      "runs": 1
+    },
+    "terminal": {
+      "hint": "ترمینال واقعی متصل به پوشهٔ پروژه — Ctrl+C دستور در حال اجرا را متوقف می‌کند؛ ls / cd / cat / pwd / clear پشتیبانی می‌شوند.",
+      "outside_hint": "Terminal connected · real project shell D:\\NeuroForge-Studio-Beta\\build\\ui-v8-work\\v8_project  Ctrl+C  Reconnect hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>> .xterm-dom-renderer-owner-1 .xterm-rows span { display: inline-block; height: 100%; vertical-align: top;} .xterm-dom-rend",
+      "code_runs": [
+        "Ctrl+C ",
+        "ls / cd / cat / pwd / clear "
+      ]
+    },
+    "chat_path": {
+      "direction": "ltr",
+      "unicodeBidi": "isolate",
+      "text": "D:\\پروژه هم V8"
+    }
+  },
+  "screenshots": [
+    "docs/screenshots/v8-01-projects-rename.png",
+    "docs/screenshots/v8-02-personal-chat.png",
+    "docs/screenshots/v8-03-chat-rename.png",
+    "docs/screenshots/v8-04-terminal.png",
+    "docs/screenshots/v8-05-chat-path.png"
+  ],
+  "summary": {
+    "total": 15,
+    "passed": 15,
+    "failed": []
+  }
+}

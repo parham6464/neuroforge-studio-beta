@@ -515,7 +515,10 @@ def test_project_shell_builtins_and_interrupt_stop_running_server(tmp_path: Path
     events.clear()
     shell.submit("cd ../..", emit)
     assert shell.rel_cwd() == "sub", "cd must never escape the project folder"
-    assert "فقط مسیرهای داخل" in out()
+    # The terminal itself only ever prints ASCII (xterm cannot reorder right-to-left text); the Persian
+    # guidance is rendered as HTML above the terminal instead.
+    assert "Only paths inside the project folder are allowed" in out()
+    assert not any("\u0600" <= char <= "\u06FF" for char in out()), "the shell must not print Persian text"
     events.clear()
     shell.submit("cd ..", emit)
     shell.submit("cat hello.txt", emit)
@@ -576,24 +579,42 @@ def test_terminal_websocket_streams_prompt_ls_and_exit(client, sample_project: P
 def test_nce_debug_project_mode_runs_manage_py_and_accepts_debug_commands(client, tmp_path: Path) -> None:
     root = _django_project(tmp_path)
     pid = _project(client, root, "Django Debug")
-    configs = client.get(f"/api/projects/{pid}/nce/run-configs").json()["run_configs"]
-    django_cfg = next((item for item in configs if "manage.py" in " ".join(item.get("command") or [])), None)
-    assert django_cfg is not None, configs
-    run = client.post(f"/api/projects/{pid}/nce/debug/start", json={"run_id": django_cfg["id"], "breakpoints": [], "auto_continue": True}).json()
-    assert run.get("session_id") and run.get("debug_mode") == "project" and run.get("file") == "manage.py", run
-    output = str(run.get("output") or "") + str(run.get("new_output") or "")
-    assert "manage-start" in output and "manage-end 2" in output, output
-    stop = client.post(f"/api/projects/{pid}/nce/debug/stop", json={"session_id": run["session_id"]}).json()
-    assert stop["ok"] is True
+    sessions: list[str] = []
 
-    paused = client.post(f"/api/projects/{pid}/nce/debug/start", json={"file": "manage.py", "breakpoints": [], "auto_continue": False}).json()
-    assert paused.get("session_id"), paused
-    cmd = client.post(f"/api/projects/{pid}/nce/debug/command", json={"session_id": paused["session_id"], "command": "p 1 + 2"}).json()
-    assert cmd.get("ok") is True and "3" in (str(cmd.get("output") or "") + str(cmd.get("new_output") or "")), cmd
-    stopped = client.post(f"/api/projects/{pid}/nce/debug/stop", json={"session_id": paused["session_id"]}).json()
-    assert stopped["ok"] is True
-    bad = client.post(f"/api/projects/{pid}/nce/debug/start", json={"run_id": "does-not-exist"}).json()
-    assert bad["ok"] is False and "پیدا نشد" in str(bad.get("error") or "")
+    def start(payload: dict[str, Any]) -> dict[str, Any]:
+        started = client.post(f"/api/projects/{pid}/nce/debug/start", json=payload).json()
+        session_id = str(started.get("session_id") or "")
+        if session_id:
+            sessions.append(session_id)
+        return started
+
+    try:
+        configs = client.get(f"/api/projects/{pid}/nce/run-configs").json()["run_configs"]
+        django_cfg = next((item for item in configs if "manage.py" in " ".join(item.get("command") or [])), None)
+        assert django_cfg is not None, configs
+        run = start({"run_id": django_cfg["id"], "breakpoints": [], "auto_continue": True})
+        assert run.get("session_id") and run.get("debug_mode") == "project" and run.get("file") == "manage.py", run
+        output = str(run.get("output") or "") + str(run.get("new_output") or "")
+        assert "manage-start" in output and "manage-end 2" in output, output
+        stop = client.post(f"/api/projects/{pid}/nce/debug/stop", json={"session_id": run["session_id"]}).json()
+        assert stop["ok"] is True
+
+        paused = start({"file": "manage.py", "breakpoints": [], "auto_continue": False})
+        assert paused.get("session_id"), paused
+        cmd = client.post(f"/api/projects/{pid}/nce/debug/command", json={"session_id": paused["session_id"], "command": "p 1 + 2"}).json()
+        assert cmd.get("ok") is True and "3" in (str(cmd.get("output") or "") + str(cmd.get("new_output") or "")), cmd
+        stopped = client.post(f"/api/projects/{pid}/nce/debug/stop", json={"session_id": paused["session_id"]}).json()
+        assert stopped["ok"] is True
+        bad = client.post(f"/api/projects/{pid}/nce/debug/start", json={"run_id": "does-not-exist"}).json()
+        assert bad["ok"] is False and "پیدا نشد" in str(bad.get("error") or "")
+    finally:
+        # A failed assertion must not leave an orphan `manage.py runserver` behind: it would keep the port and
+        # make the next debug run fail for the wrong reason.
+        for session_id in sessions:
+            try:
+                client.post(f"/api/projects/{pid}/nce/debug/stop", json={"session_id": session_id})
+            except Exception:
+                pass
 
 
 # --------------------------------------------------------------------------- GitFlow GitHub + assistant

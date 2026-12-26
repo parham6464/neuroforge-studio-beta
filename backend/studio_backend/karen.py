@@ -252,6 +252,20 @@ def _contains(message: str, *words: str) -> bool:
     return any(word in message for word in words)
 
 
+_NAME_FILLER_RE = re.compile(r"^(?:پروژه(?:ٔ|‌ی|‌)?|project|نام|اسم|هم|باشه|بشه|رو|را|یه|یک|جدید|new|the)\s+", re.IGNORECASE)
+
+
+def _strip_name_fillers(value: str) -> str:
+    """«اسم پروژه هم X» / «نام پروژه X» / «پروژهٔ X» name X, not the whole phrase."""
+    text = str(value or "").strip(" .،,;«»\"'")
+    for _ in range(6):
+        cleaned = _NAME_FILLER_RE.sub("", text).strip(" .،,;«»\"'")
+        if cleaned == text:
+            break
+        text = cleaned
+    return text
+
+
 def _normalize(message: str) -> str:
     return re.sub(r"\s+", " ", (message or "").replace("ي", "ی").replace("ك", "ک")).strip()
 
@@ -305,13 +319,13 @@ def _extract_path(message: str) -> str:
 def _extract_name(message: str, default: str = "") -> str:
     tail = _answer_tail(message)
     if tail:
-        return re.split(r"\s+(?:و|با|در|توی|برای|که)\s+", tail, maxsplit=1)[0].strip(" .،,;")[:120]
+        return _strip_name_fillers(re.split(r"\s+(?:و|با|در|توی|برای|که)\s+", tail, maxsplit=1)[0].strip(" .،,;"))[:120]
     quoted = QUOTED_RE.findall(message)
     if quoted:
-        return quoted[0].strip()
+        return _strip_name_fillers(quoted[0].strip())
     match = NAME_AFTER_RE.search(message)
     if match:
-        value = match.group(1).strip(" .،,;")
+        value = _strip_name_fillers(match.group(1).strip(" .،,;"))
         if value:
             return value[:120]
     # "پروژه X بساز" or "پروژه‌ای به اسم X بساز"
@@ -333,7 +347,7 @@ _DRIVE_PERSIAN_NAMES = {"دی": "D", "سی": "C", "ای": "E", "اف": "F", "ج�
 _DRIVE_HINT_RE = re.compile(
     r"(?:(?:درایو|دیسک)\s*([A-Za-z])(?=[\s،,.;!؟?]|$)|(?:در|تو|توی|روی|رو|به)\s*(?:درایو\s*)?([A-Z])(?=[\s،,.;!؟?]|$)|(?:درایو|دیسک|در|تو|توی|روی|رو|به)\s*(دی|سی|ای|اف|جی|اچ|بی|آی)(?=[\s،,.;!؟?]|$))"
 )
-_PROJECT_STOP_NAMES = {"d", "c", "e", "f", "g", "h", "b", "تو", "توی", "در", "روی", "رو", "برای", "یه", "یک", "پروژه", "پروژهٔ", "project", "جدید", "new", "از", "با", "به"}
+_PROJECT_STOP_NAMES = {"d", "c", "e", "f", "g", "h", "b", "تو", "توی", "در", "روی", "رو", "برای", "یه", "یک", "پروژه", "پروژهٔ", "project", "جدید", "new", "از", "با", "به", "هم", "نام", "اسم", "باشه", "بشه"}
 
 
 def _extract_drive_root(message: str) -> str:
@@ -352,6 +366,10 @@ def _extract_drive_root(message: str) -> str:
     match = _DRIVE_HINT_RE.search(raw) or _DRIVE_HINT_RE.search(normalized)
     if not match:
         match = re.search(r"(?:مسیر|ادرس|آدرس|path)\s*[:：]?\s*(?:درایو\s*|دیسک\s*)?([A-Za-z])(?=[\s،,.;!؟?:\\/]|$)", normalized, re.IGNORECASE)
+    if not match:
+        typo = _DRIVE_TYPO_RE.search(normalized)
+        if typo:
+            return f"{typo.group(1).upper()}:\\"
     if not match:
         return ""
     letter = next((group for group in match.groups() if group), "")
@@ -375,10 +393,19 @@ _PROJECT_VERB_RE = re.compile(
     r"می‌خواهیم|می‌خوایم|میخوایم|میخواهیم|می‌خوام|میخوام|باید|درایو|دیسک|شروع)(?:\s|$)",
     re.IGNORECASE,
 )
+# A sentence fragment (a place, a purpose, a copula) is not a project name.
+_PROJECT_REJECT_RE = re.compile(
+    r"(?:^|\s)(?:تو|توی|در|روی|داخل|هست|است|بود|باشه|می‌خوام|میخوام|می‌خواهیم|میخواهیم|می‌خوایم|داره|دارم|برای|واسه|خودم|خودت|خودش|"
+    r"فایل|پوشه|فولدر|درایو|دیسک)(?:\s|$)",
+    re.IGNORECASE,
+)
+# «تو فایل D» / «تو پوشه D» is a spoken slip for «تو درایو D»: a place, not a file.
+_DRIVE_TYPO_RE = re.compile(r"(?:تو|توی|در|روی|رو|به)\s+(?:فایل|فولدر|پوشه)\s*(?:درایو\s*|دیسک\s*)?([A-Za-z])(?=[\s،,.;!؟?]|$)", re.IGNORECASE)
 
 
 def _valid_project_name(value: str) -> str:
     cleaned = re.sub(r"\s+", " ", str(value or "").strip(" \"“”«»'.,،؛:")).strip()
+    cleaned = _strip_name_fillers(cleaned)
     cleaned = re.sub(r"\s+(?:بساز|بسازیم|بزنیم|بزن|درست\s*کن|ایجاد\s*کن|create|build)\s*$", "", cleaned, flags=re.IGNORECASE).strip()
     if len(cleaned) < 2:
         return ""
@@ -387,6 +414,8 @@ def _valid_project_name(value: str) -> str:
     if re.fullmatch(r"[A-Za-z]:?[\\/]?", cleaned):
         return ""
     if _PROJECT_VERB_RE.search(cleaned):
+        return ""
+    if _PROJECT_REJECT_RE.search(cleaned):
         return ""
     if len(cleaned.split()) > 8:
         return ""
@@ -500,6 +529,7 @@ def parse_intent(
     integrations: list[dict[str, Any]] | None = None,
     schedules: list[dict[str, Any]] | None = None,
     goals: list[dict[str, Any]] | None = None,
+    current_room: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     message = _normalize(raw_message)
     lowered = message.lower()
@@ -789,13 +819,44 @@ def parse_intent(
             add("env.list", {"project_id": current_project_id}, "List env keys")
             return {"intent": "env.list", "actions": actions}
 
-    # ---------------------------------------------------------------- projects
+    # ---------------------------------------------------------------- project rename
     project_word = _contains(lowered, "پروژه", "project")
+    rename_target_words = ("اسم", "نام", "rename", "name")
+    rename_verbs = ("تغییر", "عوض", "بذار", "بزار", "بگذار", "بشه", "بشود", "شود", "rename", "change")
+    if project_word and any(word in lowered for word in rename_target_words) and any(word in lowered for word in rename_verbs) and not any(word in lowered for word in create_words):
+        candidate = ""
+        for pattern in (
+            r"(?:بذار|بزار|بگذار|بذارید|بگذارید|بذارش|بزارش|بشه|بشود|شود)\s+[«\"']?([^\"»'\n،,]{2,60}?)[»\"']?(?=\s*(?:باشه|بشه|دیگه|دیگر|لطفا|لطفاً|خب|بعدش|$|[،,.;]))",
+            r"(?:تغییر|عوض)\s*(?:بده|کن|کنید|بکن)?\s*(?:به|به‌)\s+[«\"']?([^\"»'\n،,]{2,60}?)[»\"']?\s*$",
+            r"rename\s*(?:کن|کنید|بکن)?\s*(?:به|به‌|to)?\s+[«\"']?([^\"»'\n،,]{2,60}?)[»\"']?\s*$",
+            r"(?:به|به‌)\s+[«\"']?([^\"»'\n،,]{2,60}?)[»\"']?\s*(?:تغییر|عوض|rename|change)",
+            r"(?:rename|change)\s+(?:it\s+|the\s+project\s+)?(?:to\s+)?[«\"']?([A-Za-z0-9_\-\u0600-\u06FF][\w\-\u0600-\u06FF .]{1,60})",
+        ):
+            found = re.search(pattern, message, re.IGNORECASE)
+            if found:
+                candidate = found.group(1).strip(" .،,;«»\"'")
+                break
+        new_name = _valid_project_name(candidate)
+        if not new_name:
+            add("clarify", {"question": "نام جدید پروژه را دقیق بنویس؛ مثلاً «اسم پروژه Portfolio رو بذار landing»."}, "Ask for the new project name")
+            return {"intent": "project.update", "actions": actions}
+        if project:
+            add("project.update", {"project_id": project["id"], "name": new_name}, f"Rename project: {project['name']}")
+            return {"intent": "project.update", "actions": actions}
+        room_is_personal = str((current_room or {}).get("kind") or "") == "personal" or str((current_room or {}).get("category") or "") == "Direct"
+        if room_is_personal:
+            names = "، ".join(str(item.get("name") or "") for item in projects[:8])
+            add("clarify", {"question": f"کدام پروژه را تغییر نام بدهم؟ پروژه‌ها: {names}"}, "Ask which project to rename")
+            return {"intent": "project.update", "actions": actions}
+        add("project.update", {"project_id": "", "name": new_name}, "Rename the current project")
+        return {"intent": "project.update", "actions": actions}
+
+    # ---------------------------------------------------------------- projects
     folder_word = _contains(lowered, "پوشه", "فولدر", "folder", "directory", "mkdir")
     drive_root_now = _extract_drive_root(message)
     inside_existing = bool(re.search(r"(?:داخل|توی|تو|در)\s+(?:پروژه|پوشه|فولدر)\s+\S+", lowered)) or "داخل پروژه" in lowered
     wants_new_project = (
-        (project_word and not (inside_existing and folder_word) and not FILE_WORD_RE.search(lowered) and any(word in lowered for word in create_words))
+        (project_word and not (inside_existing and folder_word) and not (FILE_WORD_RE.search(lowered) and not _DRIVE_TYPO_RE.search(lowered)) and any(word in lowered for word in create_words))
         or (
             folder_word and any(word in lowered for word in create_words) and not inside_existing and (
                 bool(drive_root_now)
@@ -821,14 +882,14 @@ def parse_intent(
     if FILE_LIST_RE.search(lowered):
         add("file.list", {"project_id": (project or {}).get("id") or ""}, "List project files")
         return {"intent": "file.list", "actions": actions}
-    if FILE_WORD_RE.search(lowered) and READ_WORD_RE.search(lowered):
+    if FILE_WORD_RE.search(lowered) and READ_WORD_RE.search(lowered) and not _DRIVE_TYPO_RE.search(lowered):
         rel = _extract_path(message)
         if not rel:
             add("clarify", {"question": "کدام فایل را بخوانم؟ مسیر فایل را داخل پروژه بنویس، مثلاً `src/app.py`."}, "Ask for file path")
         else:
             add("file.read", {"project_id": (project or {}).get("id") or "", "path": rel}, f"Read file: {rel}")
         return {"intent": "file.read", "actions": actions}
-    if FILE_WORD_RE.search(lowered) and any(word in lowered for word in write_words):
+    if FILE_WORD_RE.search(lowered) and any(word in lowered for word in write_words) and not _DRIVE_TYPO_RE.search(lowered):
         rel = _extract_path(message)
         content = ""
         for separator in (":", "با متن", "با محتوای", "محتوا:", "content:", "با این متن"):

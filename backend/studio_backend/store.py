@@ -33,6 +33,7 @@ from . import (
     agent_avatars,
     agent_team,
     goal_support,
+    karen_turn,
     progress_plan,
     prompt_enhance,
     reply_style,
@@ -178,10 +179,13 @@ class StudioStore:
         self._run_cancel_events: dict[str, threading.Event] = {}
         self._live_runs: dict[str, threading.Thread] = {}
         self._live_runs_lock = threading.Lock()
+        self._turn_plans: dict[str, dict[str, Any]] = {}
+        self._turn_plans_lock = threading.Lock()
         self._voice: Any = None
         self._remote: Any = None
         self._seed()
         self._ensure_builtins()
+        self._migrate_direct_rooms()
         self._register_plugins_and_tools()
         self._recover_infinity_runs()
         self._recover_goal_runs()
@@ -450,6 +454,9 @@ class StudioStore:
         result = []
         for row in rows:
             item = self._project_from_row(row)
+            if (item.get("context") or {}).get("system") == "direct":
+                # The hidden project that owns personal chats is not a work project.
+                continue
             item["room_count"] = int((self.db.query_one("SELECT COUNT(*) AS n FROM projects_rooms WHERE project_id = ?", (item["id"],)) or {}).get("n", 0))
             categories = self.db.query("SELECT DISTINCT category FROM projects_rooms WHERE project_id = ? ORDER BY category", (item["id"],))
             item["room_categories"] = [entry["category"] for entry in categories]
@@ -537,7 +544,12 @@ class StudioStore:
     # ----------------------------------------------------------------- rooms
     def _room_from_row(self, row: dict[str, Any], *, include_agents: bool = True) -> dict[str, Any]:
         room = dict(row)
-        project = self.get_project(room["project_id"])
+        # Only the project's name and path are needed here. The full project mapping counts rooms/tasks and
+        # stats the folder, which made every room list (and the personal-chat open path) slow.
+        project_row = self.db.query_one("SELECT id, name, path FROM projects WHERE id = ?", (room["project_id"],))
+        if not project_row:
+            raise KeyError(f"Project not found: {room['project_id']}")
+        project = {"name": project_row["name"], "path": project_row["path"]}
         linked = _loads(room.pop("linked_files_json", "[]"), [])
         refreshed = []
         for item in linked:
@@ -2281,7 +2293,7 @@ class StudioStore:
                     return str(values[name])
         return None
 
-    def _karen_intent_plan(self, content: str) -> dict[str, Any]:
+    def _karen_intent_plan(self, content: str, room: dict[str, Any] | None = None) -> dict[str, Any]:
         try:
             projects = self.list_projects()
             agents = self.list_agents()
@@ -2298,13 +2310,14 @@ class StudioStore:
                 rooms=rooms,
                 providers=self.list_providers(),
                 integrations=self.list_integrations(),
+                current_room=room,
             )
             return plan if isinstance(plan, dict) else {}
         except Exception:
             return {}
 
-    def _has_deterministic_karen_actions(self, content: str) -> bool:
-        plan = self._karen_intent_plan(content)
+    def _has_deterministic_karen_actions(self, content: str, room: dict[str, Any] | None = None) -> bool:
+        plan = self._karen_intent_plan(content, room)
         actions = plan.get("actions") or []
         # NeuroForge diagnostic scans (plan/analyze/security/verify) are advisory
         # helpers, not a reason to skip real team work on a build request.
@@ -2362,9 +2375,195 @@ class StudioStore:
                     pass
         return mentioned + others
 
-    def _build_team_delegation_plan(self, room: dict[str, Any], project: dict[str, Any] | None, message: dict[str, Any], targets: list[dict[str, Any]]) -> dict[str, Any] | None:
+    # ------------------------------------------------------ model-first turn planner
+    def _ai_first_enabled(self) -> bool:
+        if os.environ.get("STUDIO_KAREN_AI_FIRST", "1") in {"0", "false", "no"}:
+            return False
+        try:
+            return bool(self.get_setting("karen_ai_first", True))
+        except Exception:
+            return True
+
+    def _karen_turn_state(self, room: dict[str, Any], project: dict[str, Any] | None, message: dict[str, Any]) -> dict[str, Any]:
+        projects = [{"id": item["id"], "name": item["name"], "path": item.get("path") or "", "category": item.get("category") or ""} for item in self.list_projects()]
+        agents = [{"id": item["id"], "name": item["name"], "role": item.get("role") or "", "status": item.get("status") or ""} for item in self.list_agents() if not item.get("internal")]
+        rooms: list[dict[str, Any]] = []
+        for item in projects:
+            try:
+                rooms.extend({"id": row["id"], "name": row["name"], "project_id": row["project_id"], "kind": row.get("kind") or ""} for row in self.list_rooms(item["id"]))
+            except Exception:
+                continue
+        recent = [
+            {"role": "user" if item.get("sender_type") == "user" else "agent", "content": str(item.get("content") or "")[:300]}
+            for item in self.list_messages(room["id"], limit=8)
+            if item.get("id") != message.get("id")
+        ]
+        pending: dict[str, Any] | None = None
+        answered: list[dict[str, Any]] = []
+        try:
+            for item in self.list_interactions(room_id=room["id"], limit=6):
+                if item.get("kind") != "question":
+                    continue
+                if item.get("status") == "waiting" and pending is None:
+                    pending = {"prompt": str(item.get("prompt") or "")[:400], "original": str((item.get("action") or {}).get("original") or "")[:400]}
+                elif item.get("status") == "answered":
+                    answered.append({"prompt": str(item.get("prompt") or "")[:300], "answer": str(item.get("response") or "")[:300]})
+        except Exception:
+            pass
+        return {
+            "current_room": {"id": room.get("id") or "", "name": room.get("name") or "", "kind": room.get("kind") or "", "category": room.get("category") or ""},
+            "current_project_id": (project or {}).get("id") or "",
+            "projects": projects,
+            "agents": agents,
+            "rooms": rooms[:40],
+            "recent_conversation": recent,
+            "pending_question": pending,
+            "answered_questions": answered[:3],
+        }
+
+    def _karen_turn_plan(self, room: dict[str, Any], project: dict[str, Any] | None, message: dict[str, Any], *, run_id: str | None = None) -> dict[str, Any] | None:
+        """Ask Karen's model what this turn should do. None means: use the deterministic planner."""
+        if not self._ai_first_enabled():
+            return None
+        content = str(message.get("content") or "").strip()
+        if not content or message.get("attachments"):
+            return None
+        try:
+            provider, model, reason = self._karen_brain(self._get_agent(KAREN_ID))
+        except Exception:
+            return None
+        if not provider or reason or not model:
+            return None
+        try:
+            state = self._karen_turn_state(room, project, message)
+            language = reply_style.detect_language(content)
+            system, user = karen_turn.build_prompt(state, content, language)
+            result = self._call_auxiliary_model(
+                provider=provider,
+                provider_id=str(provider.get("id") or ""),
+                model=model,
+                system=system,
+                user=user,
+                max_tokens=1200,
+                timeout=90 if str(provider.get("kind") or "") in CLI_KINDS else 60,
+                purpose="karen_turn_plan",
+                session_id=f"karen-turn-{room['id']}",
+                agent_id=KAREN_ID,
+                room_id=room["id"],
+            )
+            if not result.get("ok"):
+                return None
+            plan = karen_turn.parse_reply(str(result.get("text") or ""))
+            if not plan:
+                return None
+            plan["model"] = model
+            plan["provider"] = str(provider.get("name") or "")
+            plan["latency_ms"] = int(result.get("latency_ms") or 0)
+            if plan["mode"] == "team":
+                agent_ids = self._resolve_team_agent_ids(plan["team"].get("agents") or [])
+                plan["team"]["agent_ids"] = agent_ids
+                if not agent_ids:
+                    plan["mode"] = "work"
+            if plan.get("project_id"):
+                try:
+                    self.get_project(str(plan["project_id"]))
+                except Exception:
+                    plan["project_id"] = ""
+            return plan
+        except Exception:
+            return None
+
+    def preview_turn_plan(self, room_id: str, content: str) -> dict[str, Any]:
+        """Dry run: what would Karen's model decide for this message? Nothing is executed."""
+        room = self.get_room(room_id)
+        project = self.get_project(room["project_id"])
+        plan = self._karen_turn_plan(room, project, {"content": str(content or "").strip(), "id": ""})
+        return {"room_id": room_id, "fallback": plan is None, "plan": plan}
+
+    def _resolve_team_agent_ids(self, names: list[str]) -> list[str]:
+        if not names:
+            return []
+        try:
+            agents = self.list_agents()
+        except Exception:
+            return []
+        resolved: list[str] = []
+        for ref in names:
+            key = str(ref or "").strip().lower()
+            if not key:
+                continue
+            match = next((item for item in agents if str(item.get("id") or "").lower() == key or str(item.get("name") or "").strip().lower() == key), None)
+            if not match:
+                continue
+            if match.get("internal") or match.get("id") == KAREN_ID or (match.get("config") or {}).get("super") or match.get("super_agent") or match.get("parent_agent_id"):
+                continue
+            if match.get("status") in {"paused", "disabled", "offline"} or (match.get("config") or {}).get("paused"):
+                continue
+            if match["id"] not in resolved:
+                resolved.append(str(match["id"]))
+        return resolved[:12]
+
+    def _team_plan_from_turn_plan(self, room: dict[str, Any], project: dict[str, Any] | None, message: dict[str, Any], targets: list[dict[str, Any]], turn_plan: dict[str, Any]) -> dict[str, Any] | None:
+        lead = next((item for item in targets if item.get("super_agent") or (item.get("config") or {}).get("super")), None)
+        if not lead:
+            return None
+        team = turn_plan.get("team") or {}
+        agent_ids = [str(item) for item in (team.get("agent_ids") or []) if item]
+        if not agent_ids:
+            return None
+        language = reply_style.detect_language(str(message.get("content") or ""))
+        fa = language == "fa"
+        tasks_by_ref = {str(key or "").strip().lower(): str(value or "") for key, value in (team.get("tasks") or {}).items()}
+        assignments: list[dict[str, Any]] = []
+        for agent_id in agent_ids:
+            try:
+                agent = self._get_agent(agent_id)
+            except Exception:
+                continue
+            profile = agent_team._profile_for_agent(agent)
+            spec = agent_team._PROFILES.get(profile) or {}
+            label = spec.get("label_fa" if fa else "label_en") or ("مشارکت تخصصی در این درخواست" if fa else "Specialist contribution to this request")
+            specific = tasks_by_ref.get(str(agent.get("name") or "").strip().lower()) or tasks_by_ref.get(agent_id.lower()) or ""
+            slice_text = spec.get("slice") or "Contribute the part of the request that matches your role and expertise."
+            if team.get("brief"):
+                slice_text = f"{slice_text}\nTeam goal: {team['brief']}"
+            assignments.append({
+                "agent": agent,
+                "agent_id": agent_id,
+                "agent_name": str(agent.get("name") or "Agent"),
+                "role": str(agent.get("role") or "Agent"),
+                "profile": profile,
+                "profile_label": label,
+                "profile_label_en": spec.get("label_en") or label,
+                "task": specific or label,
+                "slice": slice_text,
+                "score": 0.0,
+            })
+        if not assignments:
+            return None
+        summary_lines = ["وظایف این درخواست را بین متخصص‌ها تقسیم کردم و هم‌زمان شروع می‌کنند:" if fa else "I split this request across the team; they are starting in parallel:"]
+        for item in assignments:
+            summary_lines.append(f"- **{item['agent_name']}** ← {item['task']}" if fa else f"- **{item['agent_name']}** → {item['task']}")
+        return {
+            "lead_agent_id": str(lead.get("id") or ""),
+            "lead_name": str(lead.get("name") or "Karen"),
+            "assignments": assignments,
+            "team_directory": [{"id": item["agent_id"], "name": item["agent_name"], "role": item["role"], "profile": item["profile"]} for item in assignments],
+            "summary": "\n".join(summary_lines),
+            "language": language,
+            "workers": [item["agent"] for item in assignments],
+            "lead": lead,
+            "source": "model",
+        }
+
+    def _build_team_delegation_plan(self, room: dict[str, Any], project: dict[str, Any] | None, message: dict[str, Any], targets: list[dict[str, Any]], turn_plan: dict[str, Any] | None = None) -> dict[str, Any] | None:
         if os.environ.get("STUDIO_TEAM_ORCHESTRATION", "1") in {"0", "false", "no"}:
             return None
+        if turn_plan is not None:
+            # The model already decided for this turn: only an explicit "team" decision starts a team run.
+            if str(turn_plan.get("mode") or "") != "team":
+                return None
+            return self._team_plan_from_turn_plan(room, project, message, targets, turn_plan)
         content = str(message.get("content") or "")
         if not content or message.get("attachments"):
             return None
@@ -2375,7 +2574,7 @@ class StudioStore:
         lead = next((item for item in targets if item.get("super_agent")), None)
         if not lead or not agent_team.is_substantive_work_request(content):
             return None
-        if self._has_deterministic_karen_actions(content):
+        if self._has_deterministic_karen_actions(content, room):
             return None
         # A single explicitly mentioned specialist is a direct collaboration, not a full-team broadcast.
         try:
@@ -3637,10 +3836,48 @@ class StudioStore:
         first_todo = todo_rows[0] if todo_rows else None
         internal_mode = bool(targets) and all(str(agent.get("engine") or "") == "neuroforge" for agent in targets)
         is_side_run = bool(self._resumable_run_meta(run).get("side_added_to"))
+        # AI-first: Karen's model decides what this turn does (app actions, a question, a direct answer, solo work
+        # or a team). None means no model answered, so the deterministic planner below takes over.
+        turn_plan: dict[str, Any] | None = None
+        lead_super = next((item for item in targets if item.get("super_agent") or (item.get("config") or {}).get("super")), None)
+        if lead_super is not None and not internal_mode and not continuation_model_eligible and not is_side_run and not message.get("attachments"):
+            plan_task = self._add_run_task(
+                run_id,
+                ("تصمیم‌گیری کارن با مدل" if fa else "Karen model decision"),
+                detail=("در حال پرسیدن از مدل که این پیام چه کاری لازم دارد" if fa else "Asking the model what this message needs"),
+                owner_agent_id=KAREN_ID,
+                status="in_progress",
+                progress=10,
+            )
+            turn_plan = self._karen_turn_plan(room, project, message, run_id=run_id)
+            mode = str((turn_plan or {}).get("mode") or "")
+            mode_labels = {
+                "actions": ("اجرای عملیات داخل برنامه" if fa else "App actions"),
+                "ask": ("پرسیدن یک سؤال کوتاه" if fa else "One clarifying question"),
+                "answer": ("پاسخ مستقیم" if fa else "Direct answer"),
+                "work": ("کار شخصی با ابزارها" if fa else "Solo work with tools"),
+                "team": ("واگذاری به تیم" if fa else "Team delegation"),
+            }
+            self._update_run_task(
+                plan_task["id"],
+                status="done",
+                progress=100,
+                detail=(mode_labels.get(mode) or ("مدل تصمیمی نداد؛ مسیر قانونی" if fa else "No model decision; deterministic path")),
+                result=json.dumps({key: (turn_plan or {}).get(key) for key in ("mode", "actions", "team")}, ensure_ascii=False)[:500],
+            )
+            if turn_plan is not None:
+                with self._turn_plans_lock:
+                    self._turn_plans[run_id] = turn_plan
+                self._merge_run_meta(run_id, {"karen_turn_plan": {key: turn_plan.get(key) for key in ("mode", "actions", "team", "project_id", "model", "provider", "latency_ms")}})
+                if turn_plan.get("project_id") and turn_plan.get("mode") in {"work", "team"}:
+                    try:
+                        project = self.get_project(str(turn_plan["project_id"]))
+                    except Exception:
+                        pass
         team_plan: dict[str, Any] | None = None
         team_lead_agent: dict[str, Any] | None = None
         if not continuation_model_eligible and not internal_mode and not is_side_run and not message.get("attachments"):
-            candidate_plan = self._build_team_delegation_plan(room, project, message, targets)
+            candidate_plan = self._build_team_delegation_plan(room, project, message, targets, turn_plan=turn_plan)
             if candidate_plan:
                 team_lead_agent = next((item for item in targets if item["id"] == candidate_plan["lead_agent_id"]), None)
                 if team_lead_agent is not None:
@@ -3693,10 +3930,11 @@ class StudioStore:
         karen_management_skip = False
         karen_management_intents = {"project.create", "folder.create", "room.create", "agent.create", "run.cancel_active"}
         if not internal_mode and not continuation_model_eligible and any((item.get("config") or {}).get("super") or item.get("super_agent") for item in targets):
-            karen_plan_intent = str(self._karen_intent_plan(message.get("content") or "").get("intent") or "")
+            karen_plan_intent = str(self._karen_intent_plan(message.get("content") or "", room).get("intent") or "")
             karen_management_skip = karen_plan_intent in karen_management_intents
-        skip_nf_advisory = ordinary_skip or karen_management_skip
-        skip_reason = "karen_deterministic_action" if karen_management_skip else "ordinary_chat_prefilter"
+        model_plan_skip = bool(turn_plan is not None and turn_plan.get("mode") in {"actions", "ask", "answer"})
+        skip_nf_advisory = ordinary_skip or karen_management_skip or model_plan_skip
+        skip_reason = "karen_model_plan" if model_plan_skip else ("karen_deterministic_action" if karen_management_skip else "ordinary_chat_prefilter")
         advisory: dict[str, Any] | None = None
         if internal_mode:
             advisory_task = self._add_run_task(run_id, "NeuroForge advisory analysis (mandatory)")
@@ -3713,11 +3951,15 @@ class StudioStore:
                 advisory["continuation_for_message"] = message.get("id")
                 advisory["continuation_request"] = str(continuation.get("advisory_request") or "")
         elif skip_nf_advisory:
-            advisory = {"ok": True, "skipped": True, "skip_reason": skip_reason, "compact": "", "mode": ("deterministic" if karen_management_skip else "ordinary-chat"), "checks": {}}
+            advisory = {"ok": True, "skipped": True, "skip_reason": skip_reason, "compact": "", "mode": ("model-plan" if model_plan_skip else ("deterministic" if karen_management_skip else "ordinary-chat")), "checks": {}}
             skip_detail = (
-                ("مسیر کوتاه داخلی کارن: بدون عبور از NeuroForge v2" if fa else "Karen deterministic action: NeuroForge v2 skipped")
-                if karen_management_skip
-                else ("فیلتر چت عادی: بدون عبور از NeuroForge v2 برای پاسخ سریع‌تر" if fa else "Ordinary-chat pre-filter: NeuroForge v2 skipped for a faster answer")
+                ("تصمیم مدل کارن: پاسخ مستقیم بدون عبور از NeuroForge v2" if fa else "Karen model decision: direct answer, NeuroForge v2 skipped")
+                if model_plan_skip
+                else (
+                    ("مسیر کوتاه داخلی کارن: بدون عبور از NeuroForge v2" if fa else "Karen deterministic action: NeuroForge v2 skipped")
+                    if karen_management_skip
+                    else ("فیلتر چت عادی: بدون عبور از NeuroForge v2 برای پاسخ سریع‌تر" if fa else "Ordinary-chat pre-filter: NeuroForge v2 skipped for a faster answer")
+                )
             )
             self._update_run_task(advisory_task["id"], status="done", progress=100, detail=skip_detail, result="")
         else:
@@ -3728,9 +3970,13 @@ class StudioStore:
                 self._update_run_todo(first_todo["id"], status="done", progress=100, detail="پوشش داده شد" if fa else "Covered")
         else:
             prep_detail = (
-                ("مسیر کوتاه داخلی کارن: مستقیم و بدون NeuroForge v2" if fa else "Karen deterministic action: direct without NeuroForge v2")
-                if karen_management_skip
-                else ("فیلتر چت عادی: مستقیم و بدون NeuroForge v2" if fa else "Ordinary-chat pre-filter: direct answer without NeuroForge v2")
+                ("تصمیم مدل کارن: مستقیم و بدون NeuroForge v2" if fa else "Karen model decision: direct, without NeuroForge v2")
+                if model_plan_skip
+                else (
+                    ("مسیر کوتاه داخلی کارن: مستقیم و بدون NeuroForge v2" if fa else "Karen deterministic action: direct without NeuroForge v2")
+                    if karen_management_skip
+                    else ("فیلتر چت عادی: مستقیم و بدون NeuroForge v2" if fa else "Ordinary-chat pre-filter: direct answer without NeuroForge v2")
+                )
             ) if skip_nf_advisory else ("مرور درخواست و بررسی اولیه انجام شد" if fa else "Request reviewed and initial checks are ready")
             advisory_checks = (advisory or {}).get("checks") or {}
             advisory_labels = "+".join(name for name in ("plan", "analyze", "security") if advisory_checks.get(name))
@@ -4421,17 +4667,166 @@ class StudioStore:
         self.emit("agents.changed", {"agent_id": agent_id})
         return {"deleted": agent_id}
 
+    # ------------------------------------------------------- personal (direct) chats
+    def _direct_project_row(self) -> dict[str, Any] | None:
+        for row in self.db.query("SELECT * FROM projects"):
+            context = _loads(row.get("context_json") or "{}", {})
+            if isinstance(context, dict) and context.get("system") == "direct":
+                return row
+        return None
+
+    def _ensure_direct_project(self) -> dict[str, Any]:
+        """One hidden system project owns every agent's personal chat, so personal chats are not under work projects."""
+        row = self._direct_project_row()
+        if row:
+            return self._project_from_row(row)
+        target = self._karen_workspace_root() / "Personal Chats"
+        target.mkdir(parents=True, exist_ok=True)
+        return self.create_project({
+            "name": "چت‌های شخصی",
+            "path": str(target),
+            "description": "System project that holds every agent's personal chat. It is not a work project.",
+            "category": "System",
+            "context": {"system": "direct"},
+        })
+
+    def _direct_project_id(self) -> str:
+        """Id of the hidden direct project without mapping the whole project (that mapping counts rooms and stats
+        the folder, which is too slow for the personal-chat open path)."""
+        row = self._direct_project_row()
+        if row:
+            return str(row["id"])
+        return str(self._ensure_direct_project()["id"])
+
+    def list_direct_rooms(self) -> list[dict[str, Any]]:
+        """Every personal chat, wherever it lives.
+
+        The hidden direct project holds the personal chats created through `ensure_direct_room`; a legacy room
+        (or one created through `POST /api/projects/{id}/rooms` with kind `personal`) may still sit under a
+        project until the next start-up migration moves it, and it must stay visible in the meantime.
+        """
+        rows = self.db.query("SELECT * FROM projects_rooms WHERE kind = 'personal' OR category = 'Direct'")
+        rooms: list[dict[str, Any]] = []
+        for row in rows:
+            try:
+                rooms.append(self._room_from_row(row))
+            except Exception:
+                continue
+        return sorted(rooms, key=lambda item: str(item.get("name") or ""))
+
+    def _backup_database(self, tag: str) -> Path | None:
+        source = Path(self.settings.db_path)
+        if not source.is_file():
+            return None
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        target = source.with_name(f"{source.name}.bak-{tag}-{stamp}")
+        try:
+            shutil.copy2(source, target)
+            return target
+        except Exception:
+            return None
+
+    @staticmethod
+    def _pick_canonical_room(group: list[dict[str, Any]], last_rowid: dict[str, int]) -> dict[str, Any]:
+        best = group[0]
+        best_key = (last_rowid.get(best["id"], 0), str(best.get("created_at") or ""))
+        for row in group[1:]:
+            key = (last_rowid.get(row["id"], 0), str(row.get("created_at") or ""))
+            if key > best_key:
+                best, best_key = row, key
+        return best
+
+    def _migrate_direct_rooms(self) -> None:
+        """Move every personal chat into the hidden direct project and merge per-agent duplicates (history kept)."""
+        try:
+            rows = self.db.query(
+                "SELECT * FROM projects_rooms WHERE category = 'Direct' OR (kind = 'personal' AND name LIKE 'Direct: %') ORDER BY created_at ASC, rowid ASC"
+            )
+        except Exception:
+            return
+        if not rows:
+            return
+        groups: dict[str, list[dict[str, Any]]] = {}
+        agents_by_name = {f"Direct: {item.get('name') or ''}": str(item.get("id") or "") for item in self.list_agents()}
+        for row in rows:
+            members = self.db.query("SELECT agent_id FROM room_agents WHERE room_id = ?", (row["id"],))
+            if len(members) == 1:
+                key = str(members[0]["agent_id"])
+            elif str(row.get("name") or "") in agents_by_name:
+                # A personal room whose membership row was lost still belongs to the agent it is named after.
+                key = agents_by_name[str(row.get("name") or "")]
+            else:
+                # Orphan personal chats (their agent was deleted) merge by name so no duplicates remain.
+                key = f"name:{str(row.get('name') or row['id'])}"
+            groups.setdefault(key, []).append(row)
+        direct_id = self._direct_project_id()
+        if not any(len(group) > 1 or group[0]["project_id"] != direct_id for group in groups.values()):
+            return
+        last_rowid: dict[str, int] = {}
+        for row in rows:
+            last = self.db.query_one("SELECT MAX(rowid) AS rid FROM messages WHERE room_id = ?", (row["id"],))
+            last_rowid[row["id"]] = int((last or {}).get("rid") or 0)
+        self._backup_database("direct-rooms")
+        movable = ("messages", "session_events", "timeline_events", "tasks", "runs", "attachments", "interactions", "infinity_runs", "goal_runs", "scheduled_jobs", "sessions")
+        with self.db.connect() as conn:
+            for group in groups.values():
+                canonical = self._pick_canonical_room(group, last_rowid)
+                if canonical["project_id"] != direct_id:
+                    conn.execute("UPDATE projects_rooms SET project_id = ? WHERE id = ?", (direct_id, canonical["id"]))
+                for row in group:
+                    if row["id"] == canonical["id"]:
+                        continue
+                    for table in movable:
+                        try:
+                            conn.execute(f"UPDATE {table} SET room_id = ? WHERE room_id = ?", (canonical["id"], row["id"]))
+                        except Exception:
+                            pass
+                    try:
+                        conn.execute("UPDATE OR REPLACE cli_sessions SET room_id = ? WHERE room_id = ?", (canonical["id"], row["id"]))
+                    except Exception:
+                        pass
+                    try:
+                        conn.execute("DELETE FROM room_summaries WHERE room_id = ?", (row["id"],))
+                    except Exception:
+                        pass
+                    conn.execute("DELETE FROM room_agents WHERE room_id = ?", (row["id"],))
+                    conn.execute("DELETE FROM projects_rooms WHERE id = ?", (row["id"],))
+            # Runs and timeline entries of personal chats belong to the direct project, like their room.
+            conn.execute("UPDATE runs SET project_id = ? WHERE room_id IN (SELECT id FROM projects_rooms WHERE project_id = ?)", (direct_id, direct_id))
+            conn.execute("UPDATE timeline_events SET project_id = ? WHERE room_id IN (SELECT id FROM projects_rooms WHERE project_id = ?)", (direct_id, direct_id))
+        self.emit("rooms.changed", {"project_id": direct_id})
+
     def ensure_direct_room(self, agent_id: str, project_id: str | None = None) -> dict[str, Any]:
+        """The agent's single personal chat. It lives in the hidden direct project, never under a work project."""
         agent = self._get_agent(agent_id)
-        project = self.get_project(project_id) if project_id else self._ensure_default_project()
-        existing = self.db.query_one("SELECT id FROM projects_rooms WHERE project_id = ? AND kind = 'personal' AND name = ?", (project["id"], f"Direct: {agent['name']}"))
+        direct_id = self._direct_project_id()
+        existing = self.db.query_one(
+            "SELECT r.id FROM projects_rooms r JOIN room_agents ra ON ra.room_id = r.id WHERE r.project_id = ? AND r.kind = 'personal' AND ra.agent_id = ? LIMIT 1",
+            (direct_id, agent_id),
+        )
+        if not existing:
+            # A legacy personal chat that still sits under a work project becomes this agent's global personal
+            # chat instead of being duplicated (the start-up migration does the same for older rooms).
+            legacy = self.db.query_one(
+                "SELECT r.id FROM projects_rooms r JOIN room_agents ra ON ra.room_id = r.id "
+                "WHERE r.project_id != ? AND r.kind = 'personal' AND ra.agent_id = ? ORDER BY r.created_at DESC LIMIT 1",
+                (direct_id, agent_id),
+            )
+            if legacy:
+                self.db.execute("UPDATE projects_rooms SET project_id = ?, category = 'Direct' WHERE id = ?", (direct_id, legacy["id"]))
+                self.db.execute("UPDATE runs SET project_id = ? WHERE room_id = ?", (direct_id, legacy["id"]))
+                self.db.execute("UPDATE timeline_events SET project_id = ? WHERE room_id = ?", (direct_id, legacy["id"]))
+                self.emit("rooms.changed", {"project_id": direct_id})
+                existing = legacy
         if existing:
             room = self.get_room(existing["id"])
+            if str(room.get("name") or "") != f"Direct: {agent['name']}":
+                room = self.update_room(room["id"], {"name": f"Direct: {agent['name']}"})
             current_ids = [item["id"] for item in room.get("agents") or []]
             if current_ids != [agent_id]:
                 room = self.assign_room_agents(room["id"], [agent_id])
             return room
-        return self.create_room(project["id"], {"name": f"Direct: {agent['name']}", "kind": "personal", "category": "Direct", "auto_dispatch": True, "agent_ids": [agent_id]})
+        return self.create_room(direct_id, {"name": f"Direct: {agent['name']}", "kind": "personal", "category": "Direct", "auto_dispatch": True, "agent_ids": [agent_id]})
 
     def agent_message(self, agent_id: str, content: str, project_id: str | None = None, room_id: str | None = None) -> dict[str, Any]:
         agent = self._get_agent(agent_id)
@@ -4440,17 +4835,7 @@ class StudioStore:
             if agent_id != KAREN_ID and agent_id not in [item["id"] for item in room["agents"]]:
                 raise ValueError(f"{agent['name']} is not a member of this room. Add the agent to the room first.")
         else:
-            projects = self.list_projects()
-            if not projects:
-                raise ValueError("Open a project first, then message the agent.")
-            project = self.get_project(project_id) if project_id else projects[0]
-            existing = self.db.query_one("SELECT id FROM projects_rooms WHERE project_id = ? AND kind = 'personal' AND name = ?", (project["id"], f"Direct: {agent['name']}"))
-            if existing:
-                room = self.get_room(existing["id"])
-                if agent_id not in [item["id"] for item in room["agents"]]:
-                    room = self.assign_room_agents(room["id"], [agent_id])
-            else:
-                room = self.create_room(project["id"], {"name": f"Direct: {agent['name']}", "kind": "personal", "category": "Direct", "auto_dispatch": True, "agent_ids": [agent_id]})
+            room = self.ensure_direct_room(agent_id)
         message = self.post_message(room["id"], {"content": content, "recipient_id": agent_id})
         return {"room": room, "message": message}
 
@@ -5642,6 +6027,9 @@ class StudioStore:
                 return resume_reply
         if re.match(r"^(سلام|درود|سلام علیکم|hi|hello|hey|خوبی|چطوری|چه خبر)(\s+(کارن|کارن جون|عزیزم|خوبی|چطوری))?[!.\s؟?]*$", content, re.IGNORECASE):
             return self._karen_greeting_reply(agent)
+        turn_plan = self._turn_plans.get(str(run_id or "")) if run_id else None
+        if turn_plan is not None:
+            return self._karen_turn_reply(agent, room, project, message, turn_plan, run_id=run_id, run_task_id=run_task_id, advisory=advisory)
         projects = self.list_projects()
         agents = self.list_agents()
         rooms: list[dict[str, Any]] = []
@@ -5662,7 +6050,7 @@ class StudioStore:
             goal_rows = self.list_goals(limit=8)
         except Exception:
             pass
-        plan = karen_planner.parse_intent(content, projects=projects, agents=agents, rooms=rooms, providers=providers, integrations=integrations, schedules=schedule_rows, goals=goal_rows)
+        plan = karen_planner.parse_intent(content, projects=projects, agents=agents, rooms=rooms, providers=providers, integrations=integrations, schedules=schedule_rows, goals=goal_rows, current_room=room)
         actions = plan.get("actions") or []
         if plan.get("intent") == "work.resume" or (actions and actions[0].get("action") == "work.resume"):
             resume_reply = self._continue_previous_work(agent, room, project, message, run_id=run_id, run_task_id=run_task_id, advisory=advisory)
@@ -5677,7 +6065,62 @@ class StudioStore:
             reply = self._karen_model_reply(agent, room, project, message, run_id=run_id, run_task_id=run_task_id, advisory=advisory)
             reply.evidence.setdefault("values", {"faith_love_layer": bool(self.get_setting("faith_love_layer", True))})
             return reply
-        sections: list[str] = []
+        return self._run_karen_actions(
+            agent=agent,
+            room=room,
+            project=project,
+            message=message,
+            actions=actions,
+            intent=str(plan.get("intent") or ""),
+            run_id=run_id,
+            run_task_id=run_task_id,
+            advisory=advisory,
+        )
+
+    def _karen_turn_reply(self, agent: dict[str, Any], room: dict[str, Any], project: dict[str, Any] | None, message: dict[str, Any], turn_plan: dict[str, Any], *, run_id: str | None = None, run_task_id: str | None = None, advisory: dict[str, Any] | None = None) -> AdapterReply:
+        """Execute the decision Karen's model made for this turn (see karen_turn.py)."""
+        content = str(message.get("content") or "").strip()
+        mode = str(turn_plan.get("mode") or "answer")
+        language = reply_style.detect_language(content)
+        plan_summary = {key: turn_plan.get(key) for key in ("mode", "actions", "team", "project_id", "model", "provider", "latency_ms")}
+        evidence: dict[str, Any] = {
+            "karen": True,
+            "intent": f"model:{mode}",
+            "karen_turn_plan": plan_summary,
+            "neuroforge_advisory": {key: (advisory or {}).get(key) for key in ("ok", "mode", "gate", "cached", "checks")},
+            "memory_mode": bool(self.get_setting("memory_mode", True)),
+        }
+        if mode == "answer":
+            text = str(turn_plan.get("reply") or "").strip() or karen_turn.answer_fallback(language)
+            return AdapterReply(text=text, ok=True, action="super-agent", evidence=evidence)
+        if mode == "ask":
+            question = str(turn_plan.get("question") or "").strip()
+            interaction = self._create_interaction(run_id=run_id, room_id=room["id"], agent_id=KAREN_ID, kind="question", title="Karen needs a detail", prompt=question, action={"type": "clarify_resume", "original": content})
+            evidence["interactions"] = [{"id": interaction["id"], "kind": interaction["kind"], "title": interaction["title"], "prompt": interaction["prompt"], "url": "", "status": interaction["status"]}]
+            lead = "برای ادامه یک سؤال دارم: " if language == "fa" else "One question before I continue: "
+            return AdapterReply(text=lead + question, ok=True, action="super-agent", evidence=evidence)
+        if mode == "work":
+            reply = self._karen_model_reply(agent, room, project, message, run_id=run_id, run_task_id=run_task_id, advisory=advisory)
+            reply.evidence.update(evidence)
+            return reply
+        # "actions": the model listed app operations; "team" never reaches here because the lead turn gets a synthesis prompt.
+        return self._run_karen_actions(
+            agent=agent,
+            room=room,
+            project=project,
+            message=message,
+            actions=list(turn_plan.get("actions") or []),
+            intent="model:actions",
+            run_id=run_id,
+            run_task_id=run_task_id,
+            advisory=advisory,
+            lead_text=str(turn_plan.get("reply") or "").strip(),
+            extra_evidence={"karen_turn_plan": plan_summary},
+        )
+
+    def _run_karen_actions(self, *, agent: dict[str, Any], room: dict[str, Any], project: dict[str, Any] | None, message: dict[str, Any], actions: list[dict[str, Any]], intent: str, run_id: str | None, run_task_id: str | None, advisory: dict[str, Any] | None, lead_text: str = "", extra_evidence: dict[str, Any] | None = None) -> AdapterReply:
+        content = str(message.get("content") or "").strip()
+        sections: list[str] = [lead_text] if lead_text else []
         action_results: list[dict[str, Any]] = []
         attachments: list[dict[str, Any]] = []
         interactions: list[dict[str, Any]] = []
@@ -5784,20 +6227,22 @@ class StudioStore:
                 )
                 fallback.action = "super-agent"
                 fallback.evidence["karen"] = True
-                fallback.evidence["intent"] = plan.get("intent")
+                fallback.evidence["intent"] = intent
                 fallback.evidence["planner_recovered"] = {
-                    "intent": plan.get("intent"),
+                    "intent": intent,
                     "failed_actions": failed_actions[:4],
                 }
                 fallback.evidence.setdefault("neuroforge_advisory", {key: (advisory or {}).get(key) for key in ("ok", "mode", "gate", "cached", "checks")})
                 return fallback
         evidence: dict[str, Any] = {
             "karen": True,
-            "intent": plan.get("intent"),
+            "intent": intent,
             "actions": action_results,
             "neuroforge_advisory": {key: (advisory or {}).get(key) for key in ("ok", "mode", "gate", "cached", "checks")},
             "memory_mode": bool(self.get_setting("memory_mode", True)),
         }
+        if extra_evidence:
+            evidence.update(extra_evidence)
         if attachments:
             evidence["attachments"] = attachments
         if interactions:
@@ -6930,6 +7375,24 @@ class StudioStore:
             raise ValueError("هنوز پروژه‌ای باز نشده است؛ اول یک پروژه بساز یا باز کن.")
         return projects[0]
 
+    def _resolve_project_ref(self, ref: str) -> dict[str, Any]:
+        """Resolve a project by id or by (exact, then unique partial) name."""
+        try:
+            return self.get_project(ref)
+        except KeyError:
+            pass
+        lowered = str(ref or "").strip().lower()
+        projects = self.list_projects()
+        exact = [item for item in projects if str(item.get("name") or "").strip().lower() == lowered]
+        if len(exact) == 1:
+            return exact[0]
+        partial = [item for item in projects if lowered and lowered in str(item.get("name") or "").lower()]
+        if len(partial) == 1:
+            return partial[0]
+        if len(exact) > 1 or len(partial) > 1:
+            raise ValueError(f"چند پروژه با نام «{ref}» پیدا شد؛ نام دقیق‌تری بنویس.")
+        raise ValueError(f"پروژه‌ای با نام «{ref}» پیدا نشد.")
+
     def _karen_safe_path(self, project_id: str | None, raw_path: str, room: dict[str, Any] | None = None) -> tuple[dict[str, Any], Path, str]:
         project = self._resolve_karen_project(project_id, room)
         rel = str(raw_path or "").replace("\\", "/").strip()
@@ -7105,6 +7568,7 @@ class StudioStore:
             project_name = str(args.get("name") or "").strip()
             raw_path = str(args.get("path") or "").strip()
             drive_root = str(args.get("drive_root") or "").strip()
+            rejected_name = ""
             # A location answer ("تو درایو D", "D:\\", "D:\\work") is a place, never a project name: keep it as the
             # target location and ask for a real name instead of creating a project called "درایو D".
             if project_name:
@@ -7112,10 +7576,14 @@ class StudioStore:
                 if name_drive or not karen_planner._valid_project_name(project_name):
                     if name_drive and not drive_root and not raw_path:
                         drive_root = name_drive
+                    rejected_name = "" if name_drive else project_name
                     project_name = ""
             if not project_name:
                 where = f" مسیر: `{drive_root or raw_path}`" if (drive_root or raw_path) else ""
-                question = f"اسم پروژهٔ جدید را چه بگذارم؟{where}"
+                if rejected_name:
+                    question = f"«{rejected_name[:60]}» نام معتبری برای پروژه نیست (شبیه مسیر یا جمله است). یک نام کوتاه و واقعی بنویس.{where}"
+                else:
+                    question = f"اسم پروژهٔ جدید را چه بگذارم؟{where}"
                 interaction = self._create_interaction(
                     run_id=run_id,
                     room_id=room["id"],
@@ -7459,14 +7927,24 @@ class StudioStore:
             detail = result.get("detail") or result.get("error") or ("انجام شد" if ok else "ناموفق")
             return {"ok": ok, "text": f"نتیجهٔ اقدام `{args.get('action')}`: {detail}"}
         if name == "project.update":
-            project_id = str(args.get("project_id") or (project or {}).get("id") or "")
-            if not project_id:
+            ref = str(args.get("project_id") or (project or {}).get("id") or "").strip()
+            if not ref:
                 raise ValueError("project_id مشخص نیست.")
+            target_project = self._resolve_project_ref(ref)
             payload = {key: args[key] for key in ("name", "description", "category") if key in args and args[key] is not None}
+            new_name = str(payload.get("name") or "").strip()
+            if new_name:
+                if karen_planner._extract_drive_root(new_name) or not karen_planner._valid_project_name(new_name):
+                    return {"ok": False, "text": "نام جدید پروژه معتبر نیست؛ یک نام واقعی بنویس (درایو یا مسیر، نام پروژه نیست)."}
+                payload["name"] = new_name
             if not payload:
                 return {"ok": False, "text": "فیلدی برای تغییر پروژه مشخص نشده است."}
-            updated = self.update_project(project_id, payload)
-            return {"ok": True, "text": f"پروژهٔ **{updated['name']}** به‌روزرسانی شد."}
+            updated = self.update_project(target_project["id"], payload)
+            if new_name and new_name != str(target_project.get("name") or ""):
+                text = f"نام پروژه از «{target_project['name']}» به «{updated['name']}» تغییر کرد."
+            else:
+                text = f"پروژهٔ **{updated['name']}** به‌روزرسانی شد."
+            return {"ok": True, "text": text, "project_id": updated["id"]}
         if name == "project.delete":
             project_id = str(args.get("project_id") or (project or {}).get("id") or "")
             if not project_id:
@@ -8445,6 +8923,10 @@ class StudioStore:
 
     def remote_snapshot(self, pairing_id: str) -> dict[str, Any]:
         projects = self.list_projects()
+        direct_row = self._direct_project_row()
+        if direct_row:
+            # The mobile companion still shows personal chats, under their own "چت‌های شخصی" entry.
+            projects = [*projects, self._project_from_row(direct_row)]
         agents = [agent for agent in self.list_agents() if not agent.get("internal")]
         rooms_snapshot: list[dict[str, Any]] = []
         tasks_snapshot: list[dict[str, Any]] = []
@@ -11409,6 +11891,8 @@ class StudioStore:
     def _finish_run(self, run_id: str, *, status: str, summary: str = "", meta: dict[str, Any] | None = None) -> dict[str, Any]:
         self._run_cancel_events.pop(run_id, None)
         self._unregister_live_run(run_id)
+        with self._turn_plans_lock:
+            self._turn_plans.pop(run_id, None)
         self._merge_run_meta(run_id, meta or {})
         self._recompute_run(run_id)
         ts = now()

@@ -1,7 +1,7 @@
 {
   "ok": true,
   "backend_kind": "source-python",
-  "checked_at": "2026-12-26T01:50:03Z",
+  "checked_at": "2026-12-26T08:46:44Z",
   "checks": {
     "language_chooser_first_run_shows_six_languages": true,
     "language_switch_en_translates_shell_and_persists": true,
@@ -74,20 +74,20 @@
       "title_visible": true
     },
     "completion_tooltip": {
-      "text": "HttpResponse(Django · Plain HTTP response\nfrom django.http import HttpResponse, JsonResponseDjango · Django HTTP responses\nfrom django.views.decorators.http import require_POSTDjango · Django HTTP decorator\nfrom django.s",
+      "text": "HttpResponse(Django · Plain HTTP response\nfrom django.http import HttpResponse, JsonResponseDjango · Django HTTP responses\nfrom django.views.decorators.http import require_POSTDjango · Django HTTP decorator",
       "background": "rgb(15, 26, 46)",
       "text_color": "rgb(255, 255, 255)"
     },
-    "terminal_interrupt_seconds": 0.65,
-    "assistant_commit_plan_text": "2 فایل تغییر کرده است. با تأیید تو همهٔ آن‌ها با پیام «chore: save all changes (2026-12-26 05:19)» در یک Commit ثبت می‌شوند.\n\n1. commit_all\nنیاز به تأیید\nاجرای این مرحله\nهمهٔ فایل‌های تغییرکرده (git add -A) در یک کامیت ثبت می‌شوند.\nCommit",
+    "terminal_interrupt_seconds": 0.45,
+    "assistant_commit_plan_text": "2 فایل تغییر کرده است. با تأیید تو همهٔ آن‌ها با پیام «chore: save all changes (2026-12-26 12:16)» در یک Commit ثبت می‌شوند.\n\n1. commit_all\nنیاز به تأیید\nاجرای این مرحله\nهمهٔ فایل‌های تغییرکرده (git add -A) در یک کامیت ثبت می‌شوند.\nCommit",
     "graph_diag": {
       "first_none": false,
-      "solo_pid": "prj_20462ea345f0",
-      "django_pid": "prj_03d69b2b846e",
+      "solo_pid": "prj_74870b0e1711",
+      "django_pid": "prj_84cab1c54c2b",
       "count": 1,
       "entries": [
         {
-          "url": "http://127.0.0.1:63074/api/projects/prj_03d69b2b846e/graph?refresh=false",
+          "url": "http://127.0.0.1:62285/api/projects/prj_84cab1c54c2b/graph?refresh=false",
           "rebuilt": true,
           "cached": false,
           "has_nodes": true
@@ -95,11 +95,11 @@
       ],
       "first_nodes": 11,
       "files_text": "11",
-      "select_value": "prj_03d69b2b846e"
+      "select_value": "prj_84cab1c54c2b"
     },
     "graph_reopen_dom": {
       "saw_building": false,
-      "live_text": " live · ۵:۱۹:۴۹",
+      "live_text": " live · ۱۲:۱۶:۲۹",
       "loading_nodes": 0
     },
     "graph_cache": {
@@ -122,7 +122,7 @@
     },
     "graph_raw": [
       {
-        "url": "http://127.0.0.1:63074/api/projects/prj_03d69b2b846e/graph?refresh=false",
+        "url": "http://127.0.0.1:62285/api/projects/prj_84cab1c54c2b/graph?refresh=false",
         "rebuilt": true,
         "cached": false,
         "keys": [
@@ -137,7 +137,7 @@
         ]
       },
       {
-        "url": "http://127.0.0.1:63074/api/projects/prj_03d69b2b846e/graph?refresh=false",
+        "url": "http://127.0.0.1:62285/api/projects/prj_84cab1c54c2b/graph?refresh=false",
         "rebuilt": false,
         "cached": true,
         "keys": [
@@ -152,7 +152,7 @@
         ]
       },
       {
-        "url": "http://127.0.0.1:63074/api/projects/prj_20462ea345f0/graph?refresh=false",
+        "url": "http://127.0.0.1:62285/api/projects/prj_74870b0e1711/graph?refresh=false",
         "rebuilt": true,
         "cached": false,
         "keys": [

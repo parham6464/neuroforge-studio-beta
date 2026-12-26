@@ -8,11 +8,12 @@ import {
   FolderOpen,
   GitBranch,
   MessagesSquare,
+  Pencil,
   Plus,
   Trash2,
   Upload,
 } from 'lucide-react';
-import { del, downloadJson, formatError, get, post } from '../lib/api';
+import { del, downloadJson, formatError, get, patch, post } from '../lib/api';
 import { formatWhen } from '../lib/format';
 import type { Project } from '../lib/types';
 import { useStudio } from '../state/StudioContext';
@@ -37,7 +38,41 @@ export function ProjectsPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<Project | null>(null);
+  const [editTarget, setEditTarget] = useState<Project | null>(null);
+  const [editForm, setEditForm] = useState({ name: '', description: '', category: 'General' });
+  const [editBusy, setEditBusy] = useState(false);
+  const [editError, setEditError] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
+
+  const openEdit = (project: Project) => {
+    setEditError('');
+    setEditForm({ name: project.name || '', description: project.description || '', category: project.category || 'General' });
+    setEditTarget(project);
+  };
+
+  const saveEdit = async () => {
+    if (!editTarget) return;
+    if (!editForm.name.trim()) {
+      setEditError('نام پروژه نمی‌تواند خالی باشد.');
+      return;
+    }
+    setEditBusy(true);
+    setEditError('');
+    try {
+      const updated = await patch<Project>(`/api/projects/${editTarget.id}`, {
+        name: editForm.name.trim(),
+        description: editForm.description,
+        category: editForm.category.trim() || 'General',
+      });
+      await Promise.all([refreshProjects(), refreshDashboard()]);
+      notify(`نام پروژه به «${updated.name}» تغییر کرد.`, 'ok');
+      setEditTarget(null);
+    } catch (err) {
+      setEditError(formatError(err));
+    } finally {
+      setEditBusy(false);
+    }
+  };
 
   useEffect(() => {
     const off = window.studio?.onProjectFolderPicked?.((folder) => {
@@ -202,6 +237,9 @@ export function ProjectsPage() {
                     <Button size="sm" onClick={() => { setSelectedProjectId(project.id); setPage('chat'); }}>
                       <MessagesSquare size={13} /> Workspace rooms
                     </Button>
+                    <Button size="sm" onClick={() => openEdit(project)} data-testid="project-edit" aria-label={`ویرایش ${project.name}`}>
+                      <Pencil size={13} /> ویرایش
+                    </Button>
                     <Button size="sm" onClick={() => void exportProject(project)}>
                       <Archive size={13} /> Export .nfproject
                     </Button>
@@ -286,6 +324,29 @@ export function ProjectsPage() {
         </div>
         <Field label="Description" hint="What is this project for? Stored in Studio and in the .nfproject manifest.">
           <textarea className="textarea" value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Short description of the project and current goal." />
+        </Field>
+      </Modal>
+
+      <Modal
+        open={Boolean(editTarget)}
+        onClose={() => !editBusy && setEditTarget(null)}
+        title="ویرایش پروژه"
+        footer={
+          <>
+            <Button onClick={() => setEditTarget(null)} disabled={editBusy}>انصراف</Button>
+            <Button variant="accent" onClick={() => void saveEdit()} loading={editBusy} data-testid="project-edit-save">ذخیرهٔ تغییرات</Button>
+          </>
+        }
+      >
+        <ErrorNotice message={editError} onDismiss={() => setEditError('')} />
+        <Field label="نام پروژه" hint="نام نمایشی پروژه در استودیو؛ پوشهٔ روی دیسک تغییر نمی‌کند.">
+          <input className="input" value={editForm.name} onChange={(event) => setEditForm({ ...editForm, name: event.target.value })} placeholder="My project" autoFocus data-testid="project-edit-name" />
+        </Field>
+        <Field label="دسته‌بندی">
+          <input className="input" value={editForm.category} onChange={(event) => setEditForm({ ...editForm, category: event.target.value })} placeholder="General" />
+        </Field>
+        <Field label="توضیح">
+          <textarea className="textarea" value={editForm.description} onChange={(event) => setEditForm({ ...editForm, description: event.target.value })} placeholder="این پروژه برای چیست؟" />
         </Field>
       </Modal>
 

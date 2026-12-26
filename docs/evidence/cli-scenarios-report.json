@@ -1,0 +1,217 @@
+{
+  "ok": true,
+  "scenarios": [
+    "core",
+    "management",
+    "team",
+    "direct",
+    "planner_fallback",
+    "safety"
+  ],
+  "checks": [
+    {
+      "name": "health_ok",
+      "ok": true,
+      "detail": "{\"status\": \"ok\", \"service\": \"neuroforge-studio-beta\", \"version\": \"2.0.0-beta.1\", \"neuroforge_version\": \"2.0.0-beta.1\", \"token_required\": true, \"time\": \"2026-12-26T09:13:11+00:00\"}"
+    },
+    {
+      "name": "project_created",
+      "ok": true,
+      "detail": "[{\"id\": \"prj_f16460063fe4\", \"name\": \"CLI Test\", \"path\": \"D:\\\\NeuroForge-Studio-Beta\\\\build\\\\cli-scenarios-final2\\\\test-project\", \"description\": \"Small project for studio scenario\", \"category\": \"Genera"
+    },
+    {
+      "name": "room_created",
+      "ok": true,
+      "detail": "room_159721917cc3"
+    },
+    {
+      "name": "message_roundtrip",
+      "ok": true,
+      "detail": "{\"run\": \"completed\", \"messages\": 1}"
+    },
+    {
+      "name": "terminal_echo",
+      "ok": true,
+      "detail": "hello\nD:\\NeuroForge-Studio-Beta\\build\\cli-scenarios-final2\\test-project\napp.py\nindex.html\nREADME.md"
+    },
+    {
+      "name": "files_listed",
+      "ok": true,
+      "detail": "['README.md', 'app.py', 'index.html']"
+    },
+    {
+      "name": "memory_saved",
+      "ok": true,
+      "detail": "mem_fa0653d2da0a"
+    },
+    {
+      "name": "task_board_roundtrip",
+      "ok": true,
+      "detail": "{\"id\": \"task_88ed6123e24b\", \"project_id\": \"prj_f16460063fe4\", \"room_id\": null, \"title\": \"Ship the CLI\", \"description\": \"\", \"status\": \"in_progress\", \"owner_agent_id\": null, \"priority\": \"normal\", \"evide"
+    },
+    {
+      "name": "events_stream",
+      "ok": true,
+      "detail": "['hello', 'session.event', 'timeline', 'message.created', 'usage.changed', 'session.event', 'timeline', 'message.created', 'run.updated']"
+    },
+    {
+      "name": "status_truth",
+      "ok": true,
+      "detail": "{\"karen\": \"idle\", \"runs\": [\"completed\", \"completed\"]}"
+    },
+    {
+      "name": "settings_roundtrip",
+      "ok": true,
+      "detail": "{\"memory_mode\": false, \"mobile_public_url\": \"https://neuroforge-mobile-encrypted-companion-for-studio-r6qcwzwwdu.openbot.site\", \"workspace_root\": \"build\\\\cli-scenarios-final2\\\\workspace\", \"ui_language"
+    },
+    {
+      "name": "model_rename_changes_the_project",
+      "ok": true,
+      "detail": "renamed-by-model"
+    },
+    {
+      "name": "model_rename_has_no_team_dispatch",
+      "ok": true,
+      "detail": "a rename must not start a team run"
+    },
+    {
+      "name": "model_rename_is_recorded_in_run_meta",
+      "ok": true,
+      "detail": "{\"mode\": \"actions\", \"actions\": [{\"action\": \"project.update\", \"args\": {\"project_id\": \"prj_f16460063fe4\", \"name\": \"renamed-by-model\"}, \"title\": \"rename\"}], \"team\": {\"agents\": [], \"brief\": \"\", \"tasks\": {"
+    },
+    {
+      "name": "model_rename_used_the_planner",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "model_create_uses_name_and_drive",
+      "ok": true,
+      "detail": "[{\"id\": \"prj_2e2296873935\", \"name\": \"scenario-landing\", \"path\": \"D:\\\\NeuroForge-Studio-Beta\\\\build\\\\cli-scenarios-final2\\\\drive-d\\\\scenario-landing\", \"description\": \"Created by Karen\", \"category\": \"General\", \"created_at\": \"2026-12-26T09:13:29+00:00\", \"updated_at\": \"2026-12-26T09:13:29+00:00\", \"conte"
+    },
+    {
+      "name": "location_is_never_a_project_name",
+      "ok": true,
+      "detail": "['scenario-landing', 'renamed-by-model']"
+    },
+    {
+      "name": "location_asks_for_the_real_name",
+      "ok": true,
+      "detail": "[{\"id\": \"ask_f91ed68a4858\", \"run_id\": \"run_15aa7848bd51\", \"room_id\": \"room_091d0aade737\", \"agent_id\": \"agt_karen\", \"kind\": \"question\", \"title\": \"Project name?\", \"prompt\": \"اسم پروژهٔ جدید را چه بگذارم؟ مسیر: `D:\\\\`\", \"url\": \"\", \"status\": \"waiting\", \"response\": \"\", \"created_at\": \"2026-12-26T09:13:33+"
+    },
+    {
+      "name": "complaint_is_answered_not_dispatched",
+      "ok": true,
+      "detail": "no direct answer"
+    },
+    {
+      "name": "team_uses_only_the_chosen_agents",
+      "ok": true,
+      "detail": "['توسعه\\u200cدهنده بک\\u200cاند', 'طراح رابط']"
+    },
+    {
+      "name": "team_workers_ran",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "name": "lead_synthesized",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "team_run_is_recorded",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "personal_chat_is_one_global_room",
+      "ok": true,
+      "detail": "room_1684deae2d7e vs room_1684deae2d7e"
+    },
+    {
+      "name": "personal_chat_is_not_under_a_project",
+      "ok": true,
+      "detail": "prj_da954a91a9fb"
+    },
+    {
+      "name": "direct_rooms_endpoint_lists_it",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "system_project_is_hidden",
+      "ok": true,
+      "detail": "['prj_2e2296873935', 'prj_adcd2908ce83', 'prj_f16460063fe4']"
+    },
+    {
+      "name": "no_direct_room_under_projects",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "agent_message_uses_the_personal_chat",
+      "ok": true,
+      "detail": "room_c60f1b0b5eb5"
+    },
+    {
+      "name": "one_personal_chat_per_agent",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "invalid_model_reply_falls_back",
+      "ok": true,
+      "detail": "['FallbackDemo', 'Second', 'scenario-landing', 'renamed-by-model']"
+    },
+    {
+      "name": "fallback_has_no_turn_plan",
+      "ok": true,
+      "detail": "null"
+    },
+    {
+      "name": "deterministic_rename_works",
+      "ok": true,
+      "detail": "['fallback-renamed', 'Second', 'scenario-landing', 'renamed-by-model']"
+    },
+    {
+      "name": "deterministic_rename_has_no_team",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "unknown_action_is_not_executed",
+      "ok": true,
+      "detail": "outside.txt was written"
+    },
+    {
+      "name": "unknown_action_is_not_reported_as_done",
+      "ok": true,
+      "detail": "['برای ادامه یک سؤال دارم: فایل را با چه مسیری بسازم؟ مثلاً `notes/todo.md` یا `sr']"
+    },
+    {
+      "name": "path_escape_is_blocked",
+      "ok": true,
+      "detail": "outside.txt was written"
+    },
+    {
+      "name": "path_escape_is_reported",
+      "ok": true,
+      "detail": "['مسیر از پوشهٔ پروژه خارج می\\u200cشود.']"
+    },
+    {
+      "name": "destructive_action_asks_for_approval",
+      "ok": true,
+      "detail": "[{\"id\": \"ask_9951b3feda15\", \"run_id\": \"run_5051b0ca0833\", \"room_id\": \"room_0365060a2ed3\", \"agent_id\": \"agt_karen\", \"kind\": \"approval\", \"title\": \"تأیید کارن برای project.delete\", \"prompt\": \"کارن می‌خواهد این عملیات را انجام دهد: project.delete {\\\"project_id\\\": \\\"prj_f16460063fe4\\\"}\", \"url\": \"\", \"stat"
+    },
+    {
+      "name": "denied_delete_keeps_the_project",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "passed": 40,
+  "failed": [],
+  "work_dir": "build\\cli-scenarios-final2",
+  "stub_calls": 14
+}

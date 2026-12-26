@@ -228,6 +228,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def list_rooms(project_id: str) -> list[dict[str, Any]]:
         return store.list_rooms(project_id)
 
+    @app.get("/api/direct-rooms")
+    def list_direct_rooms() -> list[dict[str, Any]]:
+        return store.list_direct_rooms()
+
     @app.post("/api/projects/{project_id}/rooms")
     def create_room(project_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
         return store.create_room(project_id, payload)
@@ -1006,6 +1010,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/api/karen/brain")
     def set_karen_brain(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
         return store.set_karen_brain(str(payload.get("provider_id") or ""), str(payload.get("model") or ""))
+
+    @app.post("/api/karen/plan")
+    def karen_turn_plan_preview(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        return store.preview_turn_plan(str(payload.get("room_id") or ""), str(payload.get("content") or ""))
 
     @app.get("/api/usage")
     def usage(provider_id: str | None = None) -> dict[str, Any]:

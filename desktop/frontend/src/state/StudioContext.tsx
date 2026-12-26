@@ -9,7 +9,7 @@ import {
   useState,
 } from 'react';
 import { get, wsUrl } from '../lib/api';
-import type { Agent, Dashboard, PageId, Project, Provider, TimelineEvent } from '../lib/types';
+import type { Agent, Dashboard, PageId, Project, Provider, Room, TimelineEvent } from '../lib/types';
 
 interface ToastItem {
   id: number;
@@ -27,6 +27,9 @@ interface StudioContextValue {
   refreshProjects: () => Promise<void>;
   agents: Agent[];
   refreshAgents: () => Promise<void>;
+  directRooms: Room[];
+  refreshDirectRooms: () => Promise<void>;
+  upsertDirectRoom: (room: Room) => void;
   providers: Provider[];
   refreshProviders: () => Promise<void>;
   dashboard: Dashboard | null;
@@ -80,6 +83,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectId, setSelectedProjectIdState] = useState<string>(() => window.localStorage.getItem('nf.studio.project') || '');
   const [agents, setAgents] = useState<Agent[]>([]);
+  const [directRooms, setDirectRooms] = useState<Room[]>([]);
   const [providers, setProviders] = useState<Provider[]>([]);
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [timeline, setTimeline] = useState<TimelineEvent[]>([]);
@@ -129,6 +133,24 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // Personal chats are global: one per agent, served by the backend outside every project.
+  const refreshDirectRooms = useCallback(async () => {
+    try {
+      setDirectRooms(await get<Room[]>('/api/direct-rooms'));
+    } catch {
+      // ignore transient refresh errors
+    }
+  }, []);
+
+  // Put a personal chat into the list right away (the backend response of POST /api/agents/{id}/room), so the
+  // chat can open without waiting for a second round trip; refreshDirectRooms() then reconciles in the background.
+  const upsertDirectRoom = useCallback((room: Room) => {
+    setDirectRooms((current) => {
+      const rest = current.filter((item) => item.id !== room.id);
+      return [...rest, room].sort((left, right) => String(left.name || '').localeCompare(String(right.name || '')));
+    });
+  }, []);
+
   const refreshProviders = useCallback(async () => {
     try {
       setProviders(await get<Provider[]>('/api/providers'));
@@ -154,8 +176,8 @@ export function StudioProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshCore = useCallback(async () => {
-    await Promise.allSettled([refreshProjects(), refreshAgents(), refreshProviders(), refreshDashboard(), refreshTimeline()]);
-  }, [refreshProjects, refreshAgents, refreshProviders, refreshDashboard, refreshTimeline]);
+    await Promise.allSettled([refreshProjects(), refreshAgents(), refreshProviders(), refreshDashboard(), refreshTimeline(), refreshDirectRooms()]);
+  }, [refreshProjects, refreshAgents, refreshProviders, refreshDashboard, refreshTimeline, refreshDirectRooms]);
 
   useEffect(() => {
     void refreshCore();
@@ -180,14 +202,17 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       }
       if (type === 'message.created' || type === 'dispatch.error') {
         void refreshAgents();
+        void refreshDirectRooms();
       }
       if (type === 'agents.changed' || type === 'agent.reply') {
         void refreshAgents();
         void refreshDashboard();
+        void refreshDirectRooms();
       }
       if (type === 'projects.changed' || type === 'rooms.changed' || type === 'interaction.created' || type === 'interaction.updated') {
         void refreshProjects();
         void refreshDashboard();
+        void refreshDirectRooms();
       }
       if (type === 'run.updated' || type === 'message.created' || type === 'agent.retry') {
         void refreshDashboard();
@@ -247,7 +272,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       if (ping) window.clearInterval(ping);
       socket?.close();
     };
-  }, [refreshTimeline, refreshAgents, refreshDashboard, refreshProjects, refreshProviders]);
+  }, [refreshTimeline, refreshAgents, refreshDashboard, refreshProjects, refreshProviders, refreshDirectRooms]);
 
   const selectedProject = useMemo(
     () => projects.find((project) => project.id === selectedProjectId) || null,
@@ -302,6 +327,9 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     refreshProjects,
     agents,
     refreshAgents,
+    directRooms,
+    refreshDirectRooms,
+    upsertDirectRoom,
     providers,
     refreshProviders,
     dashboard,

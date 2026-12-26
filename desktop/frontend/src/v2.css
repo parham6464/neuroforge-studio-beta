@@ -1297,7 +1297,10 @@ pre { margin: 0; }
 .nf-msg-body .md table { margin: 0;}
 .nf-msg-body .md th,
 .nf-msg-body .md td { text-align: start; padding: 6px 8px; }
-.nf-msg-body .md pre { direction: ltr; text-align: left; line-height: 1.55; padding: 11px 12px; border-radius: 10px; }
+.nf-msg-body .md pre { direction: ltr; text-align: left; line-height: 1.55; padding: 11px 12px; border-radius: 10px; unicode-bidi: isolate; }
+/* Paths, commands and other Latin runs inside a Persian sentence must keep their own left-to-right order. */
+.nf-msg-body .md code { direction: ltr; unicode-bidi: isolate; overflow-wrap: anywhere; }
+.nf-msg-body .md code[dir="ltr"] { display: inline-block; max-width: 100%; }
 .nf-msg-body .md .md-task-list { list-style: none; padding-inline-start: 2px; }
 .nf-msg-body .md .md-task { display: flex; align-items: flex-start; gap: 7px; }
 .nf-msg-body .md .md-check {

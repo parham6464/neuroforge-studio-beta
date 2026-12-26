@@ -16,6 +16,8 @@ if str(BACKEND_DIR) not in sys.path:
 os.environ.setdefault("STUDIO_VOICE_AUTO_DOWNLOAD", "0")
 os.environ.setdefault("STUDIO_REMOTE_DISABLE", "1")
 os.environ.setdefault("STUDIO_SCHEDULER_DISABLE", "1")
+# The model-first turn planner is opt-in for the suite: the tests that exercise it bind a scripted model.
+os.environ.setdefault("STUDIO_KAREN_AI_FIRST", "0")
 _SHARED_MODELS = Path.home() / "AppData" / "Roaming" / "NeuroForgeStudioBeta" / "data" / "voice-models"
 if _SHARED_MODELS.is_dir():
     os.environ.setdefault("STUDIO_VOSK_MODELS_DIR", str(_SHARED_MODELS))

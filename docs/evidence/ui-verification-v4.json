@@ -1,7 +1,7 @@
 {
-  "ok": true,
-  "backend_kind": "source-python",
-  "checked_at": "2026-12-26T01:52:06Z",
+  "ok": false,
+  "backend_kind": "frozen-runtime",
+  "checked_at": "2026-12-26T09:03:23Z",
   "checks": {
     "avatar_picker_has_ten_options": true,
     "avatar_selection_updates_radiogroup": true,
@@ -9,7 +9,7 @@
     "created_agent_shows_selected_3d_avatar": true,
     "builtin_agents_use_svg_avatars": true,
     "created_agent_persisted_avatar_and_smart_consultant": true,
-    "agent_chat_header_visible_immediately": true,
+    "agent_chat_header_visible_immediately": false,
     "agent_folder_has_personal_chat_row": true,
     "agent_chat_header_shows_avatar": true,
     "env_vault_adds_masked_shared_key": true,
@@ -25,7 +25,7 @@
     "workspace_project_graph_shortcut_opens_graph": true
   },
   "notes": {
-    "agent_chat_open_ms": 2608
+    "agent_chat_open_ms": 3140
   },
   "screenshots": [
     "docs/screenshots/v4-01-agents-avatar-picker.png",

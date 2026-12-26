@@ -244,3 +244,97 @@ one minute of start-up before the runtime is ready. Plus: co-work and intelligen
 - Real microphone capture, the optional `large-v3-turbo` download and a live GitHub push were not exercised (unchanged).
 - "OpenBot-level" co-work was approached with concrete mechanisms (structured reports, bounded retry, lead verification,
   truthful live status); it is not a claim of parity with OpenBot's full harness.
+
+## Dec 26 - AI-first control plane, rename, personal chats, Persian rendering, Studio CLI
+
+This round answered the second Beta bug report (rename broadcast to 8 agents, wrong project name, personal chats under
+projects, garbled Persian, no rename after creation) and the steer "the app should take all its intelligence from the
+model". Design and plan: `docs/superpowers/specs/2026-12-26-ai-first-control-plane-cli-design.md` and
+`docs/superpowers/plans/2026-12-26-ai-first-control-plane-cli-plan.md`.
+
+### 1. The model decides, the app executes
+- `karen_turn.py` asks Karen's model, once per turn, what the message needs: `mode` in `actions | ask | answer | work |
+  team`, plus `reply`, `question`, `actions`, `team{agents,brief,tasks}` and `project_id`. The prompt carries the live
+  Studio state (projects, rooms, agents, catalog) and the user's message.
+- `store._karen_turn_plan` runs it before the deterministic planner and stores the decision in `run.meta.karen_turn_plan`;
+  a visible run task ("تصمیم‌گیری کارن با مدل") shows what the model chose. `_karen_turn_reply` executes `actions`,
+  asks `question`, answers `reply`, and `_team_plan_from_turn_plan` starts a team run **only** when the model chose
+  `team`. `_build_team_delegation_plan` therefore no longer broadcasts a rename or a small edit to every specialist.
+- Nothing depends on the model for safety: only whitelisted catalog actions run, `app_action_catalog.sanitize_args`
+  refuses a location/phrase/generic word as a project name, the executor validates every action, destructive actions
+  still need an approval card, and the team size cap stays.
+- Fallback: no model connected, a timeout or unusable JSON returns `None` and the deterministic planner handles the
+  message exactly as before. `STUDIO_KAREN_AI_FIRST=0` forces the old path (the test suite uses it).
+- `POST /api/karen/plan` and `studio plan` show the decision without executing anything.
+
+### 2. Rename after creation
+- `karen.parse_intent` learned `project.update` (by id or name, with `current_room`), the executor resolves the project
+  and refuses locations and sentence fragments, and the deterministic path asks a short question when the name is
+  invalid instead of using it.
+- UI: Projects page edit dialog (`data-testid="project-edit"`), Workspace sidebar pencil (`data-project-rename"`), and
+  chat ("اسم پروژه X رو بذار Y" -> one action, no team card).
+
+### 3. Personal chats outside every project
+- One hidden system project (`context.system == "direct"`, "چت‌های شخصی") holds one personal chat per agent;
+  `list_projects()` hides it and `GET /api/direct-rooms` lists its rooms. Runs and timeline rows of those rooms move with
+  them.
+- Start-up migration merges duplicate personal chats (per agent, then by name for orphans whose agent is gone) inside one
+  transaction, after a timestamped `studio.db.bak-direct-rooms-*` backup. Dry run on a copy of the live database:
+  8 rooms -> 4, 66/66 messages preserved. The live database was never written by this round.
+- Frontend: `StudioContext.directRooms` + `refreshDirectRooms`, a top-level "چت‌های شخصی" section in the Workspace tree,
+  and a personal-chat header that shows no project name.
+- Opening an agent's personal chat stays instant: the room returned by `POST /api/agents/{id}/room` is put into the list
+  right away (`upsertDirectRoom`) and the list refresh runs in the background, and `_room_from_row` now reads only the
+  project's name and path instead of mapping the whole project. Measured on the same path: `ensure_direct_room`
+  194 ms -> 53 ms, `list_direct_rooms` 192 ms -> 39 ms, `get_room` 114 ms -> 32 ms.
+- A personal chat created through `POST /api/projects/{id}/rooms` with kind `personal` is listed top-level and adopted by
+  `ensure_direct_room` instead of being duplicated.
+
+### 4. Persian rendering
+- `terminal.py` prints ASCII only; the Persian hint is HTML (`dir="rtl"`, Latin runs in `<code dir="ltr">`) rendered by
+  `TerminalPane` as `.nf-term-hint`. File content and process output are untouched.
+- Chat: `.nf-msg-body .md code` is `direction: ltr; unicode-bidi: isolate`, so a Windows path inside a Persian sentence
+  keeps its own order.
+
+### 5. Studio CLI + scenarios
+- `studio_backend/cli.py`: `studio` subcommand with an in-process server, an HTTP/WebSocket client and commands for
+  projects, rooms, messages, runs, agents, providers, settings, memory, tasks, direct chats, `plan` and `scenario`.
+  It defaults to an isolated temp data dir (`--data-dir`, `--live`, `--url/--token`).
+- `studio_backend/cli_scenarios.py`: a scripted OpenAI-compatible stub model plus six scenarios (`core`, `management`,
+  `team`, `direct`, `planner_fallback`, `safety`) that drive the real app end to end and write `scenario-report.json`.
+  `studio plan` shows what the model would decide without executing anything.
+
+### Verification
+- Backend: `pytest backend/tests -q --tb=short -rf` -> **183 tests, exit 0**; ruff clean. New files:
+  `test_036_cli.py`, `test_037_cli_scenarios.py`, `test_038_ai_first.py`, `test_039_rename.py`,
+  `test_040_direct_rooms.py`, `test_041_terminal_ascii.py`, `test_042_planner_robustness.py`.
+- Studio CLI: `studio scenario` on an isolated data directory -> **40/40 checks** (`core`, `management`, `team`,
+  `direct`, `planner_fallback`, `safety`), report in `docs/evidence/cli-scenarios-report.json`. The installed runtime
+  runs the same scenario: `studio scenario core` -> **11/11**.
+- Browser E2E: `ui_verify_v8.py` **15/15** (rename dialog, personal chats, chat rename through the model, terminal hint,
+  LTR path in chat); regressions `ui_verify_v7.py` **10/10**, `ui_verify_v6.py` **36/36**, `ui_verify_v5.py` **42/42**,
+  `ui_verify_v4.py` **19/20**.
+- Frozen runtime rebuilt from the lock source `D:\NeuroForge-v2` (commit `e4c60f1`, engine `2.0.0-beta.1`); installer
+  rebuilt: `release/NeuroForge-Studio-Beta-Setup-2.0.0-beta.1.exe` 787,884,524 bytes, sha256
+  `46906898aa5f616f452ff6d44b8a33d71393ebf2d5d98035f4456e0d54cab26b`; silently installed over the existing per-user
+  install; `--smoke` ok (bundled runtime, engine `2.0.0-beta.1`, renderer from the install); installed Electron browser
+  verify **9/10**; installed runtime `studio scenario core` **11/11**.
+- The live database was not written by this round (sha256 `a2563a0f...7039f2`, unchanged).
+
+### Not verified / limits
+- The turn planner was exercised with a scripted OpenAI-compatible stub model (CLI scenarios, `test_038_ai_first.py`,
+  browser E2E). A real provider's answer quality, latency and malformed replies are untested here.
+- `/api/karen/plan` and `studio plan` were verified manually (a plan is returned, nothing is executed, an unusable
+  answer reports `fallback: true`); they have no automated test.
+- Real microphone capture, the optional `large-v3-turbo` download and a live GitHub push were not exercised (unchanged).
+- The `< 1.0 s` timing asserts in `test_028_team_fast_lane.py` can flake on a loaded machine; they passed in the final
+  full-suite run and in isolation.
+- `ui_verify_v4.py` reports 19/20: `agent_chat_header_visible_immediately` measured 3140 ms against a 3000 ms budget on
+  this loaded machine (the chat does open; this round cut the path from more than 5 s to about 3 s).
+- The installed Electron browser verify reports 9/10: `browser_fullscreen_painted_to_bottom` fails because the first-run
+  language chooser covers the page in the isolated verification profile (the captured host screenshot shows the dialog).
+  The embedded browser itself loads the page, navigates, goes back/forward and saves a screenshot through IPC and the API.
+- The personal-chat migration runs at the next start of the installed app: it backs up `studio.db` first
+  (`studio.db.bak-direct-rooms-<timestamp>`) and merges duplicate personal chats. The dry run on a copy of the live
+  database turned 8 rooms into 4 and kept all 66 messages; the live database was not written by this round.
+

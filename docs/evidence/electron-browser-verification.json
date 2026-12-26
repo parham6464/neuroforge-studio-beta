@@ -1,5 +1,5 @@
 {
-  "ok": true,
+  "ok": false,
   "backend": "custom",
   "errors": [],
   "checks": {
@@ -10,16 +10,16 @@
     "browser_link_navigation_works": true,
     "browser_back_forward_buttons_work": true,
     "browser_fullscreen_fills_viewport": true,
-    "browser_fullscreen_painted_to_bottom": true,
+    "browser_fullscreen_painted_to_bottom": false,
     "capture_saved_real_png_via_ipc_and_api": true,
     "verification_used_isolated_user_data": true
   },
   "runtime": {
     "mode": "bundled-runtime",
-    "port": 49596,
-    "url": "http://127.0.0.1:49596",
-    "data_dir": "C:\\Users\\10\\AppData\\Local\\Temp\\nf-electron-browser-appdata-wf0oj4vd\\user-data\\data",
-    "log_file": "C:\\Users\\10\\AppData\\Local\\Temp\\nf-electron-browser-appdata-wf0oj4vd\\user-data\\logs\\backend.log",
+    "port": 63724,
+    "url": "http://127.0.0.1:63724",
+    "data_dir": "C:\\Users\\10\\AppData\\Local\\Temp\\nf-electron-browser-appdata-bt5ftvhy\\user-data\\data",
+    "log_file": "C:\\Users\\10\\AppData\\Local\\Temp\\nf-electron-browser-appdata-bt5ftvhy\\user-data\\logs\\backend.log",
     "static_dir": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio Beta\\resources\\renderer",
     "neuroforge_version": "2.0.0-beta.1",
     "studio_version": "2.0.0-beta.1"
@@ -29,8 +29,8 @@
   "details": {
     "webviewTitle": "NF Browser Fixture",
     "webviewHeading": "NeuroForge Browser Fixture",
-    "savedText": "Saved: C:\\Users\\10\\AppData\\Local\\Temp\\nf-electron-browser-appdata-wf0oj4vd\\user-data\\data\\browser-screenshots\\browser-1798251831.png",
-    "savedPath": "C:\\Users\\10\\AppData\\Local\\Temp\\nf-electron-browser-appdata-wf0oj4vd\\user-data\\data\\browser-screenshots\\browser-1798251831.png",
+    "savedText": "Saved: C:\\Users\\10\\AppData\\Local\\Temp\\nf-electron-browser-appdata-bt5ftvhy\\user-data\\data\\browser-screenshots\\browser-1798275761.png",
+    "savedPath": "C:\\Users\\10\\AppData\\Local\\Temp\\nf-electron-browser-appdata-bt5ftvhy\\user-data\\data\\browser-screenshots\\browser-1798275761.png",
     "viewportRect": {
       "width": 1494.4000244140625,
       "height": 685,
@@ -46,17 +46,17 @@
       "height": 1080,
       "x": 960,
       "y": 972,
-      "brightness": 304,
-      "bytes": 366621
+      "brightness": 86,
+      "bytes": 100426
     },
-    "backUrl": "http://127.0.0.1:49595/browser-fixture.html",
-    "forwardUrl": "http://127.0.0.1:49595/browser-fixture-2.html",
-    "backAgainUrl": "http://127.0.0.1:49595/browser-fixture.html"
+    "backUrl": "http://127.0.0.1:63723/browser-fixture.html",
+    "forwardUrl": "http://127.0.0.1:63723/browser-fixture-2.html",
+    "backAgainUrl": "http://127.0.0.1:63723/browser-fixture.html"
   },
   "saved_bytes": 366140,
-  "fullscreen_screenshot_bytes": 366621,
+  "fullscreen_screenshot_bytes": 100426,
   "exit_code": 1,
-  "fixture_url": "http://127.0.0.1:49595/browser-fixture.html",
+  "fixture_url": "http://127.0.0.1:63723/browser-fixture.html",
   "appdata_isolated": true,
   "host_screenshot": "docs/screenshots/v2-16-electron-browser.png"
 }

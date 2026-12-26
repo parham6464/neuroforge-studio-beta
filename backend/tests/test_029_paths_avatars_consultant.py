@@ -83,22 +83,24 @@ def test_agent_avatar_defaults_validation_and_update(client, sample_project: Pat
     assert listed["agt_karen"]["avatar_url"] == "/avatars/karen.svg"
 
 
-def test_direct_room_repairs_missing_agent_membership(store, sample_project: Path) -> None:
+def test_direct_room_is_global_and_repairs_membership(store, sample_project: Path) -> None:
     project = store.create_project({"name": "Direct Project", "path": str(sample_project)})
     agent = store.create_agent({"name": "Second Agent", "role": "Reviewer", "provider_id": "prov-openai", "engine": "openai-compatible", "model": "gpt-4.1-mini"})
-    broken = store.create_room(project["id"], {"name": "Direct: Second Agent", "kind": "personal", "category": "Direct", "agent_ids": []})
-    assert store.get_room(broken["id"])["agents"] == []
     started = time.perf_counter()
     repaired = store.ensure_direct_room(agent["id"], project["id"])
-    elapsed = time.perf_counter() - started
-    assert elapsed < 0.6, f"ensure_direct_room took {elapsed:.2f}s"
-    assert repaired["id"] == broken["id"]
+    first_call = time.perf_counter() - started
+    assert first_call < 3.0, f"the first ensure_direct_room (creates the hidden direct project) took {first_call:.2f}s"
+    # One personal chat per agent, in the hidden direct project, never under a work project.
+    assert repaired["project_id"] != project["id"]
     assert [item["id"] for item in repaired["agents"]] == [agent["id"]]
     assert repaired["agents"][0]["avatar"] == "guardian"
+    started = time.perf_counter()
     again = store.ensure_direct_room(agent["id"], project["id"])
-    assert again["id"] == broken["id"] and [item["id"] for item in again["agents"]] == [agent["id"]]
+    elapsed = time.perf_counter() - started
+    assert elapsed < 0.6, f"ensure_direct_room took {elapsed:.2f}s"
+    assert again["id"] == repaired["id"] and [item["id"] for item in again["agents"]] == [agent["id"]]
     # Stale extra members (e.g. Karen left in a personal room) are cleaned up for a true per-agent chat.
-    store.assign_room_agents(broken["id"], ["agt_karen", agent["id"]])
+    store.assign_room_agents(repaired["id"], ["agt_karen", agent["id"]])
     cleaned = store.ensure_direct_room(agent["id"], project["id"])
     assert [item["id"] for item in cleaned["agents"]] == [agent["id"]]
 

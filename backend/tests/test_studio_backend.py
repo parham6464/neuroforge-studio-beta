@@ -240,10 +240,12 @@ def test_agent_control_subagent_visibility_and_honesty(store) -> None:
         store.delete_agent("agt_core")
 
 
-def test_direct_agent_message_and_missing_project(store) -> None:
-    with pytest.raises(ValueError):
-        store.agent_message("agt_core", "hello")
+def test_direct_agent_message_needs_no_project(store) -> None:
+    # Personal chats are not under a project: the first message creates the hidden direct project and the room.
+    sent = store.agent_message("agt_core", "hello")
+    assert sent["room"]["name"] == "Direct: NeuroForge Core"
     assert store.list_projects() == []
+    assert [item["id"] for item in store.list_direct_rooms()] == [sent["room"]["id"]]
 
 
 # ----------------------------------------------------------------- providers

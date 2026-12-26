@@ -3,6 +3,7 @@
 Subcommand contract:
   serve [--host --port --data-dir --token --static-dir]
   version
+  studio <command...>       (Studio CLI: drives the real app over its own API)
   cli <neuroforge args...>
   mcp [--project PATH]
   -m neuroforge <args...>   (intercepted so NeuroForge's MCP server can spawn us)
@@ -76,6 +77,10 @@ def main(argv: list[str] | None = None) -> int:
         return _run_neuroforge_cli(args[1:])
     if args and args[0] == "mcp":
         return _run_mcp(args[1:])
+    if args and args[0] == "studio":
+        from .cli import main as studio_cli_main
+
+        return studio_cli_main(args[1:])
     if args and args[0] in {"version", "--version"}:
         print(__version__)
         return 0

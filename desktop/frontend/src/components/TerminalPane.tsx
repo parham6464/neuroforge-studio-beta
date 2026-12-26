@@ -5,6 +5,14 @@ import '@xterm/xterm/css/xterm.css';
 import { PlugZap, RotateCw, Square } from 'lucide-react';
 import { TOKEN } from '../lib/api';
 
+// Latin runs (commands, paths, Ctrl+C) inside a Persian sentence are isolated LTR so the browser does not
+// reorder them with the surrounding right-to-left text.
+function renderHint(text: string) {
+  return text.split(/([A-Za-z0-9][A-Za-z0-9 ._\-/:\\+()'"=*?%#~@$&|,<>\[\]]*)/g).map((part, index) => (
+    /^[A-Za-z0-9]/.test(part) ? <code key={index} dir="ltr">{part}</code> : <span key={index}>{part}</span>
+  ));
+}
+
 export function TerminalPane({ projectId, active = true }: { projectId: string; active?: boolean }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
@@ -16,6 +24,7 @@ export function TerminalPane({ projectId, active = true }: { projectId: string; 
   const [status, setStatus] = useState<'connecting' | 'ready' | 'closed' | 'error'>('connecting');
   const [nonce, setNonce] = useState(0);
   const [cwd, setCwd] = useState('');
+  const [hint, setHint] = useState('');
   const [busy, setBusy] = useState(false);
 
   const sendInterrupt = useCallback(() => {
@@ -53,6 +62,7 @@ export function TerminalPane({ projectId, active = true }: { projectId: string; 
     bufferRef.current = '';
     historyIndexRef.current = -1;
     setBusy(false);
+    setHint('');
     setStatus('connecting');
     const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
     const ws = new WebSocket(`${proto}://${window.location.host}/api/projects/${projectId}/terminal?token=${encodeURIComponent(TOKEN)}`);
@@ -74,9 +84,12 @@ export function TerminalPane({ projectId, active = true }: { projectId: string; 
         } else if (data.type === 'ready') {
           setCwd(String(data.cwd || ''));
           setStatus('ready');
-          term.write(`\x1b[36m✓ ${String(data.note || 'Terminal connected')}\x1b[0m\r\n\x1b[90m${data.cwd || ''} · ${data.shell || ''}\x1b[0m\r\n\r\n`);
+          // xterm cannot reorder right-to-left text, so the terminal itself only ever gets ASCII; the
+          // Persian hint is rendered as HTML under the header (see .nf-term-hint).
+          setHint(String(data.note || ''));
+          term.write(`\x1b[36m✓ Terminal connected\x1b[0m\r\n\x1b[90m${data.cwd || ''} · ${data.shell || ''}\x1b[0m\r\n\r\n`);
         } else if (data.type === 'exit') {
-          term.write('\r\n\x1b[33m[نشست ترمینال بسته شد — Reconnect را بزن]\x1b[0m\r\n');
+          term.write('\r\n\x1b[33m[terminal session closed - press Reconnect]\x1b[0m\r\n');
           setStatus('closed');
           setBusy(false);
         }
@@ -216,6 +229,11 @@ export function TerminalPane({ projectId, active = true }: { projectId: string; 
           {status === 'closed' || status === 'error' ? <PlugZap size={13} /> : <RotateCw size={13} />} Reconnect
         </button>
       </div>
+      {hint && (
+        <div className="nf-term-hint" dir="rtl" data-testid="terminal-hint">
+          {renderHint(hint)}
+        </div>
+      )}
       <div className="nf-term-host" ref={hostRef} data-testid="terminal-host" />
     </div>
   );

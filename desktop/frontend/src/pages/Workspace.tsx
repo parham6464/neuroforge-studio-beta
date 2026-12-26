@@ -13,6 +13,7 @@ import {
   MessageSquarePlus,
   Network,
   PanelRight,
+  Pencil,
   Plus,
   Search,
   Send,
@@ -22,7 +23,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { del, formatError, get, post } from '../lib/api';
+import { del, formatError, get, patch, post } from '../lib/api';
 import { formatWhen, initials } from '../lib/format';
 import type { Agent, Message, Project, Room, Run } from '../lib/types';
 import { useStudio, useStudioEvent } from '../state/StudioContext';
@@ -76,6 +77,9 @@ export function WorkspacePage() {
     setSelectedProjectId,
     agents,
     refreshAgents,
+    directRooms,
+    refreshDirectRooms,
+    upsertDirectRoom,
     refreshProjects,
     pendingRoomId,
     pendingAgentId,
@@ -125,6 +129,10 @@ export function WorkspacePage() {
   const [roomForm, setRoomForm] = useState({ name: '', kind: 'team', category: 'General', agent_ids: ['agt_karen'] as string[] });
   const [roomBusy, setRoomBusy] = useState(false);
   const [roomError, setRoomError] = useState('');
+  const [renameTarget, setRenameTarget] = useState<{ id: string; name: string } | null>(null);
+  const [renameValue, setRenameValue] = useState('');
+  const [renameBusy, setRenameBusy] = useState(false);
+  const [renameError, setRenameError] = useState('');
   const [welcomeText, setWelcomeText] = useState('');
   const [welcomeBusy, setWelcomeBusy] = useState(false);
   const [projectFiles, setProjectFiles] = useState<Array<{ path: string; size: number; dir: string }>>([]);
@@ -161,7 +169,13 @@ export function WorkspacePage() {
     }
   }, []);
 
-  const allRooms = useMemo(() => Object.values(roomsByProject).flat(), [roomsByProject]);
+  const directRoomIds = useMemo(() => new Set(directRooms.map((room) => room.id)), [directRooms]);
+  const allRooms = useMemo(() => {
+    const byId = new Map<string, Room>();
+    for (const room of Object.values(roomsByProject).flat()) byId.set(room.id, room);
+    for (const room of directRooms) byId.set(room.id, room);
+    return Array.from(byId.values());
+  }, [roomsByProject, directRooms]);
   const recentRooms = useMemo(
     () => [...allRooms].sort((a, b) => String(b.last_message_at || b.created_at || '').localeCompare(String(a.last_message_at || a.created_at || ''))).slice(0, 6),
     [allRooms],
@@ -227,7 +241,7 @@ export function WorkspacePage() {
 
   const addTabForRoom = useCallback(
     (room: Room) => {
-      const tab: WorkspaceTab = { id: room.id, roomId: room.id, label: room.name, projectName: room.project_name };
+      const tab: WorkspaceTab = { id: room.id, roomId: room.id, label: room.name, projectName: directRoomIds.has(room.id) ? 'چت شخصی' : room.project_name };
       setOpenTabs((current) => {
         const existing = current.filter((item) => item.roomId !== room.id);
         const next = [...existing, tab].slice(-8);
@@ -239,14 +253,17 @@ export function WorkspacePage() {
         return next;
       });
     },
-    [],
+    [directRoomIds],
   );
 
   const activateRoom = useCallback(
     async (room: Room, options: { addTab?: boolean; revealAgent?: boolean } = {}) => {
       setActiveRoom(room.id);
-      setSelectedProjectId(room.project_id);
-      setExpandedProjects((current) => ({ ...current, [room.project_id]: true }));
+      const isDirect = directRoomIds.has(room.id);
+      if (!isDirect) {
+        setSelectedProjectId(room.project_id);
+        setExpandedProjects((current) => ({ ...current, [room.project_id]: true }));
+      }
       if (options.addTab !== false) addTabForRoom(room);
       setTreeOpen(false);
       setOptimisticAgent(null);
@@ -264,31 +281,23 @@ export function WorkspacePage() {
         setSelectedAgentId('');
       }
     },
-    [addTabForRoom, setActiveRoom, setSelectedProjectId],
+    [addTabForRoom, directRoomIds, setActiveRoom, setSelectedProjectId],
   );
 
-  const upsertRoom = useCallback((room: Room) => {
-    setRoomsByProject((current) => {
-      const list = current[room.project_id] || [];
-      const exists = list.some((item) => item.id === room.id);
-      return { ...current, [room.project_id]: exists ? list.map((item) => (item.id === room.id ? room : item)) : [...list, room] };
-    });
-  }, []);
-
   const ensureAgentRoom = useCallback(
-    async (agentId: string, projectId?: string): Promise<Room | null> => {
+    async (agentId: string): Promise<Room | null> => {
       try {
-        // Immediately show the returned room; sync project metadata in the background.
-        const room = await post<Room>(`/api/agents/${agentId}/room`, { project_id: projectId || selectedProjectId || projects[0]?.id || undefined });
-        upsertRoom(room);
-        void refreshProjects();
+        // Personal chats are global: the backend returns the agent's single personal room, outside every project.
+        const room = await post<Room>(`/api/agents/${agentId}/room`, {});
+        upsertDirectRoom(room);
+        void refreshDirectRooms();
         return room;
       } catch (err) {
         notify(formatError(err), 'error');
         return null;
       }
     },
-    [notify, projects, refreshProjects, selectedProjectId, upsertRoom],
+    [notify, refreshDirectRooms, upsertDirectRoom],
   );
 
   const openAgentRoom = useCallback(
@@ -297,40 +306,25 @@ export function WorkspacePage() {
       if (!agent) return;
       setSelectedAgentId(agentId);
       setExpandedAgents((current) => ({ ...current, [agentId]: true }));
-      const projectId = activeRoom?.project_id || activeProject?.id || selectedProjectId || projects[0]?.id || '';
-      const cached = allRooms.find(
-        (room) => room.kind === 'personal' && room.project_id === projectId
-          && (room.name === `Direct: ${agent.name}` || (room.agents.length === 1 && room.agents[0]?.id === agentId)),
-      );
+      const cached = directRooms.find((room) => room.agents.length === 1 && room.agents[0]?.id === agentId);
       if (cached) {
         setOptimisticAgent(null);
         void activateRoom(cached, { revealAgent: true });
-        if (cached.agents.length !== 1 || cached.agents[0]?.id !== agentId) {
-          void post<Room>(`/api/agents/${agentId}/room`, { project_id: projectId }).then((room) => upsertRoom(room)).catch(() => undefined);
-        }
         return;
       }
-      setOptimisticAgent({ agent, projectId });
+      setOptimisticAgent({ agent, projectId: '' });
       try {
-        const room = await post<Room>(`/api/agents/${agentId}/room`, { project_id: projectId || undefined });
-        upsertRoom(room);
-        setActiveRoom(room.id);
-        setSelectedProjectId(room.project_id);
-        setExpandedProjects((current) => ({ ...current, [room.project_id]: true }));
-        addTabForRoom(room);
-        setSelectedAgentId(agentId);
-        setExpandedAgents((current) => ({ ...current, [agentId]: true }));
-        setSidebarTab('agents');
-        try { window.localStorage.setItem('nf.v2.sidebar_tab', 'agents'); } catch { /* ignore */ }
-        setTreeOpen(false);
+        const room = await post<Room>(`/api/agents/${agentId}/room`, {});
+        upsertDirectRoom(room);
+        void refreshDirectRooms();
+        await activateRoom(room, { revealAgent: true });
         setOptimisticAgent(null);
-        void refreshProjects();
       } catch (err) {
         setOptimisticAgent(null);
         notify(formatError(err), 'error');
       }
     },
-    [activateRoom, activeProject?.id, activeRoom?.project_id, addTabForRoom, agents, allRooms, notify, projects, refreshProjects, selectedProjectId, setActiveRoom, setSelectedProjectId, upsertRoom],
+    [activateRoom, agents, directRooms, notify, refreshDirectRooms, upsertDirectRoom],
   );
 
   const openRoomById = useCallback(async (roomId: string): Promise<boolean> => {
@@ -670,7 +664,7 @@ export function WorkspacePage() {
     if (!content || welcomeBusy) return;
     setWelcomeBusy(true);
     try {
-      const room = await ensureAgentRoom('agt_karen', selectedProjectId || undefined);
+      const room = await ensureAgentRoom('agt_karen');
       if (!room) return;
       setWelcomeText('');
       await activateRoom(room);
@@ -721,6 +715,27 @@ export function WorkspacePage() {
     setRoomError('');
     setRoomForm({ name: '', kind: 'team', category: 'General', agent_ids: ['agt_karen'] });
     setRoomModal({ projectId });
+  };
+
+  const saveRename = async () => {
+    if (!renameTarget) return;
+    const next = renameValue.trim();
+    if (!next) {
+      setRenameError('نام پروژه نمی‌تواند خالی باشد.');
+      return;
+    }
+    setRenameBusy(true);
+    setRenameError('');
+    try {
+      const updated = await patch<Project>(`/api/projects/${renameTarget.id}`, { name: next });
+      await refreshProjects();
+      notify(`نام پروژه از «${renameTarget.name}» به «${updated.name}» تغییر کرد.`, 'ok');
+      setRenameTarget(null);
+    } catch (err) {
+      setRenameError(formatError(err));
+    } finally {
+      setRenameBusy(false);
+    }
   };
 
   const createRoom = async () => {
@@ -799,18 +814,9 @@ export function WorkspacePage() {
   };
 
   const normalizedQuery = sidebarQuery.trim().toLowerCase();
-  const isPersonalRoom = (room: Room) => room.kind === 'personal' || room.category === 'Direct';
-  const preferredDirectProject = activeRoom?.project_id || selectedProjectId;
-  const directRoomMap = new Map<string, Room>();
-  for (const list of Object.values(roomsByProject)) {
-    for (const room of list) {
-      if (!isPersonalRoom(room)) continue;
-      const key = room.agents?.[0]?.id || room.name;
-      const existing = directRoomMap.get(key);
-      if (!existing || (room.project_id === preferredDirectProject && existing.project_id !== preferredDirectProject)) directRoomMap.set(key, room);
-    }
-  }
-  const allDirectRooms = Array.from(directRoomMap.values()).sort((a, b) => a.name.localeCompare(b.name, 'fa'));
+  const isPersonalRoom = (room: Room) => directRoomIds.has(room.id) || room.kind === 'personal' || room.category === 'Direct';
+  // Personal chats come from the backend's global list: one room per agent, outside every project.
+  const allDirectRooms = [...directRooms].sort((a, b) => a.name.localeCompare(b.name, 'fa'));
   const visibleDirectRooms = normalizedQuery ? allDirectRooms.filter((room) => `${room.name} ${(room.agents || []).map((item) => item.name).join(' ')}`.toLowerCase().includes(normalizedQuery)) : allDirectRooms;
   const filteredAgents = agentList.filter((agent) => !normalizedQuery || `${agent.name} ${agent.role} ${agent.model || ''} ${agent.engine}`.toLowerCase().includes(normalizedQuery));
   const filteredProjects = projects.filter((project) => {
@@ -873,7 +879,7 @@ export function WorkspacePage() {
                   const childrenCount = allChildren.length;
                   const working = agent.status === 'working';
                   const folderOpen = expandedAgents[agent.id] ?? (active || Boolean(agent.super_agent));
-                  const personalRoom = allRooms.find((room) => room.kind === 'personal' && room.project_id === (activeRoom?.project_id || selectedProjectId) && (room.name === `Direct: ${agent.name}` || (room.agents.length === 1 && room.agents[0]?.id === agent.id)));
+                  const personalRoom = directRooms.find((room) => room.agents.length === 1 && room.agents[0]?.id === agent.id);
                   return (
                     <div key={agent.id} className={`ws-agent-folder ${folderOpen ? 'open' : ''} ${active ? 'active' : ''}`} data-agent-folder={agent.id}>
                       <div className="ws-agent-folder-head">
@@ -945,7 +951,7 @@ export function WorkspacePage() {
                     {recentRooms.filter((room) => !normalizedQuery || `${room.name} ${room.project_name || ''}`.toLowerCase().includes(normalizedQuery)).map((room) => (
                       <button type="button" key={`recent-${room.id}`} className={`ws-recent-row ${room.id === activeRoomId ? 'active' : ''}`} onClick={() => void activateRoom(room)} title={`${room.project_name || ''} / ${room.name}`}>
                         <span className="ws-recent-icon">{roomIcon(room.kind)}</span>
-                        <span className="grow"><strong className="truncate">{room.name}</strong><small className="truncate">{room.project_name || room.category}</small></span>
+                        <span className="grow"><strong className="truncate">{room.name}</strong><small className="truncate">{directRoomIds.has(room.id) ? 'چت شخصی' : room.project_name || room.category}</small></span>
                         <small className="ws-recent-time">{formatWhen(room.last_message_at || room.created_at)}</small>
                       </button>
                     ))}
@@ -1002,6 +1008,14 @@ export function WorkspacePage() {
                         aria-label={`Infinity Learning for ${project.name}`}
                       ><InfinityIcon size={14} /></button>
                       <button type="button" className="nf-mini-icon" onClick={() => openNewRoomModal(project.id)} title={`New room in ${project.name}`} aria-label={`New room in ${project.name}`}><Plus size={13} /></button>
+                      <button
+                        type="button"
+                        className="nf-mini-icon ws-project-rename-btn"
+                        onClick={() => { setRenameError(''); setRenameValue(project.name); setRenameTarget({ id: project.id, name: project.name }); }}
+                        title={`تغییر نام پروژه ${project.name}`}
+                        aria-label={`Rename ${project.name}`}
+                        data-project-rename={project.id}
+                      ><Pencil size={13} /></button>
                     </div>
                     {expanded && (
                       <div className="ws-project-rooms">
@@ -1122,7 +1136,7 @@ export function WorkspacePage() {
                   <strong>{activeRoom.kind === 'personal' && activeRoom.agents.length === 1 ? `چت اختصاصی ${activeRoom.agents[0].name}` : activeRoom.name}</strong>
                   <small>
                     {activeRoom.agents[0]?.role ? `${activeRoom.agents[0].role} · ` : ''}
-                    {activeRoom.project_name} · {activeRoom.agents.length === 1 ? 'چت شخصی' : `${activeRoom.agents.length} agents`}
+                    {directRoomIds.has(activeRoom.id) ? 'چت شخصی' : `${activeRoom.project_name} · ${activeRoom.agents.length === 1 ? 'چت شخصی' : `${activeRoom.agents.length} agents`}`}
                     {activeRoom.agents[0]?.status === 'working' && <span className="agent-live-label"> · در حال کار…</span>}
                   </small>
                 </div>
@@ -1218,7 +1232,7 @@ export function WorkspacePage() {
                   }}
                 />
                 <div className="ws-welcome-tools">
-                  <button type="button" className="nf-icon-btn" onClick={() => { if (projects.length) { const room = ensureAgentRoom('agt_karen', selectedProjectId || undefined); void room.then((r) => { if (r) { void activateRoom(r); notify('Karen room opened. Attach any file from the chat composer.', 'info'); } }); } }} title="Open Karen room to attach files" aria-label="Open Karen room to attach files"><FolderPlus size={17} /></button>
+                  <button type="button" className="nf-icon-btn" onClick={() => { if (projects.length) { const room = ensureAgentRoom('agt_karen'); void room.then((r) => { if (r) { void activateRoom(r); notify('Karen room opened. Attach any file from the chat composer.', 'info'); } }); } }} title="Open Karen room to attach files" aria-label="Open Karen room to attach files"><FolderPlus size={17} /></button>
                   <button type="button" className={`nf-icon-btn nf-mic-btn ${voice.recording ? 'recording' : ''} ${voice.transcribing ? 'busy' : ''}`} onClick={() => void welcomeMic()} disabled={voice.transcribing} aria-label={voice.recording ? 'Stop recording and send' : 'Talk to Karen'}>
                     {voice.recording ? <X size={16} /> : <Bot size={17} />}
                   </button>
@@ -1400,6 +1414,23 @@ export function WorkspacePage() {
         <p className="text-sm" style={{ marginTop: 0 }}>
           روم <strong>{roomDeleteTarget?.name}</strong> و پیام‌ها، تسک‌های اجرا و پیوست‌های همان روم از دیتابیس Studio حذف می‌شوند. فایل‌های پروژه روی دیسک دست‌نخورده می‌مانند. این کار قابل بازگشت نیست.
         </p>
+      </Modal>
+
+      <Modal
+        open={Boolean(renameTarget)}
+        onClose={() => { if (!renameBusy) setRenameTarget(null); }}
+        title="تغییر نام پروژه"
+        footer={
+          <>
+            <Button onClick={() => setRenameTarget(null)} disabled={renameBusy}>انصراف</Button>
+            <Button variant="accent" onClick={() => void saveRename()} loading={renameBusy} data-testid="project-rename-save">ذخیرهٔ نام</Button>
+          </>
+        }
+      >
+        <ErrorNotice message={renameError} onDismiss={() => setRenameError('')} />
+        <Field label="نام جدید" hint="فقط نام نمایشی عوض می‌شود؛ پوشهٔ پروژه روی دیسک دست‌نخورده می‌ماند.">
+          <input className="input" value={renameValue} onChange={(event) => setRenameValue(event.target.value)} autoFocus data-testid="project-rename-input" onKeyDown={(event) => { if (event.key === 'Enter') void saveRename(); }} />
+        </Field>
       </Modal>
 
       {agentMenu && <AgentContextMenu agentId={agentMenu.agentId} x={agentMenu.x} y={agentMenu.y} onClose={() => setAgentMenu(null)} />}

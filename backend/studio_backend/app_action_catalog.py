@@ -77,6 +77,14 @@ _NAME_STOP_RE = re.compile(
     r"(?:^|\s)(?:بساز|بسازیم|بزن|بزنیم|ایجاد|درست\s*کن|درایو|دیسک|پروژه|جدید)(?:\s|$)",
     re.IGNORECASE,
 )
+_NAME_VERB_RE = re.compile(
+    r"(?:^|\s)(?:بساز|بسازیم|بزن|بزنیم|ایجاد|درست\s*کن|راه\s*اندازی|راه‌اندازی|شروع|کن|کنم|کنیم)(?:\s|$)",
+    re.IGNORECASE,
+)
+_GENERIC_NAMES = {
+    "site", "website", "web site", "web app", "app", "application", "software", "project", "new project", "my project", "workspace",
+    "پروژه", "پروژه جدید", "پروژهٔ جدید", "سایت", "سایت اختصاصی", "اپ", "اپلیکیشن", "برنامه", "نرم افزار", "نرم‌افزار", "ورک اسپیس",
+}
 
 
 def _looks_like_location(value: str) -> bool:
@@ -88,14 +96,24 @@ def _looks_like_location(value: str) -> bool:
     return bool(_DRIVE_ANSWER_RE.search(text))
 
 
+def _is_real_name(value: str) -> bool:
+    """A project name is a real name, not a location, a verb phrase or a generic word."""
+    text = str(value or "").strip()
+    if len(text) < 2:
+        return False
+    if _looks_like_location(text) or _NAME_STOP_RE.search(text) or _NAME_VERB_RE.search(text):
+        return False
+    return text.lower() not in _GENERIC_NAMES
+
+
 def sanitize_args(name: str, args: dict[str, Any]) -> dict[str, Any]:
-    """Model-planned project.create must never turn a location answer into the project name."""
+    """Model-planned project.create must never turn a location answer or a phrase into the project name."""
     if name != "project.create" or not isinstance(args, dict):
         return args
     clean = dict(args)
     raw_name = str(clean.get("name") or "").strip()
-    if raw_name and (_looks_like_location(raw_name) or _NAME_STOP_RE.search(raw_name)):
-        if not str(clean.get("drive_root") or "").strip() and not str(clean.get("path") or "").strip():
+    if raw_name and not _is_real_name(raw_name):
+        if _looks_like_location(raw_name) and not str(clean.get("drive_root") or "").strip() and not str(clean.get("path") or "").strip():
             match = _DRIVE_ANSWER_RE.search(raw_name)
             letter = next((group for group in match.groups() if group), "") if match else ""
             if letter:
