@@ -49,12 +49,13 @@ def ai_store(store: StudioStore, sample_project: Path, tmp_path: Path, monkeypat
     store._neuroforge_advisory_for = lambda *args, **kwargs: {"ok": True, "compact": "NF", "mode": "full_engineering", "gate": "INCOMPLETE", "checks": {"plan": True}}
     project = store.create_project({"name": "Portfolio", "path": str(sample_project)})
     room = store.create_room(project["id"], {"name": "Team", "kind": "team", "category": "General", "agent_ids": ["agt_karen"]})
+    direct = store.ensure_direct_room("agt_karen", project["id"])
     workers = [
         store.create_agent({"name": name, "role": role, "provider_id": provider["id"], "engine": "openai-compatible", "model": stub.model, "config": {"instruction": role}})
         for name, role in (("طراح UI/UX", "UI/UX Designer"), ("توسعه‌دهنده بک‌اند", "Backend Developer"), ("مهندس تست", "QA Engineer"))
     ]
     try:
-        yield {"store": store, "stub": stub, "project": project, "room": room, "workers": workers, "provider": provider, "drive_root": drive_root}
+        yield {"store": store, "stub": stub, "project": project, "room": room, "direct": direct, "workers": workers, "provider": provider, "drive_root": drive_root}
     finally:
         stub.stop()
 
@@ -74,7 +75,7 @@ def test_rename_is_a_direct_action_not_a_team_run(ai_store) -> None:
 
 
 def test_create_project_uses_model_name_and_drive(ai_store) -> None:
-    store, stub, room, drive_root = ai_store["store"], ai_store["stub"], ai_store["room"], ai_store["drive_root"]
+    store, stub, room, drive_root = ai_store["store"], ai_store["stub"], ai_store["direct"], ai_store["drive_root"]
     stub.add_rule(r"پروژه بساز", {"mode": "actions", "actions": [{"action": "project.create", "args": {"name": "neuroforge-studio-landing", "drive_root": "D:\\"}, "title": "create"}]})
 
     run, _messages = _turn(store, room, "یه پروژه بساز تو درایو D اسمش neuroforge-studio-landing")
@@ -86,7 +87,7 @@ def test_create_project_uses_model_name_and_drive(ai_store) -> None:
 
 
 def test_location_answer_never_becomes_a_name(ai_store) -> None:
-    store, stub, room = ai_store["store"], ai_store["stub"], ai_store["room"]
+    store, stub, room = ai_store["store"], ai_store["stub"], ai_store["direct"]
     stub.add_rule(r"درایو D", {"mode": "actions", "actions": [{"action": "project.create", "args": {"name": "تو درایو D"}, "title": "create"}]})
 
     run, _messages = _turn(store, room, "یه پروژه بساز تو درایو D")
@@ -98,7 +99,7 @@ def test_location_answer_never_becomes_a_name(ai_store) -> None:
 
 
 def test_model_can_ask_for_a_name_and_use_an_unexpected_answer(ai_store) -> None:
-    store, stub, room = ai_store["store"], ai_store["stub"], ai_store["room"]
+    store, stub, room = ai_store["store"], ai_store["stub"], ai_store["direct"]
     stub.add_rule(r"یه پروژه بساز", {"mode": "ask", "question": "اسم پروژهٔ جدید را چه بگذارم؟"})
 
     run, _messages = _turn(store, room, "یه پروژه بساز")
@@ -142,7 +143,7 @@ def test_management_question_is_answered_not_dispatched(ai_store) -> None:
 
 
 def test_invalid_model_reply_falls_back_to_the_deterministic_planner(ai_store) -> None:
-    store, stub, room = ai_store["store"], ai_store["stub"], ai_store["room"]
+    store, stub, room = ai_store["store"], ai_store["stub"], ai_store["direct"]
     stub.add_rule(r"پروژه بساز", "I am not JSON at all")
 
     run, _messages = _turn(store, room, "یه پروژه بساز به اسم Demo")
@@ -157,7 +158,7 @@ def test_no_model_uses_the_deterministic_path(store: StudioStore, sample_project
     store.db.execute("UPDATE agents SET provider_id = 'prov-neuroforge', model = 'neuroforge' WHERE id = 'agt_karen'")
     store.db.execute("UPDATE agents SET config_json = ? WHERE id = 'agt_karen'", ('{"builtin": true, "super": true, "persona": "karen", "brain_provider_id": "prov-neuroforge"}',))
     project = store.create_project({"name": "Portfolio", "path": str(sample_project)})
-    room = store.create_room(project["id"], {"name": "Team", "kind": "team", "category": "General", "agent_ids": ["agt_karen"]})
+    room = store.ensure_direct_room("agt_karen", project["id"])
 
     run, _messages = _turn(store, room, "یه پروژه بساز به اسم Demo")
 

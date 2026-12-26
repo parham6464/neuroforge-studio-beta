@@ -270,15 +270,21 @@ def scenario_management(ctx: ScenarioContext) -> None:
     ctx.check("model_rename_used_the_planner", bool(ctx.stub.calls_of("planner")))
 
     ctx.stub.add_rule(r"پروژه بساز", {"mode": "actions", "actions": [{"action": "project.create", "args": {"name": "scenario-landing", "drive_root": "D:\\"}, "title": "create"}]})
-    ctx.chat(room["id"], "یه پروژه بساز تو درایو D اسمش scenario-landing")
+    direct = ctx.client.request("POST", "/api/agents/agt_karen/room", {"project_id": ctx.project["id"]})
+    ctx.chat(direct["id"], "یه پروژه بساز تو درایو D اسمش scenario-landing")
     created = [item for item in ctx.client.request("GET", "/api/projects") if item["name"] == "scenario-landing"]
     ctx.check("model_create_uses_name_and_drive", len(created) == 1 and Path(created[0]["path"]).parent == ctx.drive_root.resolve(), json.dumps(created, ensure_ascii=False)[:300])
 
     ctx.stub.add_rule(r"تو درایو D", {"mode": "actions", "actions": [{"action": "project.create", "args": {"name": "تو درایو D"}, "title": "create"}]})
-    report = ctx.chat(room["id"], "یه پروژه بساز تو درایو D")
+    report = ctx.chat(direct["id"], "یه پروژه بساز تو درایو D")
     names = [item["name"] for item in ctx.client.request("GET", "/api/projects")]
     ctx.check("location_is_never_a_project_name", "تو درایو D" not in names, names)
     ctx.check("location_asks_for_the_real_name", any("اسم" in str(item.get("prompt") or "") for item in report["interactions"]), json.dumps(report["interactions"], ensure_ascii=False)[:300])
+
+    ctx.stub.add_rule(r"پروژهٔ ممنوع", {"mode": "actions", "actions": [{"action": "project.create", "args": {"name": "blocked-room-project"}, "title": "create"}]})
+    report = ctx.chat(room["id"], "یه پروژهٔ ممنوع برای این اتاق بساز")
+    names = [item["name"] for item in ctx.client.request("GET", "/api/projects")]
+    ctx.check("project_create_blocked_in_project_room", "blocked-room-project" not in names and any("چت شخصی" in str(item.get("content") or "") for item in report["messages"]), names)
 
     ctx.stub.add_rule(r"چرا بین بقیه پخش", {"mode": "answer", "reply": "حق با شماست؛ تغییر نام یک کار مستقیم است و نباید بین ایجنت‌ها پخش شود."})
     report = ctx.chat(room["id"], "اسم پروژه رو گفتم تغییر بده چرا بین بقیه پخش میکنی کار 2 ثانیست")
@@ -333,7 +339,7 @@ def scenario_planner_fallback(ctx: ScenarioContext) -> None:
     """When the model does not answer with a usable decision, the deterministic planner takes over."""
     ctx.stub.clear_rules()
     ctx.stub.add_rule(r".*", "I am not JSON at all")
-    room = _room(ctx, "Fallback")
+    room = ctx.client.request("POST", "/api/agents/agt_karen/room", {"project_id": ctx.project["id"]})
 
     report = ctx.chat(room["id"], "یه پروژه بساز به اسم FallbackDemo")
     names = [item["name"] for item in ctx.client.request("GET", "/api/projects")]

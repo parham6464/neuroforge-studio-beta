@@ -195,38 +195,65 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     let retry: number | undefined;
     let ping: number | undefined;
 
+    // While agents work, events arrive many times per second. Firing an immediate request for every event used to
+    // saturate the backend and the browser's connection pool (pages and chats stopped loading). Coalesce each kind of
+    // refresh: at most one request per kind per window, plus one trailing refresh when more events arrived meanwhile.
+    const timers = new Map<string, number>();
+    const running = new Set<string>();
+    const again = new Set<string>();
+    const schedule = (kind: string, run: () => Promise<void>, delay: number) => {
+      if (running.has(kind)) {
+        again.add(kind);
+        return;
+      }
+      if (timers.has(kind)) return;
+      timers.set(
+        kind,
+        window.setTimeout(() => {
+          timers.delete(kind);
+          running.add(kind);
+          void Promise.resolve(run())
+            .catch(() => undefined)
+            .finally(() => {
+              running.delete(kind);
+              if (again.delete(kind) && !closed) schedule(kind, run, 250);
+            });
+        }, delay),
+      );
+    };
+
     const refreshForEvent = (event: { type: string; payload: any }) => {
       const type = event.type;
       if (type === 'timeline' || type === 'message.created' || type === 'agent.reply') {
-        void refreshTimeline();
+        schedule('timeline', refreshTimeline, 700);
       }
       if (type === 'message.created' || type === 'dispatch.error') {
-        void refreshAgents();
-        void refreshDirectRooms();
+        schedule('agents', refreshAgents, 450);
+        schedule('directRooms', refreshDirectRooms, 1000);
       }
       if (type === 'agents.changed' || type === 'agent.reply') {
-        void refreshAgents();
-        void refreshDashboard();
-        void refreshDirectRooms();
+        schedule('agents', refreshAgents, 350);
+        schedule('dashboard', refreshDashboard, 1400);
+        schedule('directRooms', refreshDirectRooms, 1000);
       }
       if (type === 'projects.changed' || type === 'rooms.changed' || type === 'interaction.created' || type === 'interaction.updated') {
-        void refreshProjects();
-        void refreshDashboard();
-        void refreshDirectRooms();
+        schedule('projects', refreshProjects, 400);
+        schedule('dashboard', refreshDashboard, 1400);
+        schedule('directRooms', refreshDirectRooms, 1000);
       }
       if (type === 'run.updated' || type === 'message.created' || type === 'agent.retry') {
-        void refreshDashboard();
+        schedule('dashboard', refreshDashboard, 1400);
       }
       if (type === 'providers.changed' || type === 'audit.created' || type === 'approvals.changed' || type === 'karen.brain_updated') {
-        void refreshProviders();
-        void refreshAgents();
-        void refreshDashboard();
+        schedule('providers', refreshProviders, 500);
+        schedule('agents', refreshAgents, 400);
+        schedule('dashboard', refreshDashboard, 1400);
       }
       if (type === 'timeline') {
         const timelineType = event.payload?.type || '';
         if (timelineType.startsWith('project.') || timelineType.startsWith('approval.')) {
-          void refreshDashboard();
-          void refreshProjects();
+          schedule('dashboard', refreshDashboard, 1400);
+          schedule('projects', refreshProjects, 400);
         }
       }
     };
@@ -270,6 +297,8 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       closed = true;
       if (retry) window.clearTimeout(retry);
       if (ping) window.clearInterval(ping);
+      timers.forEach((timer) => window.clearTimeout(timer));
+      timers.clear();
       socket?.close();
     };
   }, [refreshTimeline, refreshAgents, refreshDashboard, refreshProjects, refreshProviders, refreshDirectRooms]);

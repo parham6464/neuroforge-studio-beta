@@ -79,7 +79,7 @@ def test_reaper_closes_run_whose_worker_is_gone(store: StudioStore) -> None:
 
 def test_location_answer_is_never_used_as_project_name(store: StudioStore, sample_project: Path) -> None:
     project = store.create_project({"name": "Existing", "path": str(sample_project)})
-    room = store.create_room(project["id"], {"name": "Room", "kind": "team", "category": "General", "agent_ids": ["agt_karen"]})
+    room = store.ensure_direct_room("agt_karen", project["id"])
     before = {item["name"] for item in store.list_projects()}
     result = store._execute_karen_action(
         {"action": "project.create", "args": {"name": "تو درایو D"}},

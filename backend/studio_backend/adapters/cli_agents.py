@@ -9,6 +9,7 @@ advanced override for tests and power users.
 from __future__ import annotations
 
 import atexit
+import base64
 import json
 import os
 import re
@@ -21,12 +22,20 @@ import tempfile
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from .base import AdapterReply, detect_executable, locate_executable, parse_subagent_report, run_configured_command
+from .base import (
+    AdapterReply,
+    _kill_process_tree,
+    detect_executable,
+    locate_executable,
+    parse_subagent_report,
+    run_configured_command,
+)
 
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 CLI_DEFAULTS = {"opencode": "opencode", "claude-code": "claude", "codex": "codex"}
@@ -136,7 +145,8 @@ def discover_models(provider: dict[str, Any], timeout: int = 25) -> list[str]:
     if not executable:
         return []
     try:
-        completed = subprocess.run([executable, "models"], capture_output=True, timeout=timeout, env=os.environ.copy())
+        # --standalone keeps this helper from attaching to (or starting/recovering) the user's shared background service.
+        completed = subprocess.run([executable, "--standalone", "models"], capture_output=True, timeout=timeout, env=os.environ.copy())
     except Exception:
         return []
     output = ANSI_RE.sub("", (completed.stdout or completed.stderr).decode("utf-8", errors="replace"))
@@ -551,28 +561,157 @@ def _clean_server_extra_env(env_extra: dict[str, str] | None) -> dict[str, str]:
     return cleaned
 
 
+_WARM_STATE_FILE = Path(tempfile.gettempdir()) / "neuroforge-studio-opencode-server.json"
+
+
+def _opencode_auth_headers(server: dict[str, Any] | None) -> dict[str, str]:
+    password = str((server or {}).get("password") or "")
+    if not password:
+        return {}
+    token = base64.b64encode(f"opencode:{password}".encode()).decode("ascii")
+    return {"Authorization": f"Basic {token}", "Accept": "application/json"}
+
+
+def _server_base_url(server: dict[str, Any] | None) -> str:
+    if isinstance(server, str):
+        return server.rstrip("/")
+    return str((server or {}).get("url") or "").rstrip("/")
+
+
+def interrupt_opencode_session(server: dict[str, Any] | None, session_id: str) -> bool:
+    """Stop one session's agent loop inside the Studio-owned OpenCode server.
+
+    Killing the ``opencode run`` client is not enough: the session loop lives in the server process and keeps
+    calling the model and running tools (shell, edits, MetaTrader, ...) after the client is gone. Cancel and timeout
+    must interrupt the session itself so a stopped run is really stopped.
+    """
+    base = _server_base_url(server)
+    sid = str(session_id or "").strip()
+    if not base or not sid:
+        return False
+    try:
+        request = urllib.request.Request(
+            f"{base}/api/session/{urllib.parse.quote(sid, safe='')}/interrupt",
+            data=b"{}",
+            headers={"Content-Type": "application/json", **_opencode_auth_headers(server)},
+            method="POST",
+        )
+        with urllib.request.urlopen(request, timeout=6) as response:
+            return 200 <= int(getattr(response, "status", 0) or 0) < 300
+    except Exception:
+        return False
+
+
+def active_opencode_sessions(server: dict[str, Any] | None) -> list[str]:
+    """Session ids whose agent loop is running right now in the Studio-owned OpenCode server."""
+    base = _server_base_url(server)
+    if not base:
+        return []
+    try:
+        request = urllib.request.Request(f"{base}/api/session/active", headers=_opencode_auth_headers(server), method="GET")
+        with urllib.request.urlopen(request, timeout=4) as response:
+            payload = json.loads(response.read().decode("utf-8", errors="replace") or "[]")
+    except Exception:
+        return []
+    if isinstance(payload, dict):
+        items = payload.get("data") or payload.get("sessions") or payload.get("items") or []
+    else:
+        items = payload
+    if not isinstance(items, list):
+        return []
+    result: list[str] = []
+    for item in items:
+        if isinstance(item, str) and item:
+            result.append(item)
+        elif isinstance(item, dict):
+            sid = item.get("id") or item.get("sessionID") or item.get("session_id")
+            if isinstance(sid, str) and sid:
+                result.append(sid)
+    return result
+
+
+def _interrupt_all_sessions(server: dict[str, Any] | None) -> None:
+    for sid in active_opencode_sessions(server):
+        interrupt_opencode_session(server, sid)
+
+
+def _write_warm_state_file(pid: int, port: int) -> None:
+    try:
+        _WARM_STATE_FILE.write_text(json.dumps({"pid": int(pid), "port": int(port), "started_at": time.time()}), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def _clear_warm_state_file() -> None:
+    try:
+        _WARM_STATE_FILE.unlink()
+    except Exception:
+        pass
+
+
+def _process_image_name(pid: int) -> str:
+    if os.name != "nt":
+        return ""
+    try:
+        completed = subprocess.run(["tasklist", "/FI", f"PID eq {int(pid)}", "/FO", "CSV", "/NH"], capture_output=True, timeout=6)
+        output = (completed.stdout or b"").decode("utf-8", errors="replace").strip()
+    except Exception:
+        return ""
+    first = output.splitlines()[0] if output else ""
+    if '"' in first:
+        return first.split('"')[1].lower()
+    return ""
+
+
+def reap_stale_opencode_server() -> bool:
+    """Kill a Studio-owned OpenCode server left behind by a previous backend that died without cleanup."""
+    try:
+        data = json.loads(_WARM_STATE_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        return False
+    try:
+        pid = int(data.get("pid") or 0)
+    except Exception:
+        pid = 0
+    if pid <= 0:
+        _clear_warm_state_file()
+        return False
+    image = _process_image_name(pid)
+    killed = False
+    if image.startswith("opencode") and pid != os.getpid():
+        if os.name == "nt":
+            try:
+                subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=10)
+                killed = True
+            except Exception:
+                pass
+        else:
+            try:
+                os.kill(pid, 15)
+                killed = True
+            except Exception:
+                pass
+    _clear_warm_state_file()
+    return killed
+
+
 def _stop_warm_server_locked() -> None:
     global _WARM_SERVER
     state = _WARM_SERVER
     _WARM_SERVER = None
-    if not state:
-        return
-    proc = state.get("proc")
-    if proc is not None and proc.poll() is None:
-        try:
-            proc.terminate()
-            proc.wait(timeout=2)
-        except Exception:
+    if state:
+        # Stop the agent loops first: killing only the server process can leave its PTY children running.
+        _interrupt_all_sessions(state)
+        proc = state.get("proc")
+        if proc is not None and proc.poll() is None:
+            _kill_process_tree(proc)
+        log_handle = state.get("log")
+        if log_handle is not None:
             try:
-                proc.kill()
+                log_handle.close()
             except Exception:
                 pass
-    log_handle = state.get("log")
-    if log_handle is not None:
-        try:
-            log_handle.close()
-        except Exception:
-            pass
+    _clear_warm_state_file()
 
 
 def reset_opencode_server() -> None:
@@ -612,6 +751,8 @@ def ensure_opencode_server(provider: dict[str, Any], *, cwd: str | None = None, 
             return state
         if state:
             _stop_warm_server_locked()
+        else:
+            reap_stale_opencode_server()
         sock = socket.socket()
         sock.bind(("127.0.0.1", 0))
         port = int(sock.getsockname()[1])
@@ -676,6 +817,7 @@ def ensure_opencode_server(provider: dict[str, Any], *, cwd: str | None = None, 
                     pass
             return None
         _WARM_SERVER = {"proc": proc, "url": url, "port": port, "password": password, "executable": executable, "fingerprint": fingerprint, "log": log_handle, "started_at": time.time()}
+        _write_warm_state_file(proc.pid, port)
         if not _WARM_ATEXIT_REGISTERED:
             _WARM_ATEXIT_REGISTERED = True
             try:
@@ -768,6 +910,16 @@ def respond(
             evidence={"status": "not_executed", "reason": "not_installed" if not detection.get("available") else "command_not_configured", "detection": detection, "executable": executable, "retryable": False},
         )
     # CLI engines work best from the project folder; fall back to a safe temp cwd.
+    captured_session = {"id": str(session_id or "")}
+
+    def _observe(event: dict[str, Any]) -> None:
+        if not captured_session["id"]:
+            sid = event.get("sessionID") or event.get("sessionId") or event.get("session_id")
+            if isinstance(sid, str) and sid:
+                captured_session["id"] = sid
+        if progress is not None:
+            progress(event)
+
     if progress is not None and str(provider.get("kind") or "") == "opencode" and not explicit:
         idle_raw = idle_timeout_seconds if idle_timeout_seconds is not None else provider_config.get("idle_timeout_seconds")
         idle_timeout = _positive_seconds(idle_raw, timeout)
@@ -780,12 +932,17 @@ def respond(
             cwd=project_path,
             timeout=overall_timeout,
             idle_timeout=idle_timeout,
-            on_event=progress,
+            on_event=_observe,
             cancel_event=cancel_event,
             env_overrides=env_overrides or None,
         )
     else:
-        result = run_configured_command(command, prompt, cwd=project_path, timeout=timeout, cancel_event=cancel_event, env_overrides=env_overrides or None)
+        result = run_configured_command(command, prompt, cwd=project_path, timeout=timeout, on_event=_observe, cancel_event=cancel_event, env_overrides=env_overrides or None)
+    # A cancelled or timed-out client is not enough for OpenCode: the agent loop lives in the warm server and keeps
+    # calling the model and running tools after the client is gone. Interrupt the session itself so "stopped in
+    # Studio" also means stopped in OpenCode (and for every other CLI engine the process-tree kill above is final).
+    if warm_server is not None and not result.get("ok") and captured_session["id"]:
+        interrupt_opencode_session(warm_server, str(captured_session["id"]))
     output = result.get("output") or ""
     text, new_session, parse_error = _parse_output(output)
     raw_output = ANSI_RE.sub("", output).strip()

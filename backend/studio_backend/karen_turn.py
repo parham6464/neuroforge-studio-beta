@@ -37,7 +37,8 @@ Hard rules
 - Renaming, editing, listing, deleting or stopping something in the app is NEVER "work" or "team"; it is "actions" (or "ask" when the target is unclear).
 - A question about why or how something happened is "answer", never "team".
 - Use "team" only when the user asks for the team / all agents / a professional team, or when the work clearly needs several specialties. Never add agents for a rename or a one-line edit.
-- project.create: "name" is the real name the user asked for. A drive or folder belongs in "drive_root" (for example "D:\\\\") or "path", never in "name". If the user gave no name, use "ask".
+- project.create: "name" is the real name the user asked for. A drive or folder belongs in "drive_root" (for example "D:\\\\") or "path", never in "name". If the user gave no name, use "ask". project.create is ONLY allowed when state.can_create_project is true (Karen's own personal chat). In any project room NEVER use project.create: say briefly that a new project can only be created in Karen's personal chat.
+- project_chats in the state is the latest conversation of the project rooms; use it to know what agents and the user discussed there even when the user talks to you in your personal chat.
 - project.update: "project_id" must be an existing project id from the state and "name" is the new name.
 - When the message ends with "— پاسخ من: X", X is the user's answer to the question in "pending_question"; combine it with the original request and decide again. An unexpected answer is still an answer: interpret it, do not reject it.
 - Never claim in "reply" that something was done; the app reports the real result of each action.
@@ -59,10 +60,12 @@ def build_prompt(state: dict[str, Any], message: str, language: str = "fa") -> t
         "language": language,
         "current_room": state.get("current_room") or {},
         "current_project_id": state.get("current_project_id") or "",
+        "can_create_project": bool(state.get("can_create_project")),
         "projects": state.get("projects") or [],
         "agents": state.get("agents") or [],
         "rooms": state.get("rooms") or [],
         "recent_conversation": state.get("recent_conversation") or [],
+        "project_chats": state.get("project_chats") or [],
         "pending_question": state.get("pending_question"),
         "answered_questions": state.get("answered_questions") or [],
     }

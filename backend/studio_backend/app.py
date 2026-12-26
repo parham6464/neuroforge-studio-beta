@@ -44,7 +44,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         store.bus.bind_loop(asyncio.get_running_loop())
-        yield
+        try:
+            store.recover_orphaned_cli_processes()
+        except Exception:
+            pass
+        try:
+            yield
+        finally:
+            try:
+                store.shutdown_background_work()
+            except Exception:
+                pass
 
     app = FastAPI(title="NeuroForge Studio Beta", version=__version__, docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json", lifespan=lifespan)
     app.state.store = store

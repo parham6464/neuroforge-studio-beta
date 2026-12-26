@@ -76,6 +76,10 @@ INTERNAL_AGENT_IDS = frozenset({"agt_core", "agt_reviewer", "agt_scout"})
 KAREN_DEFAULT_BRAIN = "opencode-go/deepseek-v4.1-flash"
 _TEAM_META_LOCK = threading.RLock()
 SHARED_MEMORY_SCOPE = "__shared__"
+_PROJECT_CREATE_ONLY_PERSONAL = {
+    "fa": "پروژهٔ جدید را فقط از چت شخصی خودم (کارن) می‌سازم؛ از داخل اتاق‌های پروژه پروژهٔ تازه‌ای ساخته نمی‌شود. اگر پروژهٔ جدیدی می‌خواهی، در چت شخصی کارن بگو.",
+    "en": "A new project can only be created in my personal chat with Karen, not inside a project room. Ask me in the personal chat for a new project.",
+}
 CONSULTANT_SYSTEM_PROMPT = (
     "You are a senior silent consultant (second opinion) for another AI engineering agent. You never speak to the user. "
     "Review the task and the agent's planned direction before it continues, like a sharp staff engineer asked for a quick second opinion. "
@@ -2384,6 +2388,61 @@ class StudioStore:
         except Exception:
             return True
 
+    def _is_karen_personal_chat(self, room: dict[str, Any] | None) -> bool:
+        """True only for Karen's own personal chat (the global direct project, or a legacy personal room of Karen
+        that the migration / ensure_direct_room adopts): the one place where a new project may be created."""
+        if not isinstance(room, dict):
+            return False
+        if str(room.get("kind") or "") != "personal":
+            return False
+        agents = [str(item.get("id") or "") for item in (room.get("agents") or [])]
+        return agents == [KAREN_ID]
+
+    @staticmethod
+    def _project_create_blocked_text(language: str) -> str:
+        return _PROJECT_CREATE_ONLY_PERSONAL["en" if str(language or "").lower().startswith("en") else "fa"]
+
+    def _project_chat_digest(self, *, exclude_room_id: str = "", max_rooms: int = 8, per_room: int = 4) -> list[dict[str, Any]]:
+        """Recent messages of project rooms so Karen knows what agents are doing there also in her personal chat."""
+        digest: list[dict[str, Any]] = []
+        try:
+            rows = self.db.query(
+                "SELECT r.id, r.name, r.project_id, r.kind, r.category, "
+                "(SELECT MAX(m.created_at) FROM messages m WHERE m.room_id = r.id) AS last_at "
+                "FROM projects_rooms r WHERE r.kind != 'personal' AND COALESCE(r.category, '') != 'Direct' "
+                "ORDER BY (last_at IS NULL), last_at DESC LIMIT ?",
+                (max_rooms + 1,),
+            )
+        except Exception:
+            return digest
+        for row in rows:
+            room_id = str(row["id"] or "")
+            if not room_id or room_id == exclude_room_id:
+                continue
+            try:
+                project = self.db.query_one("SELECT name FROM projects WHERE id = ?", (row["project_id"],))
+                messages = self.list_messages(room_id, limit=per_room)
+            except Exception:
+                continue
+            lines: list[dict[str, str]] = []
+            for item in messages:
+                content = str(item.get("content") or "").strip()
+                if not content:
+                    continue
+                who = "کاربر" if item.get("sender_type") == "user" else str(item.get("sender_name") or item.get("sender_type") or "agent")
+                lines.append({"from": who[:40], "content": content[:260]})
+            if not lines:
+                continue
+            digest.append({
+                "project": str((project or {}).get("name") or ""),
+                "room": str(row["name"] or ""),
+                "kind": str(row["kind"] or ""),
+                "messages": lines,
+            })
+            if len(digest) >= max_rooms:
+                break
+        return digest
+
     def _karen_turn_state(self, room: dict[str, Any], project: dict[str, Any] | None, message: dict[str, Any]) -> dict[str, Any]:
         projects = [{"id": item["id"], "name": item["name"], "path": item.get("path") or "", "category": item.get("category") or ""} for item in self.list_projects()]
         agents = [{"id": item["id"], "name": item["name"], "role": item.get("role") or "", "status": item.get("status") or ""} for item in self.list_agents() if not item.get("internal")]
@@ -2413,10 +2472,12 @@ class StudioStore:
         return {
             "current_room": {"id": room.get("id") or "", "name": room.get("name") or "", "kind": room.get("kind") or "", "category": room.get("category") or ""},
             "current_project_id": (project or {}).get("id") or "",
+            "can_create_project": self._is_karen_personal_chat(room),
             "projects": projects,
             "agents": agents,
             "rooms": rooms[:40],
             "recent_conversation": recent,
+            "project_chats": self._project_chat_digest(exclude_room_id=str(room.get("id") or "")),
             "pending_question": pending,
             "answered_questions": answered[:3],
         }
@@ -2459,6 +2520,15 @@ class StudioStore:
             plan["model"] = model
             plan["provider"] = str(provider.get("name") or "")
             plan["latency_ms"] = int(result.get("latency_ms") or 0)
+            if not self._is_karen_personal_chat(room):
+                # App-side guard: a project is only ever created from Karen's own personal chat, never from a room
+                # that belongs to a project (whatever the model decided).
+                kept = [item for item in plan["actions"] if str(item.get("action") or "") != "project.create"]
+                if len(kept) != len(plan["actions"]):
+                    plan["actions"] = kept
+                    if plan["mode"] == "actions" and not kept:
+                        plan["mode"] = "answer"
+                        plan["reply"] = self._project_create_blocked_text(language)
             if plan["mode"] == "team":
                 agent_ids = self._resolve_team_agent_ids(plan["team"].get("agents") or [])
                 plan["team"]["agent_ids"] = agent_ids
@@ -6436,6 +6506,32 @@ class StudioStore:
                 continue
         return {"ok": True, "cancelled": sorted(set(cancelled))}
 
+    def shutdown_background_work(self) -> None:
+        """Stop every running agent and every Studio-owned CLI process before the backend exits.
+
+        Closing the app must really stop the work: OpenCode runs live in Studio's warm server process, so the
+        server's active sessions are interrupted and its process tree is killed here (Claude Code / Codex runs are
+        process trees too and die with the same backend tree kill from the Electron host).
+        """
+        try:
+            self.cancel_all_runs()
+        except Exception:
+            pass
+        try:
+            shutdown = getattr(cli_agents, "shutdown_opencode_server", None)
+            if callable(shutdown):
+                shutdown()
+        except Exception:
+            pass
+
+    def recover_orphaned_cli_processes(self) -> bool:
+        """On startup, reap a Studio-owned OpenCode server that a crashed previous backend left running."""
+        try:
+            reap = getattr(cli_agents, "reap_stale_opencode_server", None)
+            return bool(reap()) if callable(reap) else False
+        except Exception:
+            return False
+
     def doctor_report(self) -> dict[str, Any]:
         checks: dict[str, dict[str, Any]] = {}
         engine_version = ""
@@ -7565,6 +7661,9 @@ class StudioStore:
             self.delete_env_var(str(row["id"]))
             return {"ok": True, "text": f"کلید `{row['key']}` از Env Vault حذف شد."}
         if name == "project.create":
+            if not self._is_karen_personal_chat(room):
+                # App-side guard, independent of the model: only Karen's personal chat may create a project.
+                return {"ok": True, "text": self._project_create_blocked_text(reply_style.detect_language(original_message or ""))}
             project_name = str(args.get("name") or "").strip()
             raw_path = str(args.get("path") or "").strip()
             drive_root = str(args.get("drive_root") or "").strip()
@@ -12238,27 +12337,15 @@ class StudioStore:
         }
 
     def _opencode_subscription_usage(self) -> dict[str, Any] | None:
-        provider = next((item for item in self.list_providers() if item["kind"] == "opencode"), None)
-        if not provider:
-            return None
-        now_ts = time.time()
-        cached = getattr(self, "_subscription_cache", None)
-        if cached and now_ts - cached.get("at", 0) < 300:
-            return cached.get("value")
-        executable = cli_agents.resolve_executable(provider)
-        value: dict[str, Any] | None = None
-        if executable:
-            try:
-                stats_env = {**os.environ, **cli_agents.opencode_fast_env()}
-                completed = subprocess.run([executable, "stats", "--days", "30", "--json"], capture_output=True, timeout=10, env=stats_env)
-                raw = completed.stdout.decode("utf-8", errors="replace").strip()
-                parsed = json.loads(raw) if raw.startswith("{") else None
-                if isinstance(parsed, dict):
-                    value = self._compact_opencode_stats(parsed)
-            except Exception:
-                value = None
-        self._subscription_cache = {"at": now_ts, "value": value}
-        return value
+        """OpenCode subscription quota is intentionally not queried from here.
+
+        Running ``opencode stats --days 30 --json`` inside the Studio backend talks to the user's *default* OpenCode
+        background service. When that service is unresponsive, the OpenCode CLI "recovers" it and the recovered
+        service resumes sessions that were left busy (for example an old Goal Mode run on another project), which then
+        keeps running tools in the background. Studio must never spawn a CLI that can touch or restart the user's
+        shared OpenCode service; the Usage widget shows Studio's own provider_usage numbers.
+        """
+        return None
 
     @staticmethod
     def _compact_opencode_stats(parsed: dict[str, Any]) -> dict[str, Any]:

@@ -4,6 +4,13 @@ All notable changes to NeuroForge Studio Beta are documented here. The bundled
 NeuroForge engine is the v2 ICM workspace engine (`2.0.0-beta.1`); see
 `runtime/runtime.lock.json`.
 
+## [Unreleased] - 2026-12-26 (Run isolation, real stop, project-creation guard, UI responsiveness)
+
+- **Studio never wakes the user's shared OpenCode service**: the Usage widget's `opencode stats --days 30 --json` call is gone (it could make the OpenCode CLI recover/restart the default background service and resume old busy sessions from other projects, e.g. the runaway trading-bot MetaTrader loops). `opencode models` runs with `--standalone`.
+- **Stop means stop**: cancelling or timing out an OpenCode run interrupts its session inside Studio's own OpenCode server (`POST /api/session/{id}/interrupt`) in addition to killing the CLI process tree; Claude Code and Codex runs die with the same tree kill. Backend shutdown cancels all runs, interrupts active sessions and kills the warm server tree; a stale server from a crashed backend is reaped on the next start.
+- **Projects only from Karen's personal chat**: `project.create` is refused inside project rooms (model-planned, deterministic and executor paths). The turn planner state now includes a digest of project-room chats (`project_chats`) so Karen knows what happened in projects while talking in her personal chat.
+- **UI stays responsive while agents work**: WebSocket-driven refreshes are coalesced per kind (at most one request per window plus one trailing refresh) instead of firing several requests per event.
+
 ## [Unreleased] - 2026-12-26 (AI-first control plane, rename, personal chats, Persian rendering, Studio CLI)
 
 - **Karen's model decides, the app only executes**: every Karen turn first asks the connected model what the message needs (`actions`, `ask`, `answer`, `work`, `team`); the app validates that decision and runs it, and never invents one. A run task shows the decision ("تصمیم‌گیری کارن با مدل"). With no model connected, or an unusable answer, the deterministic planner handles the message exactly as before (`STUDIO_KAREN_AI_FIRST=0` forces the old path).
