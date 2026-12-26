@@ -1,0 +1,48 @@
+{
+  "ok": true,
+  "checks": {
+    "restart_closes_interrupted_run_and_idles_agents": true,
+    "ops_shows_idle_strip_when_nothing_runs": true,
+    "team_run_starts": true,
+    "agents_show_working_while_run_is_active": true,
+    "ops_live_strip_shows_active_run": true,
+    "ops_inspector_shows_working_agents": true,
+    "room_with_history_opens_while_run_is_active": true,
+    "run_finishes": true,
+    "no_agent_is_working_after_the_run": true,
+    "ops_returns_to_idle_after_the_run": true
+  },
+  "errors": [],
+  "notes": {
+    "restart": {
+      "stale_run_status": "cancelled",
+      "working_agents": []
+    },
+    "working_during_run": [
+      "Karen",
+      "Backend Dev",
+      "Frontend Dev"
+    ],
+    "room_open": {
+      "opened": true,
+      "history_visible": true,
+      "run_still_active": true,
+      "api_history": [
+        "یادداشت قدیمی این گفتگو",
+        "پاسخ قبلی کارن در تاریخچه"
+      ]
+    },
+    "working_after_run": []
+  },
+  "screenshots": [
+    "docs/screenshots/v7-01-ops-idle.png",
+    "docs/screenshots/v7-02-ops-live.png",
+    "docs/screenshots/v7-03-room-opened-during-run.png",
+    "docs/screenshots/v7-04-ops-idle-again.png"
+  ],
+  "summary": {
+    "total": 10,
+    "passed": 10,
+    "failed": []
+  }
+}

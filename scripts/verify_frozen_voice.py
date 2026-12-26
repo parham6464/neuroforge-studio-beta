@@ -21,7 +21,16 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EXE = ROOT / "runtime-dist" / "neuroforge-studio-runtime.exe"
+def _runtime_exe() -> Path:
+    for candidate in (
+        ROOT / "runtime-dist" / "neuroforge-studio-runtime" / "neuroforge-studio-runtime.exe",
+        ROOT / "runtime-dist" / "neuroforge-studio-runtime.exe",
+    ):
+        if candidate.is_file():
+            return candidate
+    return ROOT / "runtime-dist" / "neuroforge-studio-runtime" / "neuroforge-studio-runtime.exe"
+
+EXE = _runtime_exe()
 OUT = ROOT / "docs" / "evidence" / "frozen-voice-whisper.json"
 
 
@@ -88,7 +97,9 @@ def main() -> int:
         report["voice_status"] = {"engine": stt.get("engine"), "mode": stt.get("mode"), "whisper": whisper}
         report["checks"]["frozen_status_bundled_whisper"] = (
             str(stt.get("engine", "")).startswith("faster-whisper") and whisper.get("available") is True and whisper.get("bundled") is True
-            and "_MEI" in str(whisper.get("path", "")) and {"base", "small"}.issubset(set(whisper.get("bundled_models") or []))
+            # onefile extracts into a _MEI* temp folder, onedir keeps the payload in the runtime's _internal folder
+            and ("_MEI" in str(whisper.get("path", "")) or "_internal" in str(whisper.get("path", "")))
+            and {"base", "small"}.issubset(set(whisper.get("bundled_models") or []))
         )
         import requests  # type: ignore
 

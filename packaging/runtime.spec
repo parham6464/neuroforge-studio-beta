@@ -1,5 +1,9 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller spec: one-file Studio backend + unmodified NeuroForge engine."""
+"""PyInstaller spec: onedir Studio backend + unmodified NeuroForge engine.
+
+Onedir keeps the 700+ MB payload on disk instead of extracting it into a temp folder on every
+launch, which is what made cold start take about a minute.
+"""
 
 import os
 from pathlib import Path
@@ -137,9 +141,8 @@ pyz = PYZ(a.pure)
 exe = EXE(
     pyz,
     a.scripts,
-    a.binaries,
-    a.datas,
     [],
+    exclude_binaries=True,
     name="neuroforge-studio-runtime",
     debug=False,
     bootloader_ignore_signals=False,
@@ -154,4 +157,13 @@ exe = EXE(
     codesign_identity=None,
     entitlements_file=None,
     icon=str(ROOT / "packaging" / "resources" / "icon.ico"),
+)
+coll = COLLECT(
+    exe,
+    a.binaries,
+    a.datas,
+    strip=False,
+    upx=False,
+    upx_exclude=[],
+    name="neuroforge-studio-runtime",
 )

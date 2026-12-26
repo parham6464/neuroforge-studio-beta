@@ -7,6 +7,7 @@ for the user's explicit approval card, matching the desktop UI's safety.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 ACTION_CATALOG: list[dict[str, str]] = [
@@ -68,6 +69,42 @@ ACTION_CATALOG: list[dict[str, str]] = [
 
 ACTION_NAMES = frozenset(item["name"] for item in ACTION_CATALOG)
 
+_DRIVE_ANSWER_RE = re.compile(
+    r"(?:^|\s)(?:تو|توی|در|روی|رو|به)?\s*(?:درایو|دیسک)\s*([A-Za-z])(?:\s|$)|(?:^|\s)([A-Za-z]):(?:[\\/]|\s|$)",
+    re.IGNORECASE,
+)
+_NAME_STOP_RE = re.compile(
+    r"(?:^|\s)(?:بساز|بسازیم|بزن|بزنیم|ایجاد|درست\s*کن|درایو|دیسک|پروژه|جدید)(?:\s|$)",
+    re.IGNORECASE,
+)
+
+
+def _looks_like_location(value: str) -> bool:
+    text = str(value or "").strip()
+    if not text:
+        return False
+    if re.fullmatch(r"[A-Za-z]:[\\/]?[\w\-./\\ ]*", text):
+        return True
+    return bool(_DRIVE_ANSWER_RE.search(text))
+
+
+def sanitize_args(name: str, args: dict[str, Any]) -> dict[str, Any]:
+    """Model-planned project.create must never turn a location answer into the project name."""
+    if name != "project.create" or not isinstance(args, dict):
+        return args
+    clean = dict(args)
+    raw_name = str(clean.get("name") or "").strip()
+    if raw_name and (_looks_like_location(raw_name) or _NAME_STOP_RE.search(raw_name)):
+        if not str(clean.get("drive_root") or "").strip() and not str(clean.get("path") or "").strip():
+            match = _DRIVE_ANSWER_RE.search(raw_name)
+            letter = next((group for group in match.groups() if group), "") if match else ""
+            if letter:
+                clean["drive_root"] = f"{letter.upper()}:\\"
+            elif re.fullmatch(r"[A-Za-z]:[\\/]?[\w\-./\\ ]*", raw_name):
+                clean["path"] = raw_name
+        clean["name"] = ""
+    return clean
+
 
 def catalog_text() -> str:
     lines = []
@@ -93,7 +130,7 @@ def filter_actions(raw: Any, *, limit: int = 6) -> list[dict[str, Any]]:
             continue
         args = item.get("args") if isinstance(item.get("args"), dict) else {}
         title = str(item.get("title") or "").strip()[:160]
-        result.append({"action": name, "args": args, "title": title})
+        result.append({"action": name, "args": sanitize_args(name, args), "title": title})
         if len(result) >= limit:
             break
     return result

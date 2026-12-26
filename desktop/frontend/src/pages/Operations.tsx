@@ -28,6 +28,7 @@ function truncateClean(text: string, limit = 420): string {
 function paneStatus(goal: GoalRun | undefined, run: Run | undefined): { tone: string; text: string } {
   const goalActive = Boolean(goal && ['running', 'pausing', 'stopping'].includes(goal.status));
   if (run?.status === 'running') return { tone: 'running', text: `running ${run.progress}%` };
+  if (run?.status === 'queued') return { tone: 'running', text: 'starting…' };
   if (goalActive && goal) return { tone: 'running', text: `goal · attempt ${goal.iteration}` };
   if (goal && goal.status === 'blocked') return { tone: 'failed', text: 'goal blocked' };
   if (goal && goal.status === 'paused') return { tone: 'waiting_input', text: 'goal paused' };
@@ -126,9 +127,11 @@ export function OperationsPage() {
     refreshTimerRef.current = window.setTimeout(() => {
       if (activeProjectId) void loadProject(activeProjectId);
       if (paneIds.length) void loadMessagesFor(paneIds);
+      // Agent states must follow live events too; without this the inspector kept showing stale idle/working.
+      void refreshAgents();
       get<typeof mobile>('/api/mobile').then(setMobile).catch(() => undefined);
     }, 180);
-  }, [activeProjectId, loadProject, loadMessagesFor, paneIds]);
+  }, [activeProjectId, loadProject, loadMessagesFor, paneIds, refreshAgents]);
 
   useStudioEvent((event) => {
     if (['message.created', 'agent.reply', 'run.updated', 'goal.updated', 'agent.retry', 'agents.changed', 'rooms.changed', 'projects.changed', 'mobile.changed', 'interaction.updated'].includes(event.type)) {
@@ -155,7 +158,8 @@ export function OperationsPage() {
 
   const paneRooms = useMemo(() => paneIds.map((id) => rooms.find((room) => room.id === id)).filter(Boolean) as Room[], [paneIds, rooms]);
   const focusedRoom = rooms.find((room) => room.id === focusedRoomId) || paneRooms[0] || null;
-  const activeRun = useMemo(() => runs.find((run) => run.status === 'running' || run.status === 'waiting_input') || runs[0] || null, [runs]);
+  const activeRun = useMemo(() => runs.find((run) => run.status === 'running' || run.status === 'queued' || run.status === 'waiting_input') || runs[0] || null, [runs]);
+  const liveRuns = useMemo(() => runs.filter((run) => run.status === 'running' || run.status === 'queued'), [runs]);
   const rootAgents = useMemo(() => agents.filter((agent) => !agent.parent_agent_id), [agents]);
   const activeDeviceCount = useMemo(() => (mobile?.devices || []).filter((device) => !device.revoked).length, [mobile]);
   const runByRoom = useMemo(() => {
@@ -248,6 +252,19 @@ export function OperationsPage() {
             </div>
           </div>
           {error && <div className="ops-error">{error}</div>}
+          <div className={`ops-live-strip ${liveRuns.length ? 'on' : 'idle'}`} data-live-strip data-live-count={liveRuns.length}>
+            {liveRuns.length === 0 ? (
+              <span><i className="ops-live-dot" /> No live work right now — every agent is idle.</span>
+            ) : (
+              liveRuns.map((run) => (
+                <span className="ops-live-chip" key={run.id} data-live-run={run.id}>
+                  <i className="ops-live-dot on" />
+                  <span className="truncate">{run.title || 'Chat turn'}</span>
+                  <b>{run.status === 'queued' ? 'starting…' : `${run.progress}%`}</b>
+                </span>
+              ))
+            )}
+          </div>
           {!activeProject || paneRooms.length === 0 ? (
             <div className="ops-empty">
               <div className="ops-empty-icon"><Terminal size={26} /></div>
@@ -265,7 +282,7 @@ export function OperationsPage() {
                 const run = runByRoom[room.id];
                 const goal = goalByRoom[room.id];
                 const goalActive = Boolean(goal && ['running', 'pausing', 'stopping'].includes(goal.status));
-                const running = Boolean((run && run.status === 'running') || goalActive);
+                const running = Boolean((run && (run.status === 'running' || run.status === 'queued')) || goalActive);
                 const liveTasks = (run?.tasks || []).slice(-8);
                 const activeTask = run?.tasks?.find((task) => task.status === 'in_progress') || run?.tasks?.slice(-1)[0];
                 const statusPill = paneStatus(goal, run);
@@ -362,7 +379,7 @@ export function OperationsPage() {
                       <span className={`ops-agent-avatar ${agent.super_agent ? 'super' : agent.engine === 'neuroforge' ? 'blue' : 'violet'}`}>{agent.super_agent ? <Crown size={13} /> : agent.name.slice(0, 1).toUpperCase()}</span>
                       <span className="grow ops-agent-text">
                         <strong>{agent.name} {agent.super_agent && <em>SUPER</em>}</strong>
-                        <small>{agent.role} · {agent.super_agent ? agent.brain_model || 'no model' : agent.model || agent.engine}</small>
+                        <small>{agent.status === 'working' && agent.current_task ? agent.current_task : `${agent.role} · ${agent.super_agent ? agent.brain_model || 'no model' : agent.model || agent.engine}`}</small>
                       </span>
                       <span className={`ops-agent-state ${agent.status}`}><i /> {agent.status}</span>
                     </button>

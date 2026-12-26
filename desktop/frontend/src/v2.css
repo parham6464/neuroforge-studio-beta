@@ -1473,3 +1473,12 @@ pre { margin: 0; }
 .nf-doctor-item.warn .nf-doctor-dot { background: #d98a1c; box-shadow: 0 0 0 3px rgba(217, 138, 28, 0.14); }
 .nf-doctor-item strong { display: block; font-size: 11.5px; color: #243658; }
 .nf-doctor-item small { display: block; margin-top: 2px; font-size: 10.5px; color: #7688a4; overflow-wrap: anywhere; }
+
+/* Operations: always-visible live work strip (truthful status at a glance). */
+.ops-live-strip { margin: 10px 16px 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-radius: 8px; padding: 7px 10px; font-size: 11.5px; border: 1px solid rgba(120, 150, 190, 0.22); background: rgba(20, 30, 48, 0.55); color: #9fb3d1; }
+.ops-live-strip.on { border-color: rgba(255, 189, 94, 0.4); background: rgba(60, 42, 16, 0.45); color: #ffd79a; }
+.ops-live-strip > span { display: inline-flex; align-items: center; gap: 6px; }
+.ops-live-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 320px; padding: 3px 8px; border-radius: 999px; background: rgba(255, 189, 94, 0.14); border: 1px solid rgba(255, 189, 94, 0.3); }
+.ops-live-chip b { font-weight: 600; color: #ffe2b0; }
+.ops-live-strip .ops-live-dot { width: 7px; height: 7px; border-radius: 50%; background: #5b6b84; display: inline-block; }
+.ops-live-strip .ops-live-dot.on { background: #ffbd5e; animation: nf-core-breathe 1.2s ease-in-out infinite; }

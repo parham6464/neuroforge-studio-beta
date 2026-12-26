@@ -176,6 +176,8 @@ class StudioStore:
         self._goal_context: dict[str, dict[str, Any]] = {}
         self._scheduler_stop = threading.Event()
         self._run_cancel_events: dict[str, threading.Event] = {}
+        self._live_runs: dict[str, threading.Thread] = {}
+        self._live_runs_lock = threading.Lock()
         self._voice: Any = None
         self._remote: Any = None
         self._seed()
@@ -183,6 +185,7 @@ class StudioStore:
         self._register_plugins_and_tools()
         self._recover_infinity_runs()
         self._recover_goal_runs()
+        self._recover_orphaned_runs()
         auto_voice = os.environ.get("STUDIO_VOICE_AUTO_DOWNLOAD", "1") not in {"0", "false", "no"}
         self._voice = voice_mod.VoiceService(self.settings.data_dir, auto_download=auto_voice)
         self._remote = remote_mod.RemoteRelay(self)
@@ -2471,6 +2474,113 @@ class StudioStore:
         except Exception:
             pass
 
+    # ---------------------------------------------------------- live run registry
+    def _register_live_run(self, run_id: str) -> None:
+        """Remember which worker thread currently owns a run, so status views never trust a dead run row."""
+        if not run_id:
+            return
+        with self._live_runs_lock:
+            self._live_runs[str(run_id)] = threading.current_thread()
+
+    def _unregister_live_run(self, run_id: str) -> None:
+        if not run_id:
+            return
+        with self._live_runs_lock:
+            self._live_runs.pop(str(run_id), None)
+
+    def _is_live_run(self, run_id: str, updated_at: str, *, grace_seconds: int = 240) -> bool:
+        with self._live_runs_lock:
+            worker = self._live_runs.get(str(run_id))
+        if worker is not None and worker.is_alive():
+            return True
+        try:
+            stamp = datetime.fromisoformat(str(updated_at or "").replace("Z", "+00:00"))
+            if stamp.tzinfo is None:
+                stamp = stamp.replace(tzinfo=UTC)
+            return (datetime.now(UTC) - stamp).total_seconds() <= grace_seconds
+        except Exception:
+            return False
+
+    def _close_interrupted_run(self, row: dict[str, Any], reason: str) -> bool:
+        """Close a run whose worker is gone: cancel open steps/assignments and mark the run cancelled."""
+        run_id = str(row.get("id") or "")
+        if not run_id:
+            return False
+        ts = now()
+        try:
+            self.db.execute(
+                "UPDATE run_tasks SET status = 'cancelled', progress = 100, detail = ?, updated_at = ? WHERE run_id = ? AND status IN ('in_progress', 'todo', 'queued', 'pending')",
+                (reason[:400], ts, run_id),
+            )
+            self.db.execute(
+                "UPDATE run_todos SET status = 'cancelled', updated_at = ? WHERE run_id = ? AND status IN ('in_progress', 'todo')",
+                (ts, run_id),
+            )
+            meta = _loads(row.get("meta_json"), {}) or {}
+            team = meta.get("team_orchestration") if isinstance(meta.get("team_orchestration"), dict) else None
+            if team:
+                for item in team.get("assignments") or []:
+                    if str(item.get("status") or item.get("task_status") or "") in {"in_progress", "running", "working", "todo", "queued", "pending"}:
+                        item["status"] = "cancelled"
+                        item["task_status"] = "cancelled"
+                team["status"] = "cancelled"
+                meta["team_orchestration"] = team
+            meta["interrupted"] = reason[:200]
+            self.db.execute(
+                "UPDATE runs SET status = 'cancelled', summary = ?, meta_json = ?, updated_at = ?, finished_at = ? WHERE id = ?",
+                (reason[:1200], _dumps(meta), ts, ts, run_id),
+            )
+        except Exception:
+            return False
+        self._unregister_live_run(run_id)
+        self._run_cancel_events.pop(run_id, None)
+        return True
+
+    def _recover_orphaned_runs(self, *, fresh_seconds: int = 120) -> int:
+        """Right after start no run of an earlier session can still be executing: close interrupted runs and idle
+        stale agents. A run that was updated seconds ago may belong to another live process (dev + installed app
+        side by side), so it is left to the in-session watchdog instead of being cancelled blindly."""
+        try:
+            rows = self.db.query("SELECT * FROM runs WHERE status IN ('running', 'queued', 'waiting_input')")
+        except Exception:
+            return 0
+        recovered = 0
+        for row in rows:
+            if self._is_live_run(str(row.get("id") or ""), str(row.get("updated_at") or ""), grace_seconds=fresh_seconds):
+                continue
+            if self._close_interrupted_run(row, "Interrupted: the app restarted before this run finished"):
+                recovered += 1
+        if recovered:
+            try:
+                self.db.execute("UPDATE agents SET status = 'idle', current_task = '', last_active_at = ? WHERE status = 'working'", (now(),))
+            except Exception:
+                pass
+        return recovered
+
+    def _reap_stale_runs(self, *, grace_seconds: int = 300) -> int:
+        """In-session watchdog: a run whose worker thread is gone and that stopped updating is closed."""
+        try:
+            rows = self.db.query("SELECT * FROM runs WHERE status IN ('running', 'queued')")
+        except Exception:
+            return 0
+        reaped = 0
+        for row in rows:
+            run_id = str(row.get("id") or "")
+            if not run_id or self._is_live_run(run_id, str(row.get("updated_at") or ""), grace_seconds=grace_seconds):
+                continue
+            if self._close_interrupted_run(row, "Interrupted: the worker for this run stopped without finishing it"):
+                reaped += 1
+                try:
+                    self._emit_run(run_id)
+                except Exception:
+                    pass
+        if reaped:
+            try:
+                self._reconcile_agent_statuses()
+            except Exception:
+                pass
+        return reaped
+
     def _reconcile_agent_statuses(self, *, emit: bool = True) -> int:
         """Single source of truth: derive agent working/idle from active runs, team assignments and run tasks.
 
@@ -2479,12 +2589,15 @@ class StudioStore:
         """
         active_map: dict[str, str] = {}
         try:
-            active_runs = self.db.query("SELECT * FROM runs WHERE status IN ('running', 'waiting_input', 'queued')")
+            active_runs = self.db.query("SELECT * FROM runs WHERE status IN ('running', 'queued')")
         except Exception:
             return 0
         for run in active_runs:
             meta = _loads(run.get("meta_json"), {}) or {}
             run_id = str(run.get("id") or "")
+            if not run_id or not self._is_live_run(run_id, str(run.get("updated_at") or "")):
+                # Stale row from a crashed worker or an earlier session: it must not keep agents "working".
+                continue
             team = meta.get("team_orchestration") if isinstance(meta.get("team_orchestration"), dict) else {}
             team_assignments = team.get("assignments") if isinstance(team.get("assignments"), list) else []
             for item in team_assignments:
@@ -2563,7 +2676,7 @@ class StudioStore:
         roster_names = [agent["name"] for agent in team_agents]
         fa = language == "fa"
 
-        def run_one(item: dict[str, Any]) -> dict[str, Any]:
+        def run_one(item: dict[str, Any], feedback: str = "") -> dict[str, Any]:
             if cancel_event is not None and cancel_event.is_set():
                 return {"item": item, "posted": None, "reply": None, "text": "", "ok": False, "error": "cancelled"}
             worker = item["agent"]
@@ -2579,9 +2692,14 @@ class StudioStore:
                 project=project,
                 teammates=teammates,
                 language=language,
+                extra_instruction=feedback,
             )
             try:
                 self._set_agent_status(worker["id"], "working", str(item.get("task") or ""))
+            except Exception:
+                pass
+            try:
+                self._update_team_assignment(run_id or "", worker["id"], "in_progress", "")
             except Exception:
                 pass
             start_text = (
@@ -2716,6 +2834,25 @@ class StudioStore:
                     results.append({"item": item, "posted": None, "reply": None, "text": "", "ok": False, "error": detail[:200]})
         order = {id(item): idx for idx, item in enumerate(assignments)}
         results.sort(key=lambda entry: order.get(id(entry.get("item")), 999))
+        # One bounded retry per failed part with the failure as feedback, so a single provider hiccup does not
+        # silently drop a specialist's work.
+        retried_results: list[dict[str, Any]] = []
+        for entry in results:
+            item = entry.get("item") or {}
+            if entry.get("ok") or (cancel_event is not None and cancel_event.is_set()):
+                retried_results.append(entry)
+                continue
+            feedback = (
+                f"Your previous attempt failed: {str(entry.get('error') or 'unknown error')[:300]}. "
+                "Fix the cause and finish your assigned part. If it is genuinely blocked, say exactly what blocks you."
+            )
+            try:
+                retry_entry = run_one(item, feedback=feedback)
+            except Exception as exc:  # noqa: BLE001
+                retry_entry = {"item": item, "posted": None, "reply": None, "text": "", "ok": False, "error": f"{type(exc).__name__}: {exc}"[:200]}
+            retry_entry["retried"] = True
+            retried_results.append(retry_entry)
+        results = retried_results
         try:
             self._reconcile_agent_statuses()
         except Exception:
@@ -3404,13 +3541,25 @@ class StudioStore:
         self.emit("run.updated", {"run": self.get_run(run["id"])})
         threading.Thread(target=self._dispatch_key_worker, args=(f"{room['id']}|{message_id}", message_id), daemon=True, name=f"dispatch-{message_id[:16]}").start()
 
+    def _release_runs_for_message(self, message_id: str) -> None:
+        try:
+            rows = self.db.query("SELECT id, status FROM runs WHERE trigger_message_id = ?", (message_id,))
+        except Exception:
+            return
+        for row in rows:
+            if str(row.get("status") or "") in {"running", "queued"}:
+                self._unregister_live_run(str(row.get("id") or ""))
+
     def _dispatch_key_worker(self, key: str, first_message_id: str) -> None:
         next_message_id: str | None = first_message_id
         while next_message_id:
+            current_message_id = next_message_id
             try:
-                self.dispatch_message(next_message_id)
+                self.dispatch_message(current_message_id)
             except Exception as exc:
-                self.emit("dispatch.error", {"message_id": next_message_id, "error": f"{type(exc).__name__}: {exc}"})
+                self.emit("dispatch.error", {"message_id": current_message_id, "error": f"{type(exc).__name__}: {exc}"})
+            finally:
+                self._release_runs_for_message(current_message_id)
             with self._dispatch_cv:
                 queue = self._dispatch_queues.get(key)
                 if queue:
@@ -3459,6 +3608,8 @@ class StudioStore:
         if cancel_event is None:
             cancel_event = threading.Event()
             self._run_cancel_events[run_id] = cancel_event
+        # This dispatch thread owns the run until it finishes; status views trust only live owners.
+        self._register_live_run(run_id)
         continuation = self._build_continuation_context(room, message, project, current_run_id=run_id)
         continuation_model_eligible = bool(continuation and continuation.get("kind") in {"run", "completed_context"})
         continuation_agent: dict[str, Any] | None = None
@@ -5715,7 +5866,9 @@ class StudioStore:
             "Return ONLY one JSON object: {\"actions\": [{\"action\": \"catalog.name\", \"args\": {...}, \"title\": \"short label\"}]}. "
             "Return {\"actions\": []} when the message is ordinary conversation, a question, or work that should be answered/executed normally instead of an app operation. "
             "Use only actions listed in the catalog, at most 4, with exact ids from the state or the user's message. Never invent IDs, paths, keys or completed results. "
-            "Do not write code or explain; output the JSON object only.\n\n"
+            "Do not write code or explain; output the JSON object only.\n"
+            "project.create rules: `name` must be the real project name the user asked for; never use a drive, a folder path, a verb phrase or a generic word (site/app/project) as the name. "
+            "A drive or folder answer belongs in `drive_root` (for example \"D:\\\\\") or `path`. When the user has not given a name, omit `name` and Studio asks for it.\n\n"
             "ACTION CATALOG:\n" + actions_catalog.catalog_text()
         )
         user = f"Current Studio state:\n{json.dumps(state, ensure_ascii=False)}\n\nUser message:\n{content}"
@@ -5762,6 +5915,7 @@ class StudioStore:
         The in-flight provider call may take a while to unwind; without this, the UI keeps showing the run as
         running and agents as working even after the user stopped them.
         """
+        self._unregister_live_run(run_id)
         try:
             run = self.get_run(run_id)
         except Exception:
@@ -6949,11 +7103,29 @@ class StudioStore:
             return {"ok": True, "text": f"کلید `{row['key']}` از Env Vault حذف شد."}
         if name == "project.create":
             project_name = str(args.get("name") or "").strip()
-            if not project_name:
-                interaction = self._create_interaction(run_id=run_id, room_id=room["id"], agent_id=KAREN_ID, kind="question", title="Project name?", prompt="اسم پروژهٔ جدید را چه بگذارم؟", action={"type": "clarify_resume", "original": original_message})
-                return {"ok": True, "waiting": True, "text": "اسم پروژهٔ جدید را بگو تا بسازمش.", "interaction": interaction}
             raw_path = str(args.get("path") or "").strip()
             drive_root = str(args.get("drive_root") or "").strip()
+            # A location answer ("تو درایو D", "D:\\", "D:\\work") is a place, never a project name: keep it as the
+            # target location and ask for a real name instead of creating a project called "درایو D".
+            if project_name:
+                name_drive = karen_planner._extract_drive_root(project_name)
+                if name_drive or not karen_planner._valid_project_name(project_name):
+                    if name_drive and not drive_root and not raw_path:
+                        drive_root = name_drive
+                    project_name = ""
+            if not project_name:
+                where = f" مسیر: `{drive_root or raw_path}`" if (drive_root or raw_path) else ""
+                question = f"اسم پروژهٔ جدید را چه بگذارم؟{where}"
+                interaction = self._create_interaction(
+                    run_id=run_id,
+                    room_id=room["id"],
+                    agent_id=KAREN_ID,
+                    kind="question",
+                    title="Project name?",
+                    prompt=question,
+                    action={"type": "clarify_resume", "original": original_message, "drive_root": drive_root, "path": raw_path},
+                )
+                return {"ok": True, "waiting": True, "text": f"اسم پروژهٔ جدید را بگو تا بسازمش.{where}", "interaction": interaction}
             if raw_path and re.fullmatch(r"[A-Za-z]:[\\/]?", raw_path):
                 drive_root = drive_root or f"{raw_path[0].upper()}:\\"
                 raw_path = ""
@@ -7794,7 +7966,9 @@ class StudioStore:
             user_text = response_text
             action = interaction.get("action") or {}
             if action.get("type") == "clarify_resume" and action.get("original"):
-                user_text = f"{action['original']} — پاسخ من: {response_text}"
+                location = str(action.get("drive_root") or action.get("path") or "").strip()
+                suffix = f" — مسیر: {location}" if location else ""
+                user_text = f"{action['original']}{suffix} — پاسخ من: {response_text}"
         ts = now()
         self.db.execute("UPDATE interactions SET status = ?, response = ?, resolved_at = ? WHERE id = ?", (status, response_text or status, ts, interaction_id))
         updated = self._get_interaction(interaction_id)
@@ -9530,6 +9704,10 @@ class StudioStore:
                     self.run_due_schedules()
                 except Exception:
                     pass
+                try:
+                    self._reap_stale_runs()
+                except Exception:
+                    pass
                 self._scheduler_stop.wait(tick)
         threading.Thread(target=ticker, daemon=True, name="studio-scheduler").start()
 
@@ -11166,6 +11344,7 @@ class StudioStore:
             "INSERT INTO runs (id,project_id,room_id,trigger_message_id,title,kind,status,progress,summary,meta_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
             (run_id, project_id, room_id, trigger_message_id, title[:240], kind, "running", 0, "", _dumps(meta or {"retries": 0, "context": {}}), ts, ts),
         )
+        self._register_live_run(run_id)
         return self._emit_run(run_id)
 
     def _recompute_run(self, run_id: str) -> None:
@@ -11229,6 +11408,7 @@ class StudioStore:
 
     def _finish_run(self, run_id: str, *, status: str, summary: str = "", meta: dict[str, Any] | None = None) -> dict[str, Any]:
         self._run_cancel_events.pop(run_id, None)
+        self._unregister_live_run(run_id)
         self._merge_run_meta(run_id, meta or {})
         self._recompute_run(run_id)
         ts = now()

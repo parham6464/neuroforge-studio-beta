@@ -25,6 +25,7 @@
     "productName": "NeuroForge Studio Beta",
     "copyright": "Copyright © 2026 NeuroForge Studio contributors",
     "asar": true,
+    "afterPack": "scripts/after_pack_resources.js",
     "directories": {
       "output": "release",
       "buildResources": "packaging/resources"
@@ -37,8 +38,8 @@
     ],
     "extraResources": [
       {
-        "from": "runtime-dist/neuroforge-studio-runtime.exe",
-        "to": "runtime/neuroforge-studio-runtime.exe"
+        "from": "runtime-dist/neuroforge-studio-runtime",
+        "to": "runtime"
       },
       {
         "from": "desktop/frontend/dist",
@@ -59,6 +60,7 @@
         }
       ],
       "icon": "packaging/resources/icon.ico",
+      "signAndEditExecutable": false,
       "artifactName": "NeuroForge-Studio-Beta-Setup-${version}.${ext}"
     },
     "nsis": {

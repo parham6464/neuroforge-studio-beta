@@ -333,32 +333,43 @@ export function WorkspacePage() {
     [activateRoom, activeProject?.id, activeRoom?.project_id, addTabForRoom, agents, allRooms, notify, projects, refreshProjects, selectedProjectId, setActiveRoom, setSelectedProjectId, upsertRoom],
   );
 
-  // Handle requests from the rail / other pages (open a room or an agent chat).
-  useEffect(() => {
-    if (!pendingRoomId) return;
-    let cancelled = false;
-    (async () => {
-      let found = allRooms.find((room) => room.id === pendingRoomId);
-      if (!found) {
-        for (const project of projects) {
-          const rooms = await get<Room[]>(`/api/projects/${project.id}/rooms`).catch(() => [] as Room[]);
-          if (cancelled) return;
-          setRoomsByProject((current) => ({ ...current, [project.id]: rooms }));
-          const match = rooms.find((room) => room.id === pendingRoomId);
-          if (match) {
-            found = match;
-            setExpandedProjects((current) => ({ ...current, [match!.project_id]: true }));
-            break;
-          }
+  const openRoomById = useCallback(async (roomId: string): Promise<boolean> => {
+    let room = allRooms.find((item) => item.id === roomId);
+    if (!room) {
+      // The room list can be stale while work is running; fetch it instead of silently doing nothing.
+      for (const project of projects) {
+        const rooms = await get<Room[]>(`/api/projects/${project.id}/rooms`).catch(() => [] as Room[]);
+        setRoomsByProject((current) => ({ ...current, [project.id]: rooms }));
+        const match = rooms.find((item) => item.id === roomId);
+        if (match) {
+          room = match;
+          break;
         }
       }
-      if (!cancelled && found) await activateRoom(found);
-      clearPendingRoom();
+    }
+    if (!room) {
+      notify('این گفتگو پیدا نشد؛ فهرست گفتگوها را تازه کن.', 'error');
+      return false;
+    }
+    await activateRoom(room);
+    return true;
+  }, [activateRoom, allRooms, notify, projects]);
+
+  // Handle requests from the rail / other pages (open a room or an agent chat).
+  // The room must open even when live events change state mid-flight: a previous version cancelled the
+  // in-flight attempt on any rooms/projects update, so during active work the click did nothing.
+  const pendingRoomRef = useRef<string | null>(null);
+  useEffect(() => {
+    pendingRoomRef.current = pendingRoomId;
+  }, [pendingRoomId]);
+  useEffect(() => {
+    if (!pendingRoomId) return;
+    const roomId = pendingRoomId;
+    void (async () => {
+      await openRoomById(roomId);
+      if (pendingRoomRef.current === roomId) clearPendingRoom();
     })();
-    return () => {
-      cancelled = true;
-    };
-  }, [pendingRoomId, allRooms, projects, activateRoom, clearPendingRoom]);
+  }, [pendingRoomId, openRoomById, clearPendingRoom]);
 
   useEffect(() => {
     if (!pendingAgentId) return;
@@ -696,11 +707,6 @@ export function WorkspacePage() {
     voice.clearAutoComplete();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [voice.autoComplete]);
-
-  const openRoomById = async (roomId: string) => {
-    const room = allRooms.find((item) => item.id === roomId);
-    if (room) await activateRoom(room);
-  };
 
   const closeTab = (roomId: string) => {
     const next = openTabs.filter((tab) => tab.roomId !== roomId);

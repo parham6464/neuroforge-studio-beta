@@ -202,6 +202,11 @@ def build_delegation_prompt(*, lead: dict[str, Any], assignment: dict[str, Any],
         "Work directly in the project when the task needs code or files: inspect the relevant files first, make the changes with your tools, and run the relevant checks/tests.",
         "You are part of a live parallel team: post concise progress/result updates in the room. If you need a teammate's detail, address them with `[[to:TeammateName]] your message` (peer chat) and continue; do not do their assigned part unless it blocks you.",
         f"Reply in {_language_name(language)}. Keep the reply concise and structured: what you did, files changed, commands/tests and exact results, and any blocker or open question. If no file change is needed, give your focused expert contribution.",
+        "End with this exact short block so the lead can verify your part without guessing:",
+        "RESULT: <one line outcome>",
+        "FILES: <changed paths or none>",
+        "CHECKS: <commands you really ran + their outcomes, or none>",
+        "BLOCKER: <none, or exactly what blocks you>",
     ]
     if extra_instruction:
         lines.append(extra_instruction)
@@ -236,6 +241,7 @@ def build_lead_synthesis_prompt(*, lead: dict[str, Any], content: str, assignmen
         "- Attribute the concrete work/results to the specialist(s) who did it.",
         "- Mention verification actually reported, remaining risks/blockers, and the next step only if needed.",
         "- Do not redo their work or repeat the whole assignment list verbatim. If an important gap remains, say so honestly.",
+        "- Verify before answering: for every specialist result check that it really covers its assigned part and that the reported checks were actually run (look at their RESULT/FILES/CHECKS/BLOCKER block). If something is missing, unverified or contradictory, say so plainly and give the single next concrete step instead of papering over it.",
         f"- Reply in {_language_name(language)}.",
     ]
     return "\n".join(lines)

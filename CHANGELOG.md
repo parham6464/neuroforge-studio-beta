@@ -4,6 +4,17 @@ All notable changes to NeuroForge Studio Beta are documented here. The bundled
 NeuroForge engine is the v2 ICM workspace engine (`2.0.0-beta.1`); see
 `runtime/runtime.lock.json`.
 
+## [Unreleased] - 2026-12-26 (Status truth, Operations, chat-open, path/name, startup, co-work)
+
+- **Agents no longer lie about working**: a run left `running` by an earlier session kept Karen "working" forever. Runs are now tracked by their owning worker thread; start-up recovery closes interrupted runs/tasks/team assignments and idles stale agents, an in-session watchdog closes runs whose worker is gone, and status views only trust live `running`/`queued` runs (waiting for user input no longer shows agents as working).
+- **Operations shows live work**: always-visible live strip with active runs and progress, agent states refreshed on events, `queued` runs counted as live, and each working agent shows its current task.
+- **Chat opens during work**: opening a room no longer cancels itself when live events change state, falls back to fetching the room from the backend, and reports an error instead of doing nothing.
+- **A location answer is never a project name**: "تو درایو D" / "D:\" is kept as the target location (executor guard, catalog sanitation for model plans, planner rules, clarify resume) and the parser no longer turns a plain answer word into a path.
+- **Start-up cut from about a minute to ~11 s**: the frozen runtime is a PyInstaller onedir build (no per-launch extraction; `--version` 21.2 s -> 1.14 s). Electron, packaging and all verification scripts resolve both layouts.
+- **Co-work**: workers end with a `RESULT/FILES/CHECKS/BLOCKER` block, a failed part is retried once with the failure as feedback, and the lead verifies each result before answering.
+- **Packaging**: `win.signAndEditExecutable: false` + `scripts/after_pack_resources.js` (retried resource edit) because electron-builder's own step intermittently failed on the freshly written executable.
+- **Verification**: backend **151 tests PASS** (exit 0), ruff clean; UI v7 **10/10**, v6 **36/36**, v5 **42/42** (frozen onedir runtime), v4 **20/20**; `verify_runtime` 18/18, frozen voice 3/3; installer rebuilt (787,802,078 bytes, sha256 `acb60035...cd738913`), silently installed, `--smoke` ok in 11.2 s, installed Electron **10/10**; NeuroForge Quality Gate **PASS**. Details: `docs/DEC25_MEGA_ROUND_2.md`.
+
 ## [Unreleased] - 2026-12-25 (Follow-up fixes)
 
 - **Chat routing fixed**: agent-activity reports are limited to explicit agent/team questions; «امروز چه خبر بوده؟» and any non-programming/general question go through a fast general-chat lane instead of the agent report or NeuroForge advisory. New `news.py` fetches fresh headlines from Google News RSS with localized fallback feeds (BBC Persian/Euronews فارسی/BBC/NPR), extracts topic queries, returns a readable source-linked digest without a model or a short untrusted-headline-based summary with an HTTP model, and reports network failure honestly (`news-answer` / `news-unavailable`).

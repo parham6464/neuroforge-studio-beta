@@ -26,7 +26,16 @@ ROOT = Path(__file__).resolve().parents[1]
 SCREENSHOTS = ROOT / "docs" / "screenshots"
 EVIDENCE = ROOT / "docs" / "evidence" / "ui-verification.json"
 LOG_PATH = ROOT / "build" / "ui-verify-backend.log"
-FROZEN = ROOT / "runtime-dist" / "neuroforge-studio-runtime.exe"
+def _runtime_exe() -> Path:
+    for candidate in (
+        ROOT / "runtime-dist" / "neuroforge-studio-runtime" / "neuroforge-studio-runtime.exe",
+        ROOT / "runtime-dist" / "neuroforge-studio-runtime.exe",
+    ):
+        if candidate.is_file():
+            return candidate
+    return ROOT / "runtime-dist" / "neuroforge-studio-runtime" / "neuroforge-studio-runtime.exe"
+
+FROZEN = _runtime_exe()
 VENV_PY = ROOT / ".venv" / "Scripts" / "python.exe"
 TOKEN = "ui-verify-token"
 

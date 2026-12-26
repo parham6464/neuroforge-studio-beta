@@ -155,12 +155,21 @@ function resolveRuntimeCommand({ port, dataDir, staticDir }) {
     '--static-dir', staticDir,
   ];
   if (app.isPackaged) {
-    const exe = path.join(process.resourcesPath, 'runtime', 'neuroforge-studio-runtime.exe');
-    if (!fs.existsSync(exe)) throw new Error(`Bundled runtime is missing: ${exe}`);
+    const packaged = [
+      path.join(process.resourcesPath, 'runtime', 'neuroforge-studio-runtime.exe'),
+      path.join(process.resourcesPath, 'runtime', 'neuroforge-studio-runtime', 'neuroforge-studio-runtime.exe'),
+    ];
+    const exe = packaged.find((candidate) => fs.existsSync(candidate));
+    if (!exe) throw new Error(`Bundled runtime is missing: ${packaged[0]}`);
     return { command: exe, args: commonArgs, env: runtimeEnv(process.env) };
   }
-  const frozenExe = process.env.STUDIO_RUNTIME_EXE || path.join(PROJECT_ROOT, 'runtime-dist', 'neuroforge-studio-runtime.exe');
-  if (!process.env.STUDIO_USE_SOURCE && fs.existsSync(frozenExe)) {
+  const frozenCandidates = [
+    process.env.STUDIO_RUNTIME_EXE || '',
+    path.join(PROJECT_ROOT, 'runtime-dist', 'neuroforge-studio-runtime', 'neuroforge-studio-runtime.exe'),
+    path.join(PROJECT_ROOT, 'runtime-dist', 'neuroforge-studio-runtime.exe'),
+  ].filter(Boolean);
+  const frozenExe = frozenCandidates.find((candidate) => fs.existsSync(candidate)) || '';
+  if (!process.env.STUDIO_USE_SOURCE && frozenExe) {
     return { command: frozenExe, args: commonArgs, env: runtimeEnv(process.env), mode: 'bundled-runtime-dev' };
   }
   const venvPython = path.join(PROJECT_ROOT, '.venv', 'Scripts', 'python.exe');

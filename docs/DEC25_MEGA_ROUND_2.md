@@ -182,3 +182,65 @@ verified against the source tree, the rebuilt frozen runtime, the rebuilt instal
   explicit-disable flags were verified; offline bundled `small` transcription was verified).
 - Real GitHub repository creation/push was not executed against a live token; URL normalization, remote set/change,
   commit-all and repo creation were verified with mocked HTTP responses and token-missing honesty checks.
+
+## Status-truth, Operations, chat-open, path/name and startup round (Dec 26)
+
+Reported by the user: agents showing "Working" with no work (Karen always working), Operations not showing live work,
+chat/history not opening while a run was active, a location answer ("تو درایو D") becoming the project name, and about
+one minute of start-up before the runtime is ready. Plus: co-work and intelligence must reach OpenBot level.
+
+### Root causes (evidence)
+1. **Stuck run row.** The live database had exactly one run still `running` from the previous day
+   (`run_5d090852b8d0`, target `agt_karen`, one `in_progress` run task). `_reconcile_agent_statuses` trusted any run row
+   with an active status, nothing closed interrupted runs on start, and no watchdog existed, so Karen stayed "working".
+2. **Operations.** The page refreshed runs/messages on events but never re-fetched agents, treated only `running` as
+   live, and had no global live indicator.
+3. **Room opening during work.** The pending-room effect cancelled its own in-flight attempt whenever the rooms/projects
+   state changed (constant while a run is active) and then cleared the pending id, so the click did nothing;
+   `openRoomById` also silently did nothing when the room was not in the cached list.
+4. **Location answer as project name.** Model-planned `project.create` actions were not validated, so a drive/path
+   answer could land in `name`; the deterministic parser also returned the first word of a clarify answer as a path.
+5. **Start-up.** The frozen runtime was a 740 MB PyInstaller one-file executable that re-extracted itself on every
+   launch (`--version` alone took 21.2 s; the app needed about a minute).
+
+### Fixes
+- **Truthful status** (`store.py`): live-run registry (run -> owning worker thread), start-up recovery that closes
+  interrupted runs/tasks/team assignments and idles stale agents (runs updated in the last 120 s are left alone so a
+  sibling process is not cancelled), an in-session watchdog in the scheduler tick, and reconcile that only trusts live
+  `running`/`queued` runs (`waiting_input` no longer keeps agents working).
+- **Operations** (`Operations.tsx`, `v2.css`): always-visible live strip (`data-live-strip`), agent refresh on events,
+  `queued` counts as live, agent rows show the current task.
+- **Room opening** (`Workspace.tsx`): no self-cancelling effect, backend fetch fallback when the room is not cached,
+  visible error when it really cannot be opened.
+- **Project name guard**: the executor validates the name and treats a drive/path answer as the location
+  (`app_action_catalog.sanitize_args` for model plans, planner prompt rules, clarify resume keeps the location, parser
+  no longer turns a plain answer word into a path).
+- **Start-up**: the runtime is now a PyInstaller **onedir** build (`--version` 21.2 s -> 1.14 s; installed app
+  `--smoke` 11.2 s). Electron, packaging and every verification script resolve both layouts.
+- **Co-work**: workers end with a `RESULT/FILES/CHECKS/BLOCKER` block, a failed part is retried once with the failure as
+  feedback, and the lead synthesis prompt verifies each result before answering.
+- **Packaging**: `win.signAndEditExecutable: false` plus `scripts/after_pack_resources.js` (same app-builder-lib
+  resource edit with retries) because electron-builder's own step intermittently failed to reopen the freshly written
+  210 MB executable on this machine.
+
+### Verification
+- Backend: `pytest backend/tests -q --tb=short` -> **151 tests, exit 0**; ruff clean. New `test_035_status_truth.py`
+  (8 tests) covers start-up recovery, stale/waiting/live runs, the watchdog, the project-name guard and clarify resume.
+- Browser E2E: `scripts/ui_verify_v7.py` **10/10 PASS** (restart closes the interrupted run and idles agents, Ops idle
+  strip, live strip + working agents during a run, a room with history opens while another run is active, no agent
+  working after the run); `ui_verify_v6.py` **36/36**, `ui_verify_v5.py` **42/42** on the new frozen onedir runtime,
+  `ui_verify_v4.py` **20/20**.
+- Frozen runtime: `verify_runtime.py` **18/18**, `verify_frozen_voice.py` **3/3** (bundled `faster-whisper-small` under
+  `_internal/models`, 17.1 s on the real sample).
+- Installer rebuilt: `release/NeuroForge-Studio-Beta-Setup-2.0.0-beta.1.exe` 787,802,078 bytes, sha256
+  `acb600351877c99a6aa9e4cdaecd5e517ab0ec2e41bf07e9ef280e20cd738913`; silently installed; installed runtime `version`
+  3.3 s cold / 1.1 s warm; app `--smoke` **11.2 s** (was about a minute); installed Electron browser verify **10/10
+  PASS**. The live database was not touched by this round (sha256 `e0e1c925...16600f6`, mtime 04:27:01 before/after).
+- NeuroForge Quality Gate: **PASS** (`.neuroforge/evidence/dec26-status-truth-2444a1655dd1.json`, 56 findings, none
+  critical/high). `scripts/nf_verify.ps1` runs the gate with the unpacked build outputs moved out of the scan scope.
+
+### Not verified / limits
+- The onedir payload is about 1.07 GB unpacked; the installer compresses it to 788 MB, so a full install takes ~4.5 min.
+- Real microphone capture, the optional `large-v3-turbo` download and a live GitHub push were not exercised (unchanged).
+- "OpenBot-level" co-work was approached with concrete mechanisms (structured reports, bounded retry, lead verification,
+  truthful live status); it is not a claim of parity with OpenBot's full harness.

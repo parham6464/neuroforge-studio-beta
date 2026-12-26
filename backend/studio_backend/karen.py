@@ -261,6 +261,18 @@ def _answer_tail(message: str) -> str:
     return match.group(1).strip(" .،,;") if match else ""
 
 
+def _looks_like_path(value: str) -> bool:
+    """A real path has a drive root, a separator or a file extension; a bare word is a name, not a path."""
+    candidate = str(value or "").strip()
+    if not candidate:
+        return False
+    if re.match(r"^[A-Za-z]:[\\/]", candidate):
+        return True
+    if "/" in candidate or "\\" in candidate:
+        return True
+    return bool(re.search(r"\.[A-Za-z0-9]{1,8}$", candidate))
+
+
 def _valid_path_candidate(value: str) -> str:
     candidate = str(value or "").strip(" ,;:،؛\"'“”«»").rstrip(".,;:،؛")
     if not candidate or FRACTION_PATH_RE.fullmatch(candidate):
@@ -277,12 +289,17 @@ def _extract_path(message: str) -> str:
         found = re.search(r"([A-Za-z]:\\[^\s\"'<>|]+|[\w\-./\\]+\.[A-Za-z0-9]{1,8}|(?:\.{0,2}/)[\w\-./]+)", tail)
         if found:
             return _valid_path_candidate(found.group(1))
-        return _valid_path_candidate(tail.split()[0])
+        candidate = _valid_path_candidate(tail.split()[0])
+        return candidate if _looks_like_path(candidate) else ""
     match = re.search(r"([A-Za-z]:[\\/][^\s\"'<>|،؛;]+|(?:\.{0,2}/)[\w\-./]+|[\w\u0600-\u06FF-]+(?:/[\w\u0600-\u06FF.-]+)+)", message)
     if match:
         return _valid_path_candidate(match.group(1))
     files = FILE_LIKE_RE.findall(message)
-    return _valid_path_candidate(files[-1]) if files else ""
+    if files:
+        candidate = _valid_path_candidate(files[-1])
+        if _looks_like_path(candidate):
+            return candidate
+    return ""
 
 
 def _extract_name(message: str, default: str = "") -> str:
@@ -327,7 +344,14 @@ def _extract_drive_root(message: str) -> str:
         prefix = normalized[max(0, explicit.start() - 5) : explicit.start()].lower()
         if not any(prefix.endswith(scheme) for scheme in ("http", "https", "ftp", "file")):
             return f"{explicit.group(1).upper()}:\\"
+    rooted = re.search(r"(?<![A-Za-z0-9])([A-Za-z]):[\\/]", normalized)
+    if rooted:
+        prefix = normalized[max(0, rooted.start() - 5) : rooted.start()].lower()
+        if not any(prefix.endswith(scheme) for scheme in ("http", "https", "ftp", "file")):
+            return f"{rooted.group(1).upper()}:\\"
     match = _DRIVE_HINT_RE.search(raw) or _DRIVE_HINT_RE.search(normalized)
+    if not match:
+        match = re.search(r"(?:مسیر|ادرس|آدرس|path)\s*[:：]?\s*(?:درایو\s*|دیسک\s*)?([A-Za-z])(?=[\s،,.;!؟?:\\/]|$)", normalized, re.IGNORECASE)
     if not match:
         return ""
     letter = next((group for group in match.groups() if group), "")
@@ -784,6 +808,8 @@ def parse_intent(
     if wants_new_project:
         name = _extract_project_name(message, default="")
         path = _extract_path(message)
+        if path and not _looks_like_path(path):
+            path = ""
         drive_root = drive_root_now
         if path and re.fullmatch(r"[A-Za-z]:[\\/]?", path):
             drive_root = drive_root or f"{path[0].upper()}:\\"

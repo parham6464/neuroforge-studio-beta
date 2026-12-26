@@ -72,7 +72,8 @@ if (Test-Path (Join-Path $root 'runtime-dist')) { Remove-Item -Recurse -Force (J
 if (Test-Path (Join-Path $root 'build\pyinstaller')) { Remove-Item -Recurse -Force (Join-Path $root 'build\pyinstaller') }
 & $py -m PyInstaller --noconfirm --clean --distpath (Join-Path $root 'runtime-dist') --workpath (Join-Path $root 'build\pyinstaller') (Join-Path $root 'packaging\runtime.spec')
 if ($LASTEXITCODE -ne 0) { throw 'PyInstaller runtime build failed' }
-$exe = Join-Path $root 'runtime-dist\neuroforge-studio-runtime.exe'
+$exe = Join-Path $root 'runtime-dist\neuroforge-studio-runtime\neuroforge-studio-runtime.exe'
+if (-not (Test-Path $exe)) { $exe = Join-Path $root 'runtime-dist\neuroforge-studio-runtime.exe' }
 if (-not (Test-Path $exe)) { throw "Runtime exe was not produced: $exe" }
 $sizeMb = [math]::Round((Get-Item $exe).Length / 1MB, 1)
 Write-Host "[build_runtime] Built $exe ($sizeMb MB)"

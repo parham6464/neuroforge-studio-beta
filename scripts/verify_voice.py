@@ -21,7 +21,16 @@ import wave
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EXE = ROOT / "runtime-dist" / "neuroforge-studio-runtime.exe"
+def _runtime_exe() -> Path:
+    for candidate in (
+        ROOT / "runtime-dist" / "neuroforge-studio-runtime" / "neuroforge-studio-runtime.exe",
+        ROOT / "runtime-dist" / "neuroforge-studio-runtime.exe",
+    ):
+        if candidate.is_file():
+            return candidate
+    return ROOT / "runtime-dist" / "neuroforge-studio-runtime" / "neuroforge-studio-runtime.exe"
+
+EXE = _runtime_exe()
 OUT = ROOT / "docs" / "evidence" / "voice-verification.json"
 SHARED_MODELS = Path(os.environ.get("APPDATA", "")) / "NeuroForgeStudioBeta" / "data" / "voice-models"
 
