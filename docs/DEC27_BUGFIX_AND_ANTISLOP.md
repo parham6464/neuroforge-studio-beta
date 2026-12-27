@@ -162,7 +162,7 @@ prompt through NeuroForge v2 + anti-slop and do a full UI inspection.
   usage in tests/UI; live DB untouched).
 - Goal Mode leak fix was verified with model-stub planner tests and executor guard tests, not a live Goal run.
 
-## Follow-up: installed app would not start on an existing database (2026-12-27 17:15 UTC)
+## Follow-up: installed app would not start on an existing database (2026-12-27 13:45 UTC)
 
 - **Symptom**: installed app dialog "NeuroForge Studio Beta could not start / Local runtime exited early with code 1 /
   connect ECONNREFUSED 127.0.0.1:55758". `backend.log` showed
@@ -183,7 +183,7 @@ prompt through NeuroForge v2 + anti-slop and do a full UI inspection.
 - **Rebuilt installer**: `release/NeuroForge-Studio-Beta-Setup-2.0.0-beta.1.exe` **788,190,853 bytes**, sha256
   `3bbb352c18025b05e3eaff0334c5c8cad56cae17b802cc48dc422000ef93458e`, installed silently (181.7 s, exit 0); installed
   runtime exe sha256 `0368de67…5ca21a` matches `runtime-dist`.
-- **Installed app on the real live data**: launched at 17:15 UTC, `/api/health` ok, `/api/dashboard` 200 (4 projects,
+- **Installed app on the real live data**: launched at 13:45 UTC (17:15 local), `/api/health` ok, `/api/dashboard` 200 (4 projects,
   9 agents), `/api/usage` 200 with the same totals; live `provider_usage` now has `room_id`/`agent_id` +
   `idx_usage_room`, integrity ok, no new traceback in `backend.log`. Pre-migration backup:
   `%TEMP%\opencode\studio.db.bak-before-usage-migration-20261227-171500` (temp folder outside the repo). Existing 99
