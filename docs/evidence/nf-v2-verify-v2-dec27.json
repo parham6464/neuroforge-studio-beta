@@ -1,0 +1,179 @@
+﻿{
+  "engine": "neuroforge-v2-icm",
+  "engine_version": "2.0.0-beta.1",
+  "identity": "AI-First, NeuroForge-Assisted",
+  "label": "nf24-antislop-dec27",
+  "project": "D:\\NeuroForge-v2",
+  "started_at": "2026-12-27T13:01:58Z",
+  "finished_at": "2026-12-27T13:03:56Z",
+  "duration_ms": 117585,
+  "status": "PASS",
+  "ok": true,
+  "gate": {
+    "status": "PASS",
+    "summary": "All required checks ran and passed; no high/critical static security finding.",
+    "checks": [
+      {
+        "name": "tests",
+        "required": true,
+        "status": "passed",
+        "command": "D:\\NeuroForge-Studio-Beta\\.venv\\Scripts\\python.exe -m pytest tests -q -p no:cacheprovider",
+        "exit_code": 0,
+        "duration_ms": 116837,
+        "reason": "tests passed"
+      },
+      {
+        "name": "static_security_scan",
+        "required": true,
+        "status": "passed",
+        "reason": "13 finding(s), 0 high/critical; no high/critical pattern found",
+        "findings_count": 13,
+        "high_or_critical": 0
+      }
+    ]
+  },
+  "checks": [
+    {
+      "name": "tests",
+      "required": true,
+      "status": "passed",
+      "command": "D:\\NeuroForge-Studio-Beta\\.venv\\Scripts\\python.exe -m pytest tests -q -p no:cacheprovider",
+      "exit_code": 0,
+      "duration_ms": 116837,
+      "reason": "tests passed"
+    },
+    {
+      "name": "static_security_scan",
+      "required": true,
+      "status": "passed",
+      "reason": "13 finding(s), 0 high/critical; no high/critical pattern found",
+      "findings_count": 13,
+      "high_or_critical": 0
+    }
+  ],
+  "commands": {
+    "tests": {
+      "command": "D:\\NeuroForge-Studio-Beta\\.venv\\Scripts\\python.exe -m pytest tests -q -p no:cacheprovider",
+      "status": "passed",
+      "exit_code": 0,
+      "duration_ms": 116837,
+      "stdout_preview": "........................................................................ [ 72%]\n............................                                             [100%]",
+      "stderr_preview": ""
+    }
+  },
+  "findings": [
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "src/neuroforge/graph.py",
+      "line": 677,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "src/neuroforge/graph.py",
+      "line": 680,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "src/neuroforge/graph.py",
+      "line": 683,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "src/neuroforge/graph.py",
+      "line": 699,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "src/neuroforge/graph.py",
+      "line": 700,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "src/neuroforge/graph.py",
+      "line": 701,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "src/neuroforge/graph.py",
+      "line": 703,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "src/neuroforge/graph.py",
+      "line": 704,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "src/neuroforge/graph.py",
+      "line": 717,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "src/neuroforge/graph.py",
+      "line": 722,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "src/neuroforge/graph.py",
+      "line": 727,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "src/neuroforge/security.py",
+      "line": 30,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": "dangerouslySetInnerHTML"
+    },
+    {
+      "severity": "medium",
+      "title": "Shell execution with shell=True",
+      "file": "src/neuroforge/verify.py",
+      "line": 46,
+      "rule": "Prefer argument lists and shell=False; validate any unavoidable shell use.",
+      "excerpt": "subprocess.run(command, cwd=str(cwd), env=env, capture_output=True, timeout=timeout, shell=True"
+    }
+  ],
+  "security": {
+    "findings_count": 13,
+    "high_or_critical": 0
+  },
+  "pesm_audit": null,
+  "peig": null,
+  "exit_code": 0,
+  "evidence_file": "D:\\NeuroForge-v2\\.neuroforge\\evidence\\nf24-antislop-dec27-20261227T130356Z-32572.json",
+  "note": "A required missing/skipped check is INCOMPLETE, never PASS. Browser checks are an HTTP smoke unless a real browser audit was run separately."
+}

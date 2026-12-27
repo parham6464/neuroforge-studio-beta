@@ -147,6 +147,9 @@ prompt through NeuroForge v2 + anti-slop and do a full UI inspection.
   `maximum-scale`.
 - **Live data**: untouched by tests/verification (all UI checks used isolated temp data dirs); the app's own startup
   migration adds `provider_usage.room_id/agent_id` on next launch.
+- **NeuroForge v2 Quality Gate**: `neuroforge verify` PASS on `D:\NeuroForge-v2` with its full `pytest tests` command
+  (`docs/evidence/nf-v2-verify-v2-dec27.json`) and PASS on `D:\NeuroForge-Studio-Beta` with the new routing/usage/fast-lane
+  tests + ruff (`docs/evidence/nf-v2-verify-studio-dec27.json`).
 
 ## Honest limits
 
