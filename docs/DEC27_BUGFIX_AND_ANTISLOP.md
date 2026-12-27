@@ -191,3 +191,35 @@ prompt through NeuroForge v2 + anti-slop and do a full UI inspection.
 - **Runtime verification**: `scripts/verify_runtime.py` **19/19 PASS** on the rebuilt frozen runtime after the
   installer finished (the first parallel attempt hit a 10 s timeout on `/api/voice/status` while the installer was
   still writing; the clean rerun passed).
+
+## Follow-up: chat rooms scrolled to the bottom then jumped back up on open (2026-12-27 17:40 UTC)
+
+- **Symptom**: clicking any room with enough history made the chat animate downward, load another 30 older messages
+  and settle in the middle/top instead of opening at the latest message.
+- **Root cause**: `.nf-chatstream` had `scroll-behavior: smooth`. Mounting a room set `scrollTop = scrollHeight`,
+  which animated from 0; the resulting scroll events crossed `scrollTop <= 110`, so `handleScroll()` treated the
+  animation as the user scrolling to the top and called `onLoadOlder()`. When the older page arrived, the anchor
+  correction moved the view back up. Reproduced per frame in Chromium: `top 0 -> 244 -> 666 -> 4356` (60 rows after
+  older page prepended) `-> 3257` final instead of bottom `2703` with 30 rows.
+- **Fix**: removed `scroll-behavior: smooth` from `.nf-chatstream` so programmatic positioning is immediate, and
+  added `programmaticScrollRef` around `scrollToPosition()` in `ChatStream.tsx` so scroll events caused by our own
+  positioning are ignored by `handleScroll()`. Manual scrolling to the top still loads older messages and keeps the
+  reading anchor (`scrollTop 3255`, 60 rows in the test).
+- **Regression test**: new `scripts/ui_verify_scroll.py` (Playwright Chromium, per-frame `requestAnimationFrame`
+  sampling of `scrollTop`/rows for Long, Short and Medium rooms). Before the fix 3 of 5 checks failed; after the fix
+  **5/5 PASS**: long room opens directly at the bottom with no motion and 30 rows, short room opens at top with 4
+  rows, switching short -> long lands at bottom with no animation, medium room does not auto-pull its older page, and
+  manual wheel-up still loads older messages. Also ran **5/5 PASS** against the installed renderer assets
+  (`STUDIO_STATIC_DIR=...\resources\renderer`). Evidence: `docs/evidence/ui-verification-scroll.json`.
+- **Regression checks**: `npm run build:frontend` (tsc + Vite + mobile PWA copy) exit 0; `scripts/ui_verify_v9.py`
+  **8/8 PASS**, 0 contrast findings; anti-slop audit **PASS** (0 HIGH, 61 medium, 0 low across 60 UI files, browser
+  evidence 0 findings).
+- **Installed build**: rebuilt installer `release/NeuroForge-Studio-Beta-Setup-2.0.0-beta.1.exe` **788,191,189
+  bytes**, sha256 `916f0a181ae4715184d931e08f219a1a211e901aa704159ba2afcdd93071297f`, installed silently in 177.3 s
+  (exit 0). Installed renderer CSS and JS hashes match `desktop/frontend/dist`; installed CSS no longer has
+  `scroll-behavior: smooth` on `.nf-chatstream`. Launched installed app on the real live data: `/api/health` ok,
+  `/api/dashboard` 200 (4 projects, 9 agents), `/api/usage` 200 (`423,630` tokens / `496` cached / `99` requests
+  preserved), no new backend-log error, main window `NeuroForge Studio Beta` running.
+- **Limit**: scroll behavior was verified frame-by-frame in Chromium headless against the repo and installed renderer
+  assets, not by manually watching the Electron window; the installed app was checked with its main window process,
+  runtime health and API responses.

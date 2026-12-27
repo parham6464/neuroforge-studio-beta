@@ -134,6 +134,7 @@ export function ChatStream({
   const [copiedId, setCopiedId] = useState('');
   const [memoryOpen, setMemoryOpen] = useState(false);
   const pendingScrollRef = useRef<{ height: number; top: number } | null>(null);
+  const programmaticScrollRef = useRef(false);
   const lastRoomRef = useRef<string>('');
   const prevCountRef = useRef(0);
   const prevFirstRef = useRef('');
@@ -185,6 +186,16 @@ export function ChatStream({
     }
   });
 
+  // Programmatic scrolls must jump straight to their target and must never be mistaken for the user
+  // scrolling to the top (which would auto-load older messages and pull the view back up).
+  const scrollToPosition = (node: HTMLDivElement, top: number) => {
+    programmaticScrollRef.current = true;
+    node.scrollTop = top;
+    window.requestAnimationFrame(() => {
+      programmaticScrollRef.current = false;
+    });
+  };
+
   useLayoutEffect(() => {
     const node = scrollerRef.current;
     if (!node) return;
@@ -197,13 +208,13 @@ export function ChatStream({
     if (lastRoomRef.current !== currentRoom) {
       lastRoomRef.current = currentRoom;
       pendingScrollRef.current = null;
-      node.scrollTop = node.scrollHeight;
+      scrollToPosition(node, node.scrollHeight);
     } else if (pendingScrollRef.current && count > previousCount && firstId !== previousFirst) {
-      node.scrollTop = node.scrollHeight - pendingScrollRef.current.height + pendingScrollRef.current.top;
+      scrollToPosition(node, node.scrollHeight - pendingScrollRef.current.height + pendingScrollRef.current.top);
       pendingScrollRef.current = null;
     } else if (count !== previousCount || busy || interactionCount !== prevInteractionsRef.current) {
       const nearBottom = node.scrollHeight - node.scrollTop - node.clientHeight < 220;
-      if (nearBottom || count > previousCount) node.scrollTop = node.scrollHeight;
+      if (nearBottom || count > previousCount) scrollToPosition(node, node.scrollHeight);
     }
     prevCountRef.current = count;
     prevFirstRef.current = firstId;
@@ -212,7 +223,7 @@ export function ChatStream({
 
   const handleScroll = () => {
     const node = scrollerRef.current;
-    if (!node || !hasMoreMessages || loadingOlder || !onLoadOlder) return;
+    if (!node || programmaticScrollRef.current || !hasMoreMessages || loadingOlder || !onLoadOlder) return;
     if (node.scrollTop <= 110) {
       pendingScrollRef.current = { height: node.scrollHeight, top: node.scrollTop };
       onLoadOlder();

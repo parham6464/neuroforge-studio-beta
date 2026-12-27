@@ -4,6 +4,12 @@ All notable changes to NeuroForge Studio Beta are documented here. The bundled
 NeuroForge engine is the v2 ICM workspace engine (`2.0.0-beta.1`); see
 `runtime/runtime.lock.json`.
 
+## [Unreleased] - 2026-12-27 (Chat room scroll jump fixed)
+
+- **No more scroll down then jump back up on room open**: `.nf-chatstream` no longer uses `scroll-behavior: smooth`, and programmatic scrolls in `ChatStream.tsx` are flagged so `handleScroll()` cannot mistake them for the user scrolling to the top and auto-load an older page. Opening a room now lands directly at the latest message with 30 rows and zero animation frames; manual scroll-up to the top still loads older messages and preserves the reading anchor.
+- **Regression script**: `scripts/ui_verify_scroll.py` records `scrollTop`/row count per animation frame for Long, Short and Medium rooms, 5/5 PASS after the fix (3 failures before) and 5/5 against installed renderer assets. `ui_verify_v9.py` 8/8, anti-slop audit PASS (0 HIGH, 61 medium), frontend build clean.
+- **Installed build**: installer rebuilt (`788,191,189` bytes, sha256 `916f0a18...071297f`), installed silently in 177.3 s, installed CSS/JS hashes match the repo build, installed app launched on live data (`/api/health` ok, `/api/dashboard` 200, usage totals preserved). Details in `docs/DEC27_BUGFIX_AND_ANTISLOP.md`.
+
 ## [Unreleased] - 2026-12-27 (Startup fix on existing databases)
 
 - **Installed app opens again on the live database**: the Dec-27 schema script tried to create `idx_usage_room ON provider_usage(room_id, created_at)` before the migration added those columns, so an existing `provider_usage` table crashed runtime startup with `sqlite3.OperationalError: no such column: room_id` and Electron showed `ECONNREFUSED`. The index is now created only after the column migration in `_migrate_schema()`; fresh and legacy databases both start cleanly.

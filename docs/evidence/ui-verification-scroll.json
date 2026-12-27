@@ -1,0 +1,384 @@
+{
+  "ok": true,
+  "source": "scripts/ui_verify_scroll.py (Playwright Chromium, per-frame scrollTop sampling)",
+  "static_dir": "F:\\Users\\10\\AppData\\Local\\Programs\\NeuroForge Studio Beta\\resources\\renderer",
+  "project": "D:\\NeuroForge-Studio-Beta",
+  "checks": {
+    "opening_long_room_lands_at_bottom_without_scrolling_animation": true,
+    "short_room_opens_at_top_with_four_rows": true,
+    "switching_to_long_room_lands_at_bottom_without_scrolling_animation": true,
+    "medium_room_open_does_not_auto_load_older_history": true,
+    "manual_scroll_to_top_loads_older_messages_and_keeps_anchor": true
+  },
+  "notes": {
+    "welcome_to_long": {
+      "first": {
+        "t": 2025.5,
+        "title": "Long Room",
+        "top": 2703,
+        "sh": 3328,
+        "ch": 625,
+        "rows": 30
+      },
+      "last": {
+        "t": 3345.4000000953674,
+        "title": "Long Room",
+        "top": 2703,
+        "sh": 3328,
+        "ch": 625,
+        "rows": 30
+      },
+      "max_scroll_first": 2703.0,
+      "moved_up_frames": 0,
+      "moved_down_frames": 0,
+      "at_bottom_first": true,
+      "at_bottom_last": true,
+      "stayed_at_bottom": true,
+      "rows_after_open": 30
+    },
+    "welcome_to_long_timeline": [
+      {
+        "dt": 0.0,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 36.2,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 86.4,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 135.9,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 186.1,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 237.0,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 286.3,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 336.4,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 386.4,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 437.6,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 486.7,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 535.8,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 586.9,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 635.9,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 686.1,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 736.0,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 786.0,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 836.2,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 886.2,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 936.8,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 986.9,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 1036.7,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 1086.6,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 1136.8,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 1186.7,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 1237.8,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 1285.9,
+        "top": 2703,
+        "rows": 30
+      }
+    ],
+    "short_room_state": {
+      "top": 0,
+      "rows": 4,
+      "sh": 625,
+      "ch": 625,
+      "title": "Short Room"
+    },
+    "short_to_long": {
+      "first": {
+        "t": 4348.799999713898,
+        "title": "Long Room",
+        "top": 2703,
+        "sh": 3328,
+        "ch": 625,
+        "rows": 30
+      },
+      "last": {
+        "t": 5695.099999904633,
+        "title": "Long Room",
+        "top": 2703,
+        "sh": 3328,
+        "ch": 625,
+        "rows": 30
+      },
+      "max_scroll_first": 2703.0,
+      "moved_up_frames": 0,
+      "moved_down_frames": 0,
+      "at_bottom_first": true,
+      "at_bottom_last": true,
+      "stayed_at_bottom": true,
+      "rows_after_open": 30
+    },
+    "short_to_long_timeline": [
+      {
+        "dt": 0.0,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 47.1,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 96.3,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 147.2,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 196.3,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 247.2,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 296.4,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 347.5,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 396.7,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 446.6,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 496.6,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 547.7,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 597.4,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 647.3,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 696.4,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 747.0,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 797.6,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 846.1,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 897.6,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 946.5,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 996.5,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 1047.6,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 1096.6,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 1145.8,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 1195.8,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 1245.8,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 1296.4,
+        "top": 2703,
+        "rows": 30
+      },
+      {
+        "dt": 1346.3,
+        "top": 2703,
+        "rows": 30
+      }
+    ],
+    "medium": {
+      "first": {
+        "t": 5910.799999713898,
+        "title": "Medium Room",
+        "top": 2703,
+        "sh": 3328,
+        "ch": 625,
+        "rows": 30
+      },
+      "last": {
+        "t": 7295,
+        "title": "Medium Room",
+        "top": 2703,
+        "sh": 3328,
+        "ch": 625,
+        "rows": 30
+      },
+      "max_scroll_first": 2703.0,
+      "moved_up_frames": 0,
+      "moved_down_frames": 0,
+      "at_bottom_first": true,
+      "at_bottom_last": true,
+      "stayed_at_bottom": true,
+      "rows_after_open": 30
+    },
+    "medium_scroll_overflow_px": 2703.0,
+    "manual_scroll_history_state": {
+      "top": 3255,
+      "rows": 60,
+      "sh": 6583
+    }
+  },
+  "errors": [],
+  "time": "2026-12-27T14:12:07+00:00"
+}
