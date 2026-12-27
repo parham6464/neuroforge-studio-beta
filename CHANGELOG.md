@@ -4,6 +4,12 @@ All notable changes to NeuroForge Studio Beta are documented here. The bundled
 NeuroForge engine is the v2 ICM workspace engine (`2.0.0-beta.1`); see
 `runtime/runtime.lock.json`.
 
+## [Unreleased] - 2026-12-27 (Startup fix on existing databases)
+
+- **Installed app opens again on the live database**: the Dec-27 schema script tried to create `idx_usage_room ON provider_usage(room_id, created_at)` before the migration added those columns, so an existing `provider_usage` table crashed runtime startup with `sqlite3.OperationalError: no such column: room_id` and Electron showed `ECONNREFUSED`. The index is now created only after the column migration in `_migrate_schema()`; fresh and legacy databases both start cleanly.
+- **Regression coverage**: `backend/tests/test_045_legacy_usage_migration.py` (pre-room-usage DB migration + old rows preserved + new per-room usage + idempotent reopen). Full backend suite **201 passed, exit 0**, ruff clean.
+- **Verified installed app**: rebuilt runtime + installer (`788,190,853` bytes, sha256 `3bbb352c...f93458e`) installed and launched on the real live data; `/api/health` ok, `/api/usage` 200 (`423,630` tokens / `496` cached / `99` requests preserved), `/api/dashboard` 200, `provider_usage` migrated to 10 columns with `idx_usage_room`, integrity ok. `verify_runtime.py` 19/19. Details in `docs/DEC27_BUGFIX_AND_ANTISLOP.md`.
+
 ## [Unreleased] - 2026-12-27 (No broadcast by default, Karen edits, Goal guard, real room tokens/cache, anti-slop)
 
 - **One lead by default; team only on explicit request**: default `recipient_id="all"` now wakes only the room lead (Karen if present, else first active member); named agents answer only when mentioned; explicit team phrasing (`با تیم`, `چند ایجنتی`, `همهٔ ایجنت‌ها`, `multi-agent`, `use the whole team`, …) fans out to the team. Model `team` plans are downgraded to `work` without that explicit request, so adding agents to a project never broadcasts every message to all of them.

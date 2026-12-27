@@ -161,3 +161,33 @@ prompt through NeuroForge v2 + anti-slop and do a full UI inspection.
   small resumed delta, but a 90–95% ratio on a real provider was not measured live here (verified with seeded measured
   usage in tests/UI; live DB untouched).
 - Goal Mode leak fix was verified with model-stub planner tests and executor guard tests, not a live Goal run.
+
+## Follow-up: installed app would not start on an existing database (2026-12-27 17:15 UTC)
+
+- **Symptom**: installed app dialog "NeuroForge Studio Beta could not start / Local runtime exited early with code 1 /
+  connect ECONNREFUSED 127.0.0.1:55758". `backend.log` showed
+  `sqlite3.OperationalError: no such column: room_id` from `Database.init()` (`db.py:460`).
+- **Root cause**: the base schema script created `idx_usage_room ON provider_usage(room_id, created_at)` before
+  `StudioStore._migrate_schema()` adds `room_id`/`agent_id`. Fresh test databases already had the columns, so the
+  previous suite passed; the live database still had the pre-Dec-27 `provider_usage` table (8 columns), so the index
+  statement failed before migration could run.
+- **Fix**: removed the premature index from the base schema; `_migrate_schema()` still adds both columns first and
+  then creates `idx_usage_room` idempotently for fresh and existing databases.
+- **Regression test**: `backend/tests/test_045_legacy_usage_migration.py` builds a pre-room-usage database, starts
+  `StudioStore`, checks old rows survive with empty room/agent and new measured usage is recorded per room; it failed
+  with the exact `no such column: room_id` error before the fix and passes now.
+- **Verification**: full backend suite **201 passed, exit 0** + ruff clean; impact check lists app/store/remote and
+  dependent tests; isolated copy of the real live database migrated with `provider_usage` now 10 columns, both indexes,
+  `PRAGMA integrity_check = ok`, totals preserved (`423,630` tokens, `496` cached, `99` requests). Rebuilt frozen runtime
+  started on that copy: `/api/health` ok, `/api/usage` 200, `/api/dashboard` 200.
+- **Rebuilt installer**: `release/NeuroForge-Studio-Beta-Setup-2.0.0-beta.1.exe` **788,190,853 bytes**, sha256
+  `3bbb352c18025b05e3eaff0334c5c8cad56cae17b802cc48dc422000ef93458e`, installed silently (181.7 s, exit 0); installed
+  runtime exe sha256 `0368de67…5ca21a` matches `runtime-dist`.
+- **Installed app on the real live data**: launched at 17:15 UTC, `/api/health` ok, `/api/dashboard` 200 (4 projects,
+  9 agents), `/api/usage` 200 with the same totals; live `provider_usage` now has `room_id`/`agent_id` +
+  `idx_usage_room`, integrity ok, no new traceback in `backend.log`. Pre-migration backup:
+  `%TEMP%\opencode\studio.db.bak-before-usage-migration-20261227-171500` (temp folder outside the repo). Existing 99
+  historical rows keep empty room/agent (future measured turns carry room/agent); old aggregate numbers stay real.
+- **Runtime verification**: `scripts/verify_runtime.py` **19/19 PASS** on the rebuilt frozen runtime after the
+  installer finished (the first parallel attempt hit a 10 s timeout on `/api/voice/status` while the installer was
+  still writing; the clean rerun passed).
