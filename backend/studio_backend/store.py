@@ -60,6 +60,7 @@ from .plugins import PluginRegistry, ToolRegistry
 
 SUPPORTED_PROVIDER_KINDS = {"neuroforge", "openai-compatible", "ollama-local", "opencode", "claude-code", "codex"}
 CLI_KINDS = {"opencode", "claude-code", "codex"}
+ROOM_PARTICIPANT_MIGRATION_KEY = "migration_room_agents_from_participation_v1"
 SECRET_PATTERNS = [
     re.compile(r"sk_(?:live|test)_[A-Za-z0-9]{10,}"),
     re.compile(r"sk-[A-Za-z0-9_-]{12,}"),
@@ -391,6 +392,7 @@ class StudioStore:
                 merged["brain_model"] = brain_model
             self.db.execute("UPDATE agents SET config_json = ?, subagent_visibility = 'full', role = 'Super Agent' WHERE id = ?", (_dumps(merged), KAREN_ID))
         self._migrate_internal_room_assignments()
+        self._migrate_room_participants()
         if not self.get_setting("mobile_public_url", ""):
             default_mobile_url = os.environ.get("STUDIO_MOBILE_URL", "") or DEFAULT_MOBILE_PWA_URL
             if default_mobile_url:
@@ -4049,6 +4051,16 @@ class StudioStore:
                 team_lead_agent = next((item for item in targets if item["id"] == candidate_plan["lead_agent_id"]), None)
                 if team_lead_agent is not None:
                     team_plan = candidate_plan
+                    # A deliberate team delegation in a project room makes the assigned workers that room's
+                    # active team, so Edit Room and the Active Agents panel reflect who is working there.
+                    # Single @mentions and personal/Direct chats stay run-scoped and never change membership.
+                    if str(room.get("kind") or "") != "personal":
+                        member_ids = [str(item.get("id") or "") for item in room.get("agents") or [] if item.get("id")]
+                        worker_ids = [str(item.get("agent_id") or "") for item in team_plan.get("assignments") or [] if item.get("agent_id")]
+                        missing = [agent_id for agent_id in worker_ids if agent_id not in member_ids]
+                        if missing:
+                            self.assign_room_agents(room["id"], [*member_ids, *missing])
+                            room = self.get_room(room["id"])
                     for item in team_plan["assignments"]:
                         team_task = self._add_run_task(
                             run_id,
@@ -4489,6 +4501,52 @@ class StudioStore:
             for agent_id in visible:
                 if self.db.query_one("SELECT id FROM agents WHERE id = ?", (agent_id,)):
                     self.db.execute("INSERT OR IGNORE INTO room_agents (room_id,agent_id) VALUES (?,?)", (room_id, agent_id))
+
+    def _visible_agent_rows(self) -> dict[str, dict[str, Any]]:
+        """User-facing agents: not built-in/internal, not a child subagent."""
+        rows = self.db.query("SELECT id, config_json, parent_agent_id FROM agents")
+        visible: dict[str, dict[str, Any]] = {}
+        for row in rows:
+            agent_id = str(row.get("id") or "")
+            if not agent_id or agent_id in INTERNAL_AGENT_IDS or row.get("parent_agent_id"):
+                continue
+            config = _loads(row.get("config_json"), {})
+            if isinstance(config, dict) and config.get("internal"):
+                continue
+            visible[agent_id] = row
+        return visible
+
+    def _migrate_room_participants(self) -> None:
+        """One-time backfill: visible agents who already worked in a project room become its members.
+
+        Older builds broadcast ordinary messages to every agent and later collapsed rooms that
+        only listed internal advisory agents down to Karen. Team agents could therefore have a
+        full work history in a room while missing from ``room_agents`` (so Edit Room showed only
+        Karen and the room's Active Agents list could not include them). Backfilling once from
+        the stored message authors restores the roster; the app_settings marker means a later
+        deliberate removal in Edit Room is never undone on restart.
+        """
+        if self.db.query_one("SELECT 1 AS x FROM app_settings WHERE key = ?", (ROOM_PARTICIPANT_MIGRATION_KEY,)):
+            return
+        visible = self._visible_agent_rows()
+        rooms = self.db.query("SELECT id FROM projects_rooms WHERE kind != 'personal'")
+        touched = 0
+        added = 0
+        for room in rooms:
+            room_id = room["id"]
+            existing = {row["agent_id"] for row in self.db.query("SELECT agent_id FROM room_agents WHERE room_id = ?", (room_id,))}
+            senders = self.db.query(
+                "SELECT DISTINCT sender_id FROM messages WHERE room_id = ? AND sender_type = 'agent' AND sender_id IS NOT NULL AND sender_id != ''",
+                (room_id,),
+            )
+            new_ids = [row["sender_id"] for row in senders if row["sender_id"] in visible and row["sender_id"] not in existing]
+            if not new_ids:
+                continue
+            for agent_id in new_ids:
+                self.db.execute("INSERT OR IGNORE INTO room_agents (room_id,agent_id) VALUES (?,?)", (room_id, agent_id))
+            touched += 1
+            added += len(new_ids)
+        self.set_setting(ROOM_PARTICIPANT_MIGRATION_KEY, {"rooms": touched, "agents": added})
 
     def list_agents(self, *, include_internal: bool = False) -> list[dict[str, Any]]:
         try:

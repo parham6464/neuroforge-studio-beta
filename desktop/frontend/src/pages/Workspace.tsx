@@ -819,6 +819,13 @@ export function WorkspacePage() {
   };
 
   const agentList = useMemo(() => agents.filter((agent) => !agent.parent_agent_id && !agent.internal), [agents]);
+  // The inspector follows the selected room: show that room's roster (Karen included only if she is a member).
+  // With no open room (welcome screen) it still shows the full team.
+  const activeRoomAgents = useMemo(() => {
+    if (!activeRoom) return agentList;
+    const memberIds = new Set((activeRoom.agents || []).map((agent) => agent.id));
+    return agentList.filter((agent) => memberIds.has(agent.id));
+  }, [activeRoom, agentList]);
   const selectedModelForUsage = targetAgent?.super_agent ? { providerId: targetAgent.brain_provider_id || '', model: targetAgent.brain_model || '' } : { providerId: targetAgent?.provider_id || '', model: targetAgent?.model || '' };
 
   const switchSidebarTab = (next: SidebarTab) => {
@@ -1296,7 +1303,7 @@ export function WorkspacePage() {
           {(['agents', 'tasks', 'files'] as InspectorTab[]).map((tab) => (
             <button type="button" key={tab} role="tab" aria-selected={inspectorTab === tab} className={inspectorTab === tab ? 'active' : ''} onClick={() => setInspectorTab(tab)}>
               {tab === 'agents' ? 'Agents' : tab === 'tasks' ? 'Tasks' : 'Files'}
-              {tab === 'agents' && <span>{agentList.length}</span>}
+              {tab === 'agents' && <span data-testid="inspector-agents-count">{activeRoomAgents.length}</span>}
               {tab === 'tasks' && liveRun && <span>{liveRun.progress}%</span>}
             </button>
           ))}
@@ -1305,15 +1312,22 @@ export function WorkspacePage() {
           {inspectorTab === 'agents' && (
             <>
               <div className="ws-inspector-section-head">
-                <strong>Active Agents</strong>
+                <span className="ws-inspector-heading">
+                  <strong>Active Agents</strong>
+                  <span className="ws-inspector-count" data-testid="active-agents-count">{activeRoomAgents.length}</span>
+                </span>
                 <button type="button" className="nf-mini-link" onClick={() => setPage('agents')}>Manage</button>
               </div>
-              <div className="ws-agent-list">
-                {agentList.map((agent) => (
+              <div className="ws-inspector-scope" data-testid="active-agents-scope">
+                {activeRoom ? `Room: ${activeRoom.name}` : 'All agents'}
+              </div>
+              <div className="ws-agent-list" data-room-agents={activeRoom ? activeRoom.id : 'all'}>
+                {activeRoomAgents.map((agent) => (
                   <button
                     type="button"
                     key={agent.id}
                     className={`ws-agent-row ${agent.super_agent ? 'super' : ''}`}
+                    data-agent-row={agent.id}
                     onClick={() => void openAgentRoom(agent.id)}
                     onContextMenu={(event) => { event.preventDefault(); setAgentMenu({ agentId: agent.id, x: event.clientX, y: event.clientY }); }}
                     title={agent.super_agent ? 'Talk to Karen · راست‌کلیک: تغییر مدل' : `Talk to ${agent.name} · راست‌کلیک: تغییر مدل`}
@@ -1331,6 +1345,9 @@ export function WorkspacePage() {
                     <span className={`ws-agent-status ${statusClass(agent.status)}`}><i /> {agent.status === 'working' ? 'Working' : agent.status === 'idle' ? 'Idle' : agent.status}</span>
                   </button>
                 ))}
+                {activeRoom && activeRoomAgents.length === 0 && (
+                  <div className="ws-inspector-empty" data-testid="active-agents-empty">No agents in this room yet. Use the room edit button to add agents.</div>
+                )}
               </div>
               <div className="ws-inspector-section-head" style={{ marginTop: 16 }}>
                 <strong>Project Files</strong>

@@ -1,0 +1,122 @@
+{
+  "ok": true,
+  "checks": {
+    "installed_runtime_healthy": true,
+    "api_startup_room_has_karen_plus_team": true,
+    "inspector_shows_nine_active_agents_for_startup": true,
+    "inspector_scope_is_startup": true,
+    "inspector_lists_all_eight_team_agents": true,
+    "edit_room_checks_all_nine_team_agents": true,
+    "inspector_follows_switch_to_single_agent_room": true,
+    "other_room_scope_matches": true,
+    "inspector_returns_to_nine_on_startup": true
+  },
+  "notes": {
+    "projects": [
+      "Neurofordge-Studio-landing",
+      "Portfolio",
+      "trading-bot",
+      "Karen Home"
+    ],
+    "startup_room": {
+      "id": "room_94b874c4d493",
+      "kind": "team",
+      "agents": 9,
+      "names": [
+        "Karen",
+        "بازبین امنیت و کد",
+        "توسعه‌دهنده بک‌اند",
+        "توسعه‌دهنده فرانت‌اند",
+        "طراح UI/UX",
+        "مدیر محصول",
+        "معمار نرم‌افزار",
+        "مهندس DevOps و استقرار",
+        "مهندس تست و کیفیت"
+      ]
+    },
+    "other_room": {
+      "id": "room_938e415a5122",
+      "name": "Goal Mode",
+      "project": "trading-bot",
+      "agents": 1
+    },
+    "startup_inspector": {
+      "tabCount": "9",
+      "badge": "9",
+      "scope": "Room: startup",
+      "rows": [
+        "agt_karen",
+        "agt_ef34d7ec59fb",
+        "agt_88141294ed4d",
+        "agt_855e74d1d2fb",
+        "agt_561b159919dd",
+        "agt_feeafe16495c",
+        "agt_0deb8374af8d",
+        "agt_00a12c275bcd",
+        "agt_3d5eaf443067"
+      ],
+      "names": [
+        "Karen",
+        "بازبین امنیت و کد",
+        "توسعه‌دهنده بک‌اند",
+        "توسعه‌دهنده فرانت‌اند",
+        "طراح UI/UX",
+        "مدیر محصول",
+        "معمار نرم‌افزار",
+        "مهندس DevOps و استقرار",
+        "مهندس تست و کیفیت"
+      ]
+    },
+    "edit_checked_ids": [
+      "agt_karen",
+      "agt_ef34d7ec59fb",
+      "agt_88141294ed4d",
+      "agt_855e74d1d2fb",
+      "agt_561b159919dd",
+      "agt_feeafe16495c",
+      "agt_0deb8374af8d",
+      "agt_00a12c275bcd",
+      "agt_3d5eaf443067"
+    ],
+    "other_inspector": {
+      "tabCount": "1",
+      "badge": "1",
+      "scope": "Room: Goal Mode",
+      "rows": [
+        "agt_karen"
+      ],
+      "names": [
+        "Karen"
+      ]
+    },
+    "startup_again": {
+      "tabCount": "9",
+      "badge": "9",
+      "scope": "Room: startup",
+      "rows": [
+        "agt_karen",
+        "agt_ef34d7ec59fb",
+        "agt_88141294ed4d",
+        "agt_855e74d1d2fb",
+        "agt_561b159919dd",
+        "agt_feeafe16495c",
+        "agt_0deb8374af8d",
+        "agt_00a12c275bcd",
+        "agt_3d5eaf443067"
+      ],
+      "names": [
+        "Karen",
+        "بازبین امنیت و کد",
+        "توسعه‌دهنده بک‌اند",
+        "توسعه‌دهنده فرانت‌اند",
+        "طراح UI/UX",
+        "مدیر محصول",
+        "معمار نرم‌افزار",
+        "مهندس DevOps و استقرار",
+        "مهندس تست و کیفیت"
+      ]
+    }
+  },
+  "errors": [],
+  "time": "2026-12-27T19:55:41+0330"
+}

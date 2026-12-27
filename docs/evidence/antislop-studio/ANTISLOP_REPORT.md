@@ -18,7 +18,7 @@
 - Snippet: `flex: 1; min-width: 0; background: transparent; border: 0; outline: none; color: inherit; font-size: 12px; } .nce`
 
 ### 3. [MEDIUM] AS-02 (R-03 / R-25) — Very small text (below 10px / arbitrary text-[9px])
-- Where: `desktop/frontend/src/theme.css:516` — `.ws-subagent-count`
+- Where: `desktop/frontend/src/theme.css:518` — `.ws-subagent-count`
 - Why: font-size 9px is below 10px; use at least 11-12px for readable UI text.
 - Snippet: `font-size: 9px; font-weight: 650; padding: 1px 5px; border-radius: 999px; background: rgba(120, 145, 190, 0.18); color: var(--muted); white-space: nowrap;`
 
@@ -53,107 +53,107 @@
 - Snippet: `font-size: 9.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #7b8aa2;`
 
 ### 10. [MEDIUM] AS-02 (R-03 / R-25) — Very small text (below 10px / arbitrary text-[9px])
-- Where: `desktop/frontend/src/v2.css:479` — `.ws-file-row small`
+- Where: `desktop/frontend/src/v2.css:482` — `.ws-file-row small`
 - Why: font-size 9.5px is below 10px; use at least 11-12px for readable UI text.
 - Snippet: `font-size: 9.5px; color: #93a0b4; flex-shrink: 0;`
 
 ### 11. [MEDIUM] AS-02 (R-03 / R-25) — Very small text (below 10px / arbitrary text-[9px])
-- Where: `desktop/frontend/src/v2.css:554` — `.karen-brand small`
+- Where: `desktop/frontend/src/v2.css:557` — `.karen-brand small`
 - Why: font-size 9.5px is below 10px; use at least 11-12px for readable UI text.
 - Snippet: `display: block; font-size: 9.5px; letter-spacing: 0.13em; color: #77a4cf; margin-top: 2px;`
 
 ### 12. [MEDIUM] AS-02 (R-03 / R-25) — Very small text (below 10px / arbitrary text-[9px])
-- Where: `desktop/frontend/src/v2.css:565` — `.karen-label`
+- Where: `desktop/frontend/src/v2.css:568` — `.karen-label`
 - Why: font-size 9.5px is below 10px; use at least 11-12px for readable UI text.
 - Snippet: `font-size: 9.5px; font-weight: 700; letter-spacing: 0.2em; color: #5c8bb8;`
 
 ### 13. [MEDIUM] AS-02 (R-03 / R-25) — Very small text (below 10px / arbitrary text-[9px])
-- Where: `desktop/frontend/src/v2.css:622` — `.karen-side-badge`
+- Where: `desktop/frontend/src/v2.css:625` — `.karen-side-badge`
 - Why: font-size 9.5px is below 10px; use at least 11-12px for readable UI text.
 - Snippet: `display: inline-flex; align-items: center; gap: 4px; border: 1px solid rgba(100, 155, 225, 0.25); border-radius: 999px; padding: 3px 8px; font-size: 9.5px; color: #86add6;`
 
 ### 14. [MEDIUM] AS-02 (R-03 / R-25) — Very small text (below 10px / arbitrary text-[9px])
-- Where: `desktop/frontend/src/v2.css:672` — `.ops-workspace-row small`
+- Where: `desktop/frontend/src/v2.css:675` — `.ops-workspace-row small`
 - Why: font-size 9.5px is below 10px; use at least 11-12px for readable UI text.
 - Snippet: `display: block; font-size: 9.5px; color: #6d88aa; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px;`
 
 ### 15. [MEDIUM] AS-02 (R-03 / R-25) — Very small text (below 10px / arbitrary text-[9px])
-- Where: `desktop/frontend/src/v2.css:680` — `.ops-room-main small`
+- Where: `desktop/frontend/src/v2.css:683` — `.ops-room-main small`
 - Why: font-size 9.5px is below 10px; use at least 11-12px for readable UI text.
 - Snippet: `display: block; font-size: 9.5px; color: #6c89ab; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;`
 
 ### 16. [MEDIUM] AS-02 (R-03 / R-25) — Very small text (below 10px / arbitrary text-[9px])
-- Where: `desktop/frontend/src/v2.css:722` — `.ops-pane-title small`
+- Where: `desktop/frontend/src/v2.css:725` — `.ops-pane-title small`
 - Why: font-size 9.5px is below 10px; use at least 11-12px for readable UI text.
 - Snippet: `display: block; font-size: 9.5px; color: #6c8ab0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;`
 
 ### 17. [MEDIUM] AS-02 (R-03 / R-25) — Very small text (below 10px / arbitrary text-[9px])
-- Where: `desktop/frontend/src/v2.css:723` — `.ops-run-pill`
+- Where: `desktop/frontend/src/v2.css:726` — `.ops-run-pill`
 - Why: font-size 9.5px is below 10px; use at least 11-12px for readable UI text.
 - Snippet: `font-size: 9.5px; font-weight: 700; border-radius: 999px; padding: 2px 7px; white-space: nowrap; border: 1px solid #2a405d; color: #8eabcb;`
 
 ### 18. [MEDIUM] AS-02 (R-03 / R-25) — Very small text (below 10px / arbitrary text-[9px])
-- Where: `desktop/frontend/src/v2.css:731` — `.ops-terminal-banner`
+- Where: `desktop/frontend/src/v2.css:734` — `.ops-terminal-banner`
 - Why: font-size 9.5px is below 10px; use at least 11-12px for readable UI text.
 - Snippet: `display: flex; justify-content: space-between; gap: 8px; color: #557699; font-size: 9.5px; letter-spacing: 0.05em; padding-bottom: 5px; margin-bottom: 5px; border-bottom: 1px solid #152740;`
 
 ### 19. [MEDIUM] AS-02 (R-03 / R-25) — Very small text (below 10px / arbitrary text-[9px])
-- Where: `desktop/frontend/src/v2.css:733` — `.ops-tag`
+- Where: `desktop/frontend/src/v2.css:736` — `.ops-tag`
 - Why: font-size 9px is below 10px; use at least 11-12px for readable UI text.
 - Snippet: `display: inline-flex; align-items: center; gap: 4px; border: 1px solid #243e5d; border-radius: 999px; padding: 1px 6px; font-size: 9px; color: #9ebbd9; font-family: var(--sans);`
 
 ### 20. [MEDIUM] AS-02 (R-03 / R-25) — Very small text (below 10px / arbitrary text-[9px])
-- Where: `desktop/frontend/src/v2.css:755` — `.ops-line-kind`
+- Where: `desktop/frontend/src/v2.css:758` — `.ops-line-kind`
 - Why: font-size 8.5px is below 10px; use at least 11-12px for readable UI text.
 - Snippet: `font-size: 8.5px; font-family: var(--sans); font-weight: 700; text-transform: uppercase; padding: 0 5px; border-radius: 999px; background: rgba(60, 150, 215, 0.18); color: #7cc9f3; margin-left: 4px;`
 
 ### 21. [MEDIUM] AS-02 (R-03 / R-25) — Very small text (below 10px / arbitrary text-[9px])
-- Where: `desktop/frontend/src/v2.css:766` — `.ops-prompt-hint`
+- Where: `desktop/frontend/src/v2.css:769` — `.ops-prompt-hint`
 - Why: font-size 9.5px is below 10px; use at least 11-12px for readable UI text.
 - Snippet: `color: #506e90; margin-left: 5px; font-size: 9.5px;`
 
 ### 22. [MEDIUM] AS-02 (R-03 / R-25) — Very small text (below 10px / arbitrary text-[9px])
-- Where: `desktop/frontend/src/v2.css:771` — `.ops-inspector-tabs button span`
+- Where: `desktop/frontend/src/v2.css:774` — `.ops-inspector-tabs button span`
 - Why: font-size 9px is below 10px; use at least 11-12px for readable UI text.
 - Snippet: `font-size: 9px; background: #122640; border-radius: 999px; padding: 0 5px; color: #8ec4ee;`
 
 ### 23. [MEDIUM] AS-02 (R-03 / R-25) — Very small text (below 10px / arbitrary text-[9px])
-- Where: `desktop/frontend/src/v2.css:773` — `.ops-inspector-section-title`
+- Where: `desktop/frontend/src/v2.css:776` — `.ops-inspector-section-title`
 - Why: font-size 9.5px is below 10px; use at least 11-12px for readable UI text.
 - Snippet: `display: flex; justify-content: space-between; font-size: 9.5px; font-weight: 700; letter-spacing: 0.1em; color: #6382a7; padding: 2px 4px 6px;`
 
 ### 24. [MEDIUM] AS-02 (R-03 / R-25) — Very small text (below 10px / arbitrary text-[9px])
-- Where: `desktop/frontend/src/v2.css:782` — `.ops-agent-text em`
+- Where: `desktop/frontend/src/v2.css:785` — `.ops-agent-text em`
 - Why: font-size 8px is below 10px; use at least 11-12px for readable UI text.
 - Snippet: `font-style: normal; font-size: 8px; letter-spacing: 0.06em; background: rgba(135, 120, 250, 0.25); color: #d1c8ff; padding: 1px 5px; border-radius: 999px; margin-left: 4px; vertical-align: 1px;`
 
 ### 25. [MEDIUM] AS-02 (R-03 / R-25) — Very small text (below 10px / arbitrary text-[9px])
-- Where: `desktop/frontend/src/v2.css:783` — `.ops-agent-text small`
+- Where: `desktop/frontend/src/v2.css:786` — `.ops-agent-text small`
 - Why: font-size 9.5px is below 10px; use at least 11-12px for readable UI text.
 - Snippet: `display: block; font-size: 9.5px; color: #6f8cae; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;`
 
 ### 26. [MEDIUM] AS-02 (R-03 / R-25) — Very small text (below 10px / arbitrary text-[9px])
-- Where: `desktop/frontend/src/v2.css:784` — `.ops-agent-state`
+- Where: `desktop/frontend/src/v2.css:787` — `.ops-agent-state`
 - Why: font-size 9.5px is below 10px; use at least 11-12px for readable UI text.
 - Snippet: `font-size: 9.5px; color: #7b97b9; display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;`
 
 ### 27. [MEDIUM] AS-02 (R-03 / R-25) — Very small text (below 10px / arbitrary text-[9px])
-- Where: `desktop/frontend/src/v2.css:796` — `.ops-run-item small`
+- Where: `desktop/frontend/src/v2.css:799` — `.ops-run-item small`
 - Why: font-size 9.5px is below 10px; use at least 11-12px for readable UI text.
 - Snippet: `color: #6e8bae; font-size: 9.5px;`
 
 ### 28. [MEDIUM] AS-02 (R-03 / R-25) — Very small text (below 10px / arbitrary text-[9px])
-- Where: `desktop/frontend/src/v2.css:1007` — `.nf-rail-item span`
+- Where: `desktop/frontend/src/v2.css:1010` — `.nf-rail-item span`
 - Why: font-size 9.5px is below 10px; use at least 11-12px for readable UI text.
 - Snippet: `font-size: 9.5px;`
 
 ### 29. [MEDIUM] AS-02 (R-03 / R-25) — Very small text (below 10px / arbitrary text-[9px])
-- Where: `desktop/frontend/src/v2.css:1034` — `.nf-usage-main strong`
+- Where: `desktop/frontend/src/v2.css:1037` — `.nf-usage-main strong`
 - Why: font-size 9.5px is below 10px; use at least 11-12px for readable UI text.
 - Snippet: `font-size: 9.5px;`
 
 ### 30. [MEDIUM] AS-02 (R-03 / R-25) — Very small text (below 10px / arbitrary text-[9px])
-- Where: `desktop/frontend/src/v2.css:1041` — `.karen-mic-copy small`
+- Where: `desktop/frontend/src/v2.css:1044` — `.karen-mic-copy small`
 - Why: font-size 9.5px is below 10px; use at least 11-12px for readable UI text.
 - Snippet: `font-size: 9.5px;`
 

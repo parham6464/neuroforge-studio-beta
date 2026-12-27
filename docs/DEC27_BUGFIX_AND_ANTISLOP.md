@@ -256,3 +256,62 @@ prompt through NeuroForge v2 + anti-slop and do a full UI inspection.
 - **Limit**: room editing was verified in Chromium headless against the installed renderer assets and via the live
   installed app's health/dashboard APIs, not by manually clicking inside the Electron window. No backend code changed
   in this step (the APIs were already present); SharedChat's existing Room settings dialog was not modified.
+
+## Follow-up: Team agents missing from Edit Room and room-independent Active Agents panel (2026-12-27 16:25 UTC)
+
+- **Symptoms**: in the installed app, the `startup` room under `Neuroforge-Studio-landing` showed only Karen ticked in
+  "ویرایش اتاق" even though the whole team had worked there; clicking any room never changed the count or list of the
+  right-hand "Active Agents" panel.
+- **Root cause 1 (data)**: read-only inspection of the live database showed `room_agents` for `room_94b874c4d493`
+  contained only `agt_karen`, while the room's six user messages had replies from all 8 team agents (architect 8,
+  backend 4, reviewer 4, product manager 4, DevOps 3, QA 3, UI/UX 3, frontend 3). Older builds broadcast ordinary
+  messages to every agent and stored only internal advisory agents (`agt_core`/`agt_reviewer`/`agt_scout`) when the room
+  was created; the later `_migrate_internal_room_assignments()` collapsed that internal-only roster to Karen alone. Chat
+  history and room membership therefore diverged, and Edit Room honestly rendered `room.agents` = `[Karen]`.
+- **Root cause 2 (UI)**: the right "Active Agents" panel rendered the global `agentList` (all 9 user-facing agents) and
+  its count regardless of `activeRoom`, so every room looked identical.
+- **Fix backend (`store.py`)**:
+  - One-time, idempotent `_migrate_room_participants()` (marker `migration_room_agents_from_participation_v1` in
+    `app_settings`) scans non-personal rooms and adds user-facing agents who authored messages there. Internal advisory
+    agents and child subagents are excluded; personal/Direct rooms are untouched. The marker means a later deliberate
+    removal in Edit Room is never undone on restart.
+  - Explicit team delegation (`_build_team_delegation_plan` in the dispatch loop) now enrolls the assigned worker
+    agents into the team/task room's `room_agents` via `assign_room_agents` before the workers start. Room-scoped
+    Active Agents and Edit Room therefore include the whole assigned team, while ordinary messages still go only to
+    the lead (Karen). Single @mentions and personal/Direct chats remain run-scoped and never change durable membership,
+    preserving the existing `test_agent_mentions_collaborate_without_mutating_room_membership` contract.
+- **Fix frontend (`Workspace.tsx`, `v2.css`, `theme.css`)**: new `activeRoomAgents` is derived from `activeRoom.agents`
+  (in the global list order, Karen first). The Agents tab chip, a new count badge beside "Active Agents", a scope line
+  (`Room: <name>`, or `All agents` on the welcome screen) and the agent rows now follow the selected room, update after
+  Edit Room saves, and refresh on live `rooms.changed` events. A room with no agents shows 0 and a short hint.
+- **Tests**: new `backend/tests/test_046_room_agent_membership.py` (2 tests: upgrade backfill + one-time marker;
+  explicit team delegation enrolls assigned workers in a team room but not in a personal room, and an @mentioned
+  non-member reply leaves membership unchanged). New `scripts/ui_verify_room_agents.py` (Playwright, 16 checks) covers
+  room counts 3 -> 1 -> 2 -> 0 -> 3, room-scoped rows and scope label, Edit Room prefill, and the inspector updating
+  immediately after saving new room agents. The backfill test failed before the backend fix; both new tests pass now and
+  the full backend suite is **203 passed, exit 0** (including
+  `test_agent_mentions_collaborate_without_mutating_room_membership`).
+- **Regression checks**: `npm run build:frontend` exit 0; `npx tsc --noEmit` exit 0; `ui_verify_room_agents.py`
+  **16/16**; `ui_verify_room_edit.py` **14/14**; `ui_verify_scroll.py` **5/5**; `ui_verify_v9.py` **8/8** with
+  0 rendered contrast findings in Workspace/AI Hub dark and light; anti-slop audit **PASS** (0 HIGH, 61 medium,
+  0 low across 60 UI files, browser evidence 0 findings); `ruff check backend scripts` clean.
+- **Installed build**: runtime rebuilt with PyInstaller (`build_runtime.ps1 -SkipInstall`, exit 0), renderer built and
+  installer rebuilt: `release/NeuroForge-Studio-Beta-Setup-2.0.0-beta.1.exe` **788,191,434 bytes**, sha256
+  `b533360bda98bf3f543136ef15e45d52ed0a9ba9a7e6709bdb3c489d64791ba0`. Installed silently in 160.8 s (exit 0); installed
+  CSS/JS hashes match `desktop/frontend/dist` and contain `active-agents-count`, `active-agents-scope` and
+  `ws-inspector-count`; installed runtime exe timestamp 19:50. Live database backed up first to
+  `C:\Users\10\AppData\Local\Temp\opencode\studio.db.bak-before-room-agents-20261227-1950`.
+- **Live verification (read-only)**: launched installed app on the real data. `/api/health` ok, `/api/dashboard` 200
+  (4 projects, 9 agents), `/api/usage` 200 with totals preserved (`423,630` tokens / `496` cached / `99` requests), no
+  new backend-log error, main window `NeuroForge Studio Beta` running. Migration ran once: `room_94b874c4d493`
+  (`startup`) went from 1 to **9 members** (Karen + all 8 team agents), marker
+  `migration_room_agents_from_participation_v1 = {"rooms": 1, "agents": 8}`, DB integrity `ok`. Read-only Playwright
+  against the installed renderer on the live backend passed **9/9** checks (`docs/evidence/installed-live-room-agents.json`):
+  startup shows `Active Agents 9` with all 9 names and `Room: startup`, Edit Room has all 9 checkboxes checked, switching
+  to `Goal Mode` changes the panel to `1` (Karen) and `Room: Goal Mode`, and switching back restores 9. Screenshot:
+  `docs/screenshots/v11-installed-startup-room.png`; isolated-test screenshots: `docs/screenshots/v11-room-active-agents.png`,
+  `docs/screenshots/v11-room-edit-team.png`.
+- **Limit**: the live-data browser check opened Edit Room and read the checkboxes without saving (read-only); the save
+  path was verified in the isolated Playwright/API test. Checks ran in headless Chromium against the installed renderer
+  and live backend, not by manually clicking inside the Electron window. Explicit team enrollment and the @mention /
+  personal-room non-mutation contract were verified with deterministic backend stubs, not a live long provider run.

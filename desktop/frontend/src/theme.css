@@ -197,6 +197,8 @@ html { background: var(--bg); }
 [data-theme="dark"] .ws-agent-status { color: #a9bcd8; }
 [data-theme="dark"] .ws-agent-status.working { color: #ffc26b; }
 [data-theme="dark"] .ws-inspector-section-head strong { color: #eaf3ff; }
+[data-theme="dark"] .ws-inspector-count { background: #1a2d47; color: #cfe0f8; }
+[data-theme="dark"] .ws-inspector-scope { color: #a9bcd8; }
 
 /* composer */
 [data-theme="dark"] .nf-composer-box, [data-theme="dark"] .nf-composer.dark .nf-composer-box { background: #111d31; border-color: #2a4163; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3); }
