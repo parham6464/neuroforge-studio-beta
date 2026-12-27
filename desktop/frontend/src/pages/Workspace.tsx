@@ -129,6 +129,10 @@ export function WorkspacePage() {
   const [roomForm, setRoomForm] = useState({ name: '', kind: 'team', category: 'General', agent_ids: ['agt_karen'] as string[] });
   const [roomBusy, setRoomBusy] = useState(false);
   const [roomError, setRoomError] = useState('');
+  const [roomEditTarget, setRoomEditTarget] = useState<Room | null>(null);
+  const [roomEditForm, setRoomEditForm] = useState({ name: '', kind: 'team', category: 'General', agent_ids: [] as string[] });
+  const [roomEditBusy, setRoomEditBusy] = useState(false);
+  const [roomEditError, setRoomEditError] = useState('');
   const [renameTarget, setRenameTarget] = useState<{ id: string; name: string } | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [renameBusy, setRenameBusy] = useState(false);
@@ -717,6 +721,43 @@ export function WorkspacePage() {
     setRoomModal({ projectId });
   };
 
+  const openEditRoomModal = (room: Room) => {
+    setRoomEditError('');
+    setRoomEditForm({
+      name: room.name,
+      kind: room.kind,
+      category: room.category || 'General',
+      agent_ids: (room.agents || []).map((agent) => agent.id),
+    });
+    setRoomEditTarget(room);
+  };
+
+  const saveRoomEdit = async () => {
+    if (!roomEditTarget) return;
+    const nextName = roomEditForm.name.trim();
+    if (!nextName) {
+      setRoomEditError('نام اتاق نمی‌تواند خالی باشد.');
+      return;
+    }
+    setRoomEditBusy(true);
+    setRoomEditError('');
+    try {
+      await patch<Room>(`/api/rooms/${roomEditTarget.id}`, {
+        name: nextName,
+        kind: roomEditForm.kind,
+        category: roomEditForm.category.trim() || 'General',
+      });
+      const updated = await post<Room>(`/api/rooms/${roomEditTarget.id}/agents`, { agent_ids: roomEditForm.agent_ids });
+      await loadRooms(roomEditTarget.project_id);
+      setRoomEditTarget(null);
+      notify(`اتاق «${roomEditTarget.name}» با نام «${updated.name}» ذخیره شد.`, 'ok');
+    } catch (err) {
+      setRoomEditError(formatError(err));
+    } finally {
+      setRoomEditBusy(false);
+    }
+  };
+
   const saveRename = async () => {
     if (!renameTarget) return;
     const next = renameValue.trim();
@@ -1035,6 +1076,7 @@ export function WorkspacePage() {
                                   <span className="truncate">{room.name}</span>
                                   {(room.message_count || 0) > 0 && <small>{room.message_count}</small>}
                                 </button>
+                                <button type="button" className="ws-room-edit" onClick={(event) => { event.stopPropagation(); openEditRoomModal(room); }} title={`ویرایش روم ${room.name}`} aria-label={`ویرایش روم ${room.name}`} data-room-edit={room.id}><Pencil size={12} /></button>
                                 <button type="button" className="ws-room-delete" onClick={(event) => { event.stopPropagation(); setRoomDeleteTarget(room); }} title={`حذف روم ${room.name}`} aria-label={`حذف روم ${room.name}`}><Trash2 size={12} /></button>
                               </div>
                             ))}
@@ -1150,6 +1192,7 @@ export function WorkspacePage() {
                 {liveRun && <span className={`nf-run-chip status-${liveRun.status}`}>{liveRun.status === 'running' ? 'در حال انجام' : liveRun.status === 'waiting_input' ? 'منتظر جواب' : 'در حال بررسی'} · {liveRun.progress}%</span>}
                 <button type="button" className="nf-mini-link" onClick={() => activeProject && setGoalModal({ id: activeProject.id, name: activeProject.name })}>حالت هدف</button>
                 <button type="button" className="nf-mini-link" onClick={() => setInspectorTab('tasks')}>کارها</button>
+                <button type="button" className="nf-mini-icon ws-room-edit-head" onClick={() => openEditRoomModal(activeRoom)} title="ویرایش روم" aria-label={`ویرایش روم ${activeRoom.name}`} data-room-edit-head={activeRoom.id}><Pencil size={13} /></button>
                 <button type="button" className="nf-mini-icon ws-room-delete-head" onClick={() => setRoomDeleteTarget(activeRoom)} title={`حذف روم ${activeRoom.name}`} aria-label={`حذف روم ${activeRoom.name}`}><Trash2 size={13} /></button>
               </div>
             </div>
@@ -1381,7 +1424,7 @@ export function WorkspacePage() {
             {agentList.map((agent) => {
               const checked = roomForm.agent_ids.includes(agent.id);
               return (
-                <label key={agent.id} className={`ws-agent-choice ${checked ? 'checked' : ''}`}>
+                <label key={agent.id} className={`ws-agent-choice ${checked ? 'checked' : ''}`} data-agent-id={agent.id}>
                   <input
                     type="checkbox"
                     checked={checked}
@@ -1398,6 +1441,54 @@ export function WorkspacePage() {
           </div>
         </Field>
         {roomModal && !projects.some((project) => project.id === roomModal.projectId) && <div className="banner banner-info">Open a project folder first, then create rooms in it.</div>}
+      </Modal>
+
+      <Modal
+        open={Boolean(roomEditTarget)}
+        onClose={() => { if (!roomEditBusy) setRoomEditTarget(null); }}
+        title="ویرایش اتاق"
+        footer={
+          <>
+            <Button onClick={() => setRoomEditTarget(null)} disabled={roomEditBusy}>انصراف</Button>
+            <Button variant="accent" onClick={() => void saveRoomEdit()} loading={roomEditBusy} data-testid="room-edit-save">ذخیرهٔ تغییرات</Button>
+          </>
+        }
+      >
+        <ErrorNotice message={roomEditError} onDismiss={() => setRoomEditError('')} />
+        <Field label="نام اتاق">
+          <input className="input" value={roomEditForm.name} onChange={(event) => setRoomEditForm({ ...roomEditForm, name: event.target.value })} autoFocus data-testid="room-edit-name" onKeyDown={(event) => { if (event.key === 'Enter') void saveRoomEdit(); }} />
+        </Field>
+        <div className="form-row">
+          <Field label="نوع اتاق">
+            <select className="select" value={roomEditForm.kind} onChange={(event) => setRoomEditForm({ ...roomEditForm, kind: event.target.value })}>
+              <option value="team">تیمی</option>
+              <option value="personal">شخصی</option>
+              <option value="task">تسک</option>
+            </select>
+          </Field>
+          <Field label="دسته‌بندی"><input className="input" value={roomEditForm.category} onChange={(event) => setRoomEditForm({ ...roomEditForm, category: event.target.value })} placeholder="General" data-testid="room-edit-category" /></Field>
+        </div>
+        <Field label="ایجنت‌های این اتاق" hint="تیک ایجنت‌ها را برای کم یا زیاد کردن اعضای اتاق بزن. کارن همیشه می‌تواند در اتاق‌ها حاضر شود.">
+          <div className="ws-agent-picker">
+            {agentList.map((agent) => {
+              const checked = roomEditForm.agent_ids.includes(agent.id);
+              return (
+                <label key={agent.id} className={`ws-agent-choice ${checked ? 'checked' : ''}`} data-agent-id={agent.id}>
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={(event) => setRoomEditForm((current) => ({
+                      ...current,
+                      agent_ids: event.target.checked ? [...current.agent_ids, agent.id] : current.agent_ids.filter((id) => id !== agent.id),
+                    }))}
+                  />
+                  <span>{agent.super_agent ? <Crown size={12} /> : <Bot size={12} />} {agent.name}</span>
+                  <small>{agent.role}</small>
+                </label>
+              );
+            })}
+          </div>
+        </Field>
       </Modal>
 
       <Modal

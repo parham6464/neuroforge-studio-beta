@@ -223,3 +223,36 @@ prompt through NeuroForge v2 + anti-slop and do a full UI inspection.
 - **Limit**: scroll behavior was verified frame-by-frame in Chromium headless against the repo and installed renderer
   assets, not by manually watching the Electron window; the installed app was checked with its main window process,
   runtime health and API responses.
+
+## Follow-up: Workspace rooms had no edit (rename / add-remove agents) (2026-12-27 18:40 UTC)
+
+- **Symptom**: in the main Workspace, a project room (including one that already had an agent) showed only a delete
+  button; there was no way to rename it, change its category/kind, or increase/decrease its agents. The user saw
+  "rooms have no edit at all".
+- **Root cause**: backend endpoints already supported `PATCH /api/rooms/{id}` (`update_room`) and
+  `POST /api/rooms/{id}/agents` (`assign_room_agents`), and the separate SharedChat page had a "Room settings" dialog,
+  but Workspace.tsx never called either endpoint: its only room modal was the create-room modal (plus the existing
+  project-rename modal).
+- **Fix (Workspace.tsx + theme.css)**: added a pencil edit button on every project room row (next to delete) and an
+  edit icon in the active chat header. Both open a new "ویرایش اتاق" modal prefilled with the room name, kind, category
+  and the current agents; the agent checkboxes can add or remove members before saving. Saving validates a non-empty
+  name, calls `PATCH /api/rooms/{id}` then `POST /api/rooms/{id}/agents`, reloads the project rooms, and refreshes the
+  sidebar, category groups, header name and header agent count; reopening shows persisted values.
+- **Regression test**: new `scripts/ui_verify_room_edit.py` (Playwright Chromium, 14 checks): before the fix the sidebar
+  and header edit controls were missing (exit 1); after the fix **14/14 PASS** on the repo build and **14/14 PASS**
+  against the installed renderer assets (`STUDIO_STATIC_DIR=...\resources\renderer`). It covers sidebar + header edit
+  buttons, prefill, empty-name rejection, removing Backend Dev and adding Frontend Dev, rename + category move to
+  `Backend`, API persistence, header agent count `2 -> 3 -> 1`, and reopened modal checkboxes. Evidence:
+  `docs/evidence/ui-verification-room-edit.json`, screenshot `docs/screenshots/v10-room-edit-modal.png`.
+- **Regression checks**: `npm run build:frontend` exit 0; `scripts/ui_verify_v9.py` **8/8**, 0 contrast findings;
+  `scripts/ui_verify_scroll.py` **5/5**; anti-slop audit **PASS** (0 HIGH, 61 medium, 0 low across 60 UI files,
+  browser evidence 0 findings); backend `ruff check` clean.
+- **Installed build**: rebuilt installer `release/NeuroForge-Studio-Beta-Setup-2.0.0-beta.1.exe` **788,191,292 bytes**,
+  sha256 `2fc304f4e1dbe9c7ce5d507bfcb95d291060d083bf4827ceadb811c61ae9adef`, installed silently in 156 s (exit 0).
+  Installed renderer CSS and JS hashes match `desktop/frontend/dist` and include `ws-room-edit-head` and
+  `room-edit-name`. Launched installed app on live data: `/api/health` ok, `/api/dashboard` 200 (4 projects,
+  9 agents), `/api/usage` 200 (`423,630` tokens / `496` cached / `99` requests preserved), no new backend-log error,
+  main window `NeuroForge Studio Beta` running.
+- **Limit**: room editing was verified in Chromium headless against the installed renderer assets and via the live
+  installed app's health/dashboard APIs, not by manually clicking inside the Electron window. No backend code changed
+  in this step (the APIs were already present); SharedChat's existing Room settings dialog was not modified.

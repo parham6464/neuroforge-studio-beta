@@ -1,0 +1,461 @@
+﻿{
+  "engine": "neuroforge-v2-icm",
+  "engine_version": "2.0.0-beta.1",
+  "identity": "AI-First, NeuroForge-Assisted",
+  "label": "studio-dec27-room-edit",
+  "project": "D:\\NeuroForge-Studio-Beta",
+  "started_at": "2026-12-27T15:08:45Z",
+  "finished_at": "2026-12-27T15:09:06Z",
+  "duration_ms": 20548,
+  "status": "PASS",
+  "ok": true,
+  "gate": {
+    "status": "PASS",
+    "summary": "All required checks ran and passed; no high/critical static security finding.",
+    "checks": [
+      {
+        "name": "tests",
+        "required": true,
+        "status": "passed",
+        "command": "python -X utf8 scripts/ui_verify_room_edit.py",
+        "exit_code": 0,
+        "duration_ms": 18688,
+        "reason": "tests passed"
+      },
+      {
+        "name": "lint",
+        "required": true,
+        "status": "passed",
+        "command": ".venv\\Scripts\\python.exe -m ruff check backend scripts",
+        "exit_code": 0,
+        "duration_ms": 192,
+        "reason": "lint passed"
+      },
+      {
+        "name": "static_security_scan",
+        "required": true,
+        "status": "passed",
+        "reason": "45 finding(s), 0 high/critical; no high/critical pattern found",
+        "findings_count": 45,
+        "high_or_critical": 0
+      }
+    ]
+  },
+  "checks": [
+    {
+      "name": "tests",
+      "required": true,
+      "status": "passed",
+      "command": "python -X utf8 scripts/ui_verify_room_edit.py",
+      "exit_code": 0,
+      "duration_ms": 18688,
+      "reason": "tests passed"
+    },
+    {
+      "name": "lint",
+      "required": true,
+      "status": "passed",
+      "command": ".venv\\Scripts\\python.exe -m ruff check backend scripts",
+      "exit_code": 0,
+      "duration_ms": 192,
+      "reason": "lint passed"
+    },
+    {
+      "name": "static_security_scan",
+      "required": true,
+      "status": "passed",
+      "reason": "45 finding(s), 0 high/critical; no high/critical pattern found",
+      "findings_count": 45,
+      "high_or_critical": 0
+    }
+  ],
+  "commands": {
+    "tests": {
+      "command": "python -X utf8 scripts/ui_verify_room_edit.py",
+      "status": "passed",
+      "exit_code": 0,
+      "duration_ms": 18688,
+      "stdout_preview": "{\n  \"ok\": true,\n  \"checks\": {\n    \"sidebar_room_edit_button_present\": true,\n    \"header_room_edit_button_present\": true,\n    \"edit_modal_prefills_current_name\": true,\n    \"edit_modal_prefills_current_agents\": true,\n    \"empty_room_name_is_rejected\": true,\n    \"edit_modal_allows_removing_and_adding_agents_before_save\": true,\n    \"rename_and_agent_replace_persisted_in_api\": true,\n    \"sidebar_and_header_show_new_room_name\": true,\n    \"category_change_moves_room_to_new_group\": true,\n    \"active_room_header_shows_updated_agent_count\": true,\n    \"header_edit_reopens_with_saved_values\": true,\n    \"adding_agent_persists_and_header_shows_three\": true,\n    \"removing_agents_persists_down_to_one\": true,\n    \"removed_agents_stay_unchecked_on_reopen\": true\n  },\n  \"errors\": []\n}",
+      "stderr_preview": ""
+    },
+    "lint": {
+      "command": ".venv\\Scripts\\python.exe -m ruff check backend scripts",
+      "status": "passed",
+      "exit_code": 0,
+      "duration_ms": 192,
+      "stdout_preview": "All checks passed!",
+      "stderr_preview": ""
+    }
+  },
+  "findings": [
+    {
+      "severity": "medium",
+      "title": "Dynamic code execution",
+      "file": "desktop/frontend/src/components/MarkdownView.tsx",
+      "line": 9,
+      "rule": "Review whether untrusted input can reach dynamic execution; prefer explicit parsing.",
+      "excerpt": "exec("
+    },
+    {
+      "severity": "medium",
+      "title": "Dynamic code execution",
+      "file": "desktop/frontend/src/components/MarkdownView.tsx",
+      "line": 18,
+      "rule": "Review whether untrusted input can reach dynamic execution; prefer explicit parsing.",
+      "excerpt": "exec("
+    },
+    {
+      "severity": "medium",
+      "title": "Dynamic code execution",
+      "file": "desktop/frontend/src/components/MarkdownView.tsx",
+      "line": 52,
+      "rule": "Review whether untrusted input can reach dynamic execution; prefer explicit parsing.",
+      "excerpt": "exec("
+    },
+    {
+      "severity": "medium",
+      "title": "Dynamic code execution",
+      "file": "desktop/frontend/src/components/MarkdownView.tsx",
+      "line": 54,
+      "rule": "Review whether untrusted input can reach dynamic execution; prefer explicit parsing.",
+      "excerpt": "exec("
+    },
+    {
+      "severity": "medium",
+      "title": "Dynamic code execution",
+      "file": "desktop/frontend/src/components/MarkdownView.tsx",
+      "line": 123,
+      "rule": "Review whether untrusted input can reach dynamic execution; prefer explicit parsing.",
+      "excerpt": "exec("
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/frontend/src/pages/Mobile.tsx",
+      "line": 110,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": "dangerouslySetInnerHTML"
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 671,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 697,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 705,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 726,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 748,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 762,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 782,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 783,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 784,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 785,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 786,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 787,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 788,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 789,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 790,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 791,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 792,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 793,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 794,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 795,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 796,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 797,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 798,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 848,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 890,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 902,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 957,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 962,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 975,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 977,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 999,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 1000,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 1013,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 1019,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 1043,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 1431,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 1433,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 2095,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    },
+    {
+      "severity": "medium",
+      "title": "Unsafe HTML injection sink",
+      "file": "desktop/mobile/src/main.js",
+      "line": 2098,
+      "rule": "Sanitize or avoid raw HTML injection.",
+      "excerpt": ".innerHTML ="
+    }
+  ],
+  "security": {
+    "findings_count": 45,
+    "high_or_critical": 0
+  },
+  "pesm_audit": null,
+  "peig": null,
+  "exit_code": 0,
+  "evidence_file": "D:\\NeuroForge-Studio-Beta\\.neuroforge\\evidence\\studio-dec27-room-edit-20261227T150906Z-31824.json",
+  "note": "A required missing/skipped check is INCOMPLETE, never PASS. Browser checks are an HTTP smoke unless a real browser audit was run separately."
+}

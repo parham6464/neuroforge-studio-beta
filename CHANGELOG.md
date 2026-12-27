@@ -4,6 +4,12 @@ All notable changes to NeuroForge Studio Beta are documented here. The bundled
 NeuroForge engine is the v2 ICM workspace engine (`2.0.0-beta.1`); see
 `runtime/runtime.lock.json`.
 
+## [Unreleased] - 2026-12-27 (Workspace room editing: rename, category, add/remove agents)
+
+- **Rooms now have an Edit button in Workspace**: each project room row has a pencil button (next to delete) and the active chat header has an edit icon. The "ویرایش اتاق" modal pre-fills room name, type, category and current agents; you can rename the room, change its category/type and tick/untick agents to add or remove them before saving. Saving validates a non-empty name, calls `PATCH /api/rooms/{id}` + `POST /api/rooms/{id}/agents` (existing backend APIs) and refreshes the sidebar, category group, header name and agent count. Previously only the separate SharedChat page had room settings; Workspace had create/delete only.
+- **Verification**: new `scripts/ui_verify_room_edit.py` **14/14 PASS** on the repo build and installed renderer assets (failed before the fix because edit controls were missing); `ui_verify_v9.py` 8/8 with 0 contrast findings, `ui_verify_scroll.py` 5/5, anti-slop audit PASS (0 HIGH, 61 medium), ruff clean.
+- **Installed build**: installer rebuilt (`788,191,292` bytes, sha256 `2fc304f4...e9adef`), installed silently in 156 s; installed CSS/JS hashes match the repo build; installed app launched on live data (`/api/health` ok, `/api/dashboard` 200, usage totals preserved). Details in `docs/DEC27_BUGFIX_AND_ANTISLOP.md`.
+
 ## [Unreleased] - 2026-12-27 (Chat room scroll jump fixed)
 
 - **No more scroll down then jump back up on room open**: `.nf-chatstream` no longer uses `scroll-behavior: smooth`, and programmatic scrolls in `ChatStream.tsx` are flagged so `handleScroll()` cannot mistake them for the user scrolling to the top and auto-load an older page. Opening a room now lands directly at the latest message with 30 rows and zero animation frames; manual scroll-up to the top still loads older messages and preserves the reading anchor.

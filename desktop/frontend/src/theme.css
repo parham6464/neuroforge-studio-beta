@@ -533,8 +533,11 @@ html.electron-shell .nf-light-topbar, html.electron-shell .ws-topbar { top: 0; }
 .ws-room-line.active { background: var(--accent-soft); }
 .ws-room-line .ws-room-row { flex: 1; min-width: 0; }
 .ws-room-line .ws-room-row.active { background: transparent; }
-.ws-room-delete, .ws-room-delete-head { border: 0; background: transparent; color: var(--muted); border-radius: 6px; padding: 4px; display: grid; place-items: center; opacity: 0.55; flex: 0 0 auto; }
-.ws-room-line:hover .ws-room-delete, .ws-room-delete:focus-visible { opacity: 1; }
+.ws-room-edit, .ws-room-edit-head, .ws-room-delete, .ws-room-delete-head { border: 0; background: transparent; color: var(--muted); border-radius: 6px; padding: 4px; display: grid; place-items: center; opacity: 0.55; flex: 0 0 auto; }
+.ws-room-line:hover .ws-room-edit, .ws-room-edit:focus-visible, .ws-room-line:hover .ws-room-delete, .ws-room-delete:focus-visible { opacity: 1; }
+.ws-room-edit:hover, .ws-room-edit-head:hover { background: rgba(72, 120, 220, 0.12); color: var(--accent); opacity: 1; }
+.ws-room-edit-head { border: 1px solid transparent; }
+.ws-room-edit-head:hover { border-color: rgba(90, 140, 230, 0.35); }
 .ws-room-delete:hover { background: rgba(220, 90, 75, 0.16); color: #ff9f92; }
 .ws-room-delete-head { border: 1px solid transparent; }
 .ws-room-delete-head:hover { opacity: 1; border-color: rgba(220, 100, 85, 0.35); background: rgba(220, 90, 75, 0.12); color: #ff9f92; }
