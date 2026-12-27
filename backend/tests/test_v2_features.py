@@ -683,7 +683,8 @@ def test_context_optimizer_summary_budget_and_memory_mode(client, mock_server: M
     reply = _karen_say(store, karen_room["id"], "حافظهٔ پروژه Sample را نشان بده")
     assert "Release checklist is ready" in reply[0]["content"]
     usage = client.get("/api/context/usage", params={"room_id": room["id"], "provider_id": agent["provider_id"]}).json()
-    assert usage["estimated"] is True and usage["context_tokens_budget"] >= 200 and usage["used_tokens"] > 0
+    assert usage["estimated"] is False and usage["last_request"] is not None and usage["context_tokens_budget"] >= 200 and usage["used_tokens"] > 0
+    assert usage["room_usage"]["total_tokens"] > 0 and usage["last_request"]["input_tokens"] == usage["used_tokens"]
 
 
 # ------------------------------------------------------------- game engines

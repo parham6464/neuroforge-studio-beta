@@ -1,4 +1,4 @@
-"""Verify the frozen Studio runtime: CLI, MCP 34 tools, ERE/PEIG/graph, real tool call, serve/UI."""
+"""Verify the frozen Studio runtime: CLI, MCP 35 tools (incl. anti-slop), ERE/PEIG/graph, real tool call, serve/UI."""
 
 from __future__ import annotations
 
@@ -96,6 +96,7 @@ def main() -> int:
             {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "gvei", "arguments": {"action": "engines"}}},
             {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "gpci", "arguments": {"action": "discover", "request": "بازی موبایل پازل بدون دیالوگ"}}},
             {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "qep", "arguments": {"action": "contract", "task": "Add rate limiting to the login API endpoint with tests"}}},
+            {"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "antislop", "arguments": {"action": "rules"}}},
         ]
         payload = ("\n".join(json.dumps(m) for m in messages) + "\n").encode("utf-8")
         mcp = subprocess.run([str(EXE), "mcp", "--project", str(project)], input=payload, capture_output=True, timeout=180, cwd=str(project), env=runtime_env())
@@ -109,7 +110,9 @@ def main() -> int:
         gvei_call = (by_id.get(5, {}).get("result", {}).get("content") or [{}])[0].get("text", "")
         gpci_call = (by_id.get(6, {}).get("result", {}).get("content") or [{}])[0].get("text", "")
         qep_call = (by_id.get(7, {}).get("result", {}).get("content") or [{}])[0].get("text", "")
-        report["checks"]["mcp_stdio_34_tools"] = mcp.returncode == 0 and len(tools) == 34 and {"plan", "analyze", "impact", "verify", "dsi", "pesm", "aeaf", "pxi", "ere", "peig", "csae", "cei", "gvei", "gpci", "qep", "graph", "git", "observe", "trust", "twin", "knowledge", "repro", "arch", "econ"}.issubset(tools)
+        antislop_call = (by_id.get(8, {}).get("result", {}).get("content") or [{}])[0].get("text", "")
+        report["checks"]["mcp_stdio_35_tools"] = mcp.returncode == 0 and len(tools) == 35 and {"plan", "analyze", "impact", "verify", "dsi", "pesm", "aeaf", "pxi", "ere", "peig", "csae", "cei", "gvei", "gpci", "qep", "antislop", "graph", "git", "observe", "trust", "twin", "knowledge", "repro", "arch", "econ"}.issubset(tools)
+        report["checks"]["mcp_antislop_tool_call"] = by_id.get(8, {}).get("result", {}).get("isError") is False and '"domain": "NF-24"' in antislop_call and "miqdadbadjuber/anti-slop" in antislop_call and '"AS-01"' in antislop_call
         report["checks"]["mcp_gvei_tool_call"] = by_id.get(5, {}).get("result", {}).get("isError") is False and '"domain": "GVEI"' in gvei_call
         report["checks"]["mcp_gpci_tool_call"] = by_id.get(6, {}).get("result", {}).get("isError") is False and '"domain": "GPCI"' in gpci_call and '"genre": "puzzle"' in gpci_call and '"mobile"' in gpci_call
         report["checks"]["mcp_qep_tool_call"] = by_id.get(7, {}).get("result", {}).get("isError") is False and '"contract_fingerprint"' in qep_call and '"workload_invariant": true' in qep_call
@@ -152,7 +155,7 @@ def main() -> int:
             with urllib.request.urlopen(req, timeout=10) as response:
                 info = json.loads(response.read().decode("utf-8"))
             report["checks"]["frozen_runtime_mode"] = info["runtime"]["frozen"] is True and info["neuroforge"]["source"] == "bundled-runtime" and info["neuroforge"]["version"] == "2.0.0-beta.1"
-            report["checks"]["frozen_mcp_command"] = info["integrations"]["mcp_command"]["args"][0] == "mcp" and info["integrations"]["tool_count"] == 34
+            report["checks"]["frozen_mcp_command"] = info["integrations"]["mcp_command"]["args"][0] == "mcp" and info["integrations"]["tool_count"] == 35
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5) as response:
                 html = response.read().decode("utf-8", "replace")
             report["checks"]["static_ui_served"] = response.status == 200 and "NeuroForge Studio" in html

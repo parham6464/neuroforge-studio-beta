@@ -1,0 +1,160 @@
+# Dec-27 round — routing truth, Karen edits, Goal Mode guard, real token usage and anti-slop
+
+Source: user bug report with screenshots (multi-agent broadcast after adding agents to a project, Karen refusing a small
+edit as "not a coder", Goal Mode seeming to stick after a run, OpenBot routing still on old `D:\neuroforge`, missing
+per-room/total token accounting and wrong cached numbers, and unreadable dark-theme text in the side agent list and its
+context menu). The request also asked to add the MIT anti-slop repo to NeuroForge v2 with GitHub credit, route this
+prompt through NeuroForge v2 + anti-slop and do a full UI inspection.
+
+## Root causes found in the live database (read-only copy)
+
+- **Broadcast to every agent**: `store._select_recipients()` returned every active room member for the default
+  `recipient_id="all"`. A Portfolio room with 9 agents answered one ordinary message with 9 parallel agent runs
+  (`run_101f0eef76de`, `run_73e08b8e19ee`) that ran for 30–56 minutes; the user never asked for multi-agent.
+- **Karen's refusal ("فقط برای پاسخ‌های سریع هستم و امکان ویرایش فایل‌ها را ندارم")**: `run_aebbdf8fa84d` was a
+  `kind=quick` run. `karen.is_ordinary_chat("لینک ادمین رو از فوتر بردار")` was true (the Persian "remove" verb
+  `بردار` was missing from the work filters), so the message went to `_try_fast_question()` — a tool-less 1–3 sentence
+  model call. The model could only refuse. Adding "ایجنت کدنویسی" bypassed the fast lane and Karen edited the file in
+  `run_baa71d4119f4`.
+- **Goal Mode leak**: Gemini/Karen model plans could emit `goal.*` actions from ordinary messages (the action catalog
+  was visible for every turn), and chat-started goals were attached to the current room; later messages could be
+  interpreted through that context. Plan was changed so Goal Mode is explicit-only.
+- **Wrong token cache numbers**: `_invoke_agent()` for CLI engines always recorded an **estimate with 0 cached
+  tokens**, ignoring the real OpenCode `step_finish` token/cache data; `usage_summary` had no room dimension; the
+  context percentage used only a 1.4K-token history selection. Hence "496 cached / 423.6K tokens" and "Context 1%".
+- **Unreadable dark text**: `v2.css` hard-coded dark text colors (`.ws-agent-text strong #26344e`,
+  `.nf-agent-menu-item strong #223452`, small text `#7a8aa2`) that overrode the light `#dbe8fb` color set on the
+  dark container in `theme.css`. Specific child selectors win over the inherited container color.
+- **OpenBot settings**: `~/.config/opencode/AGENTS.md`, the agent `AGENTS.md` and the local `neuroforge` skill all
+  called the old `D:\neuroforge\.venv` CLI.
+
+## What changed
+
+### Backend (NeuroForge Studio Beta)
+
+- **One lead by default, team only when asked** (`store._select_recipients`, `agent_team.explicit_team_request`,
+  `store._build_team_delegation_plan`, `karen_turn.SYSTEM_PROMPT`):
+  - Default `recipient_id="all"` now picks **only the lead** (Karen when present, otherwise the first active member).
+  - A message that explicitly names agent(s) goes only to those agents.
+  - Only an explicit request in the current message (`با تیم`, `چند ایجنتی`, `همهٔ ایجنت‌ها`, `بین هم‌تیمی‌ها`,
+    `multi-agent`, `use the whole team`, `in parallel with agents`, `@all`, …) fans out to the room team.
+  - Model `team` decisions are downgraded to `work` unless the current message is explicit; deterministic fallback
+    requires the same.
+  - Planner prompt now says adding agents to a project is not a team request, that Karen is a full-stack engineer
+    who does edits herself, never says she cannot code, and must use `work` for any edit even after a finished team job.
+- **Fast lane cannot swallow work** (`karen.py`, `store._intake_dispatch`, `store._try_fast_question`):
+  - Added `WORK_REQUEST_RE`/`is_work_request` covering remove/change/add/fix/hide/rename/edit/run/etc. in Persian
+    and English; general chat, simple-question and ordinary-chat gates reject work requests, so they go to the real
+    tool-enabled agent.
+  - Fast lane prompt returns `NEEDS_WORK` for work requests; such replies and any refusal-style reply ("I'm only for
+    quick answers", "can't edit files", "امکان ویرایش فایل‌ها را ندارم", …) are dropped so the full agent handles it.
+  - Planner `answer` mode is upgraded to `work` for project work requests (except "why/how" complaint questions and
+    the project-create refusal), because the text-only planner has no tools/files.
+- **Goal Mode explicit-only** (`store._explicit_goal_request`, `_karen_turn_plan`, `_propose_karen_actions`,
+  `_execute_karen_action`):
+  - `goal.*` actions proposed by any model are dropped unless the current message explicitly asks for Goal Mode
+    (`goal_support.detect_goal_request`); dropped `goal.start` on a work message becomes normal `work`.
+  - Executor refuses `goal.start` without an explicit goal request in the original message.
+  - Goal Mode started from chat always runs in its own dedicated Goal Mode room, not the current chat, so later
+    normal messages cannot be confused with the goal loop.
+- **Real token accounting per room** (`cli_agents._extract_opencode_stream`, `respond`, `store._record_usage`,
+  `usage_summary`, `context_usage`, DB migration in `db.py`/`store._migrate_schema`):
+  - OpenCode `step_finish` tokens are normalized: `input + cache.read + cache.write` = total prompt input,
+    `output + reasoning` = completion, `cache.read` = cached, `cache.write` tracked. `respond` now returns real
+    usage/cache fields in evidence instead of discarding them.
+  - `provider_usage` gained `room_id`/`agent_id` columns + index (safe `ALTER TABLE` migration). CLI runs record
+    measured usage when the CLI reports it (`source="cli"`) and only fall back to `estimate` (labelled honestly).
+  - `usage_summary(provider_id, room_id)` returns providers, per-room `rooms`, input/output/total/cached,
+    `cache_hit_percent = cached / input_tokens`, `estimated_tokens` and requests. `context_usage` uses the latest
+    measured request input as the context size (estimated only when no measurement exists), keeps selection metadata,
+    and returns `room_usage`, overall `usage`, `last_request`.
+  - Automatic/auxiliary studio calls (`_call_auxiliary_model`, consultant, fast lane, provider path, Goal Mode) also
+    pass room/agent where available.
+- **Cache-friendly resumed prompts** (`store._build_room_context`): a resumed OpenCode session now receives only a
+  small delta prompt (fresh reference, advisory, new user message + attachments) instead of re-sending memory,
+  continuity summary, style reminder and history that the session already holds. This keeps the cached prefix stable
+  and raises the real cache-hit ratio on subsequent turns (first turn is always a cache write, so 90–95% begins from
+  the second request in the same session; actual provider numbers are shown, never invented).
+- **Earlier unrelated guards kept**: project creation stays limited to Karen's personal chat; companion fixes from
+  Dec 26 unchanged.
+
+### Frontend
+
+- `UsageWidget.tsx`: chip shows current room tokens + cached % (`این گفتگو · 90% cached`); popover shows measured
+  last-request context, this-room totals (tokens/input/output/cached/requests), all-rooms totals, per-room breakdown
+  and provider rows. New `UsageOverviewCard` on AI Hub shows grand totals + top rooms under the language settings card.
+- `lib/types.ts`: added `UsageRoomSummary`, `cache_hit_percent`, `estimated_tokens`, `rooms`, `last_request`,
+  `room_usage`.
+- Dark/light contrast: added proper dark overrides for `.ws-agent-row`, `.ws-agent-text strong/small`,
+  `.ws-agent-status`, `.nf-agent-menu-head/item` titles+subtitles+icons, `.ws-inspector-section-head strong`,
+  `.nf-provider-note`, `.nf-usage-main small`; darkened light-theme secondary text/rail labels/tree labels/composer hint
+  and removed `maximum-scale=1` from the mobile viewport so users can zoom.
+- Anti-slop static HIGH findings in Studio light theme fixed: 18 declared contrast pairs (badges, avatars, tabs,
+  empty state, usage chip labels, run-plan badges, code editor selected item) darkened to >= 4.5:1, plus mobile zoom.
+
+### NeuroForge v2 (separate repo `D:\NeuroForge-v2`, published to `parham6464/neuroforge-v2`)
+
+- Vendored the upstream MIT anti-slop repo (`miqdadbadjuber/anti-slop`, author Miqdad Badjuber) unchanged under
+  `23_anti_slop/vendor/anti-slop/` (LICENSE, antislop.md, README, GUIDE, skills, scripts, rules, cli).
+- New deterministic capability **NF-24 anti-slop UI & copy review** (`src/neuroforge/antislop.py`):
+  `neuroforge antislop audit|rules|status --project P [--browser-report report.json] [--out DIR] --json`, plus MCP tool
+  `antislop` and `23_anti_slop/CONTEXT.md` route card in `MAP.md` / `01_intake/ROUTING.md` / planner.
+  - Rules AS-01..AS-09 mapped to upstream R-rules: declared contrast <4.5, tiny text, placeholder/lorem copy, AI
+    buzzwords, outline removed without `:focus-visible`, zoom-blocking viewport, animations without reduced-motion,
+    gradient text, rendered browser contrast evidence.
+  - Gate FAIL on any HIGH; writes `.neuroforge/antislop/audit.json` + `ANTISLOP_REPORT.md`; static PASS explicitly
+    disclaims visual perfection; missing browser report is disclosed, never counted as applied.
+  - Planner inserts NF-24 before NF-19/NF-06 for UI/copy/accessibility requests (not backend), adds risk + acceptance,
+    and `advanced_capabilities.anti_slop_review`.
+  - Credit added to `README.md` and `THIRD_PARTY_NOTICES.md` (MIT license text included); no upstream rule text was
+    changed; integration adds deterministic checks + evidence gating.
+- Contract updates: MCP tools count 34→35, maps 24→25, routing rows 22→23, validation required MCP includes `antislop`.
+
+### OpenBot settings
+
+- `C:\Users\10\.config\opencode\AGENTS.md`, the agent workspace `AGENTS.md`, and `.agents/.claude` copies of the local
+  `neuroforge` skill now point to `D:\NeuroForge-v2\.venv\Scripts\python.exe -X utf8 -m neuroforge` instead of
+  `D:\neuroforge`, and mention the anti-slop audit for UI/copy work. A `D:\NeuroForge-v2\.venv` was created and the
+  package installed editable so the documented command works directly.
+- Studio `AGENTS.md` engine source path updated to `D:\NeuroForge-v2`.
+
+## Verification (real commands)
+
+- **NeuroForge v2**: `_tools/validate_map.py` PASS (maps=25, folders=24, routing=23, legacy=52, mcp=35, domains=10,
+  corpus=11); `_tools/links.py` 0 broken; `_tools/walk_test.py` PASS; `pytest -q` full suite PASS (100 tests).
+- **Anti-slop audit on Studio** (`neuroforge antislop audit --project D:\NeuroForge-Studio-Beta
+  --browser-report docs/evidence/antislop-browser-report.json`): gate **PASS**, 0 HIGH, 61 medium (60 tiny-text
+  readability advisories + 2 outline-none + 1 gradient-text advisory), 0 low; 60 UI files; browser evidence applied
+  (0 rendered contrast findings in Workspace + AI Hub dark/light); findings cite AS ids and upstream R-rules.
+  Artifacts: `docs/evidence/antislop-studio/audit.json` + `ANTISLOP_REPORT.md`.
+- **Studio backend**: `pytest backend/tests -q` full suite **200 tests passed, exit 0** (one Goal Mode timing test that flaked once under the first concurrent full run passed alone and in the clean full rerun); ruff clean.
+- **Studio CLI**: `studio scenario --keep` **41/41 checks**, exit 0 (`docs/evidence/cli-scenarios-report-dec27.json`).
+- **UI E2E** (`scripts/ui_verify_v9.py`, Chromium/Playwright): 8/8 PASS — dark inspector agent list contrast,
+  dark agent context-menu contrast, room chip shows `1.1K tokens` + `90% cached`, popover shows room + all-rooms
+  totals, AI Hub total card, theme toggle; computed contrast scan across Workspace + AI Hub in dark and light: 0
+  findings (`docs/evidence/ui-verification-v9.json`, screenshots `docs/screenshots/v9-01..05`).
+- **Frontend build**: `tsc --noEmit` + Vite build PASS; `npm run dist` rebuilt runtime + installer; mobile PWA built and
+  copied into the renderer `/mobile` by the new `scripts/build_frontend.mjs` (also wired into `build:frontend`).
+- **Frozen runtime** (`scripts/verify_runtime.py`): **19/19 PASS** including MCP stdio 35 tools, `mcp_antislop_tool_call`
+  and frozen server runtime `tools: 35` (`docs/evidence/runtime-verification.json`).
+- **Installer**: `release/NeuroForge-Studio-Beta-Setup-2.0.0-beta.1.exe` **788,190,328 bytes**, sha256
+  `223c619c6bc1b6c724ccd22213e2e9ad0608648050c1920c50714e05965bf881` (`release/SHA256SUMS.txt`); silently installed over
+  `F:\Users\10\AppData\Local\Programs\NeuroForge Studio Beta` in 195.8 s (exit 0).
+- **Installed app**: installed runtime `cli version` 2.0.0-beta.1, `cli antislop rules` → NF-24, 9 rules, MIT; installed
+  runtime `studio scenario core` **11/11**; installed Electron browser verify **10/10**
+  (`docs/evidence/electron-browser-verification.json`); installed renderer CSS hash matches `desktop/frontend/dist`
+  (`8F433493…0268B`) and includes the dark agent-list rule + usage overview; installed `/mobile/index.html` has no
+  `maximum-scale`.
+- **Live data**: untouched by tests/verification (all UI checks used isolated temp data dirs); the app's own startup
+  migration adds `provider_usage.room_id/agent_id` on next launch.
+
+## Honest limits
+
+- Anti-slop static scan covers 60 source UI files and skips gradients/images for contrast (pixel sampling is out of
+  scope); the rendered scan covers Workspace + AI Hub in dark/light, not every page/mobile viewport.
+- 61 medium anti-slop advisories remain (mostly tiny 9–10px text classes across existing screens); they do not fail
+  the gate but are listed in `ANTISLOP_REPORT.md`.
+- Cache-hit ratio depends on the provider and conversation length; Studio now records real OpenCode usage and sends a
+  small resumed delta, but a 90–95% ratio on a real provider was not measured live here (verified with seeded measured
+  usage in tests/UI; live DB untouched).
+- Goal Mode leak fix was verified with model-stub planner tests and executor guard tests, not a live Goal run.

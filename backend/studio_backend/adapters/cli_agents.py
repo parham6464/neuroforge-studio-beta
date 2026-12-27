@@ -422,15 +422,20 @@ def _extract_opencode_stream(raw: str) -> dict[str, Any]:
                 info["errors"].append(_error_text(err))
             tokens = part.get("tokens") if isinstance(part.get("tokens"), dict) else (event.get("tokens") if isinstance(event.get("tokens"), dict) else {})
             if tokens:
-                prompt_tokens = int(tokens.get("input") or 0)
+                # OpenCode reports non-cached input separately from cache read/write (Anthropic-style
+                # token accounting). The total prompt size is input + cache.read + cache.write; cache
+                # read is what the provider served from its prompt cache.
+                cache = tokens.get("cache") if isinstance(tokens.get("cache"), dict) else {}
+                cache_read = int(cache.get("read") or 0)
+                cache_write = int(cache.get("write") or 0)
+                prompt_tokens = int(tokens.get("input") or 0) + cache_read + cache_write
                 completion_tokens = int(tokens.get("output") or 0) + int(tokens.get("reasoning") or 0)
                 usage = info["usage"] if isinstance(info.get("usage"), dict) else {}
                 usage["prompt_tokens"] = int(usage.get("prompt_tokens") or 0) + prompt_tokens
                 usage["completion_tokens"] = int(usage.get("completion_tokens") or 0) + completion_tokens
                 info["usage"] = usage
-                cache = tokens.get("cache") if isinstance(tokens.get("cache"), dict) else {}
-                info["cache_hit_tokens"] = int(info.get("cache_hit_tokens") or 0) + int(cache.get("read") or 0)
-                info["cache_write_tokens"] = int(info.get("cache_write_tokens") or 0) + int(cache.get("write") or 0)
+                info["cache_hit_tokens"] = int(info.get("cache_hit_tokens") or 0) + cache_read
+                info["cache_write_tokens"] = int(info.get("cache_write_tokens") or 0) + cache_write
             cost_value = part.get("cost") if part.get("cost") is not None else event.get("cost")
             if cost_value is not None:
                 try:
@@ -998,6 +1003,12 @@ def respond(
         "stream_events": int(stream_info.get("event_count") or 0),
         "vision_files_attached": len([path for path in (attachments or [])[:4] if path and Path(path).is_file()]) if not explicit else 0,
         "warm_server": bool(server_url),
+        # Real token accounting from OpenCode step_finish events (None/{} when the CLI did not report it;
+        # the store then labels its fallback as an estimate instead of presenting it as measured usage).
+        "usage": stream_info.get("usage") if isinstance(stream_info.get("usage"), dict) else {},
+        "cache_hit_tokens": int(stream_info.get("cache_hit_tokens") or 0),
+        "cache_write_tokens": int(stream_info.get("cache_write_tokens") or 0),
+        "cost": float(stream_info.get("cost") or 0.0),
     }
     return AdapterReply(
         text=text[:20000],

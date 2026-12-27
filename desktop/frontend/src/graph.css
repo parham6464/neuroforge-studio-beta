@@ -308,7 +308,7 @@
 .cm-tooltip *, .nf-code-editor .cm-tooltip * { color: inherit; }
 .cm-tooltip-autocomplete > ul, .nf-code-editor .cm-tooltip-autocomplete > ul { background: #0f1a2e !important; color: #e6eefb !important; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; max-height: 260px; }
 .cm-tooltip-autocomplete > ul > li, .nf-code-editor .cm-tooltip-autocomplete > ul > li { color: #dbe7f7 !important; padding: 4px 9px !important; }
-.cm-tooltip-autocomplete > ul > li[aria-selected], .nf-code-editor .cm-tooltip-autocomplete > ul > li[aria-selected] { background: rgba(56,139,253,.5) !important; color: #ffffff !important; }
+.cm-tooltip-autocomplete > ul > li[aria-selected], .nf-code-editor .cm-tooltip-autocomplete > ul > li[aria-selected] { background: #1f5fbf !important; color: #ffffff !important; }
 .cm-completionMatcher { color: #7dd3fc !important; text-decoration: underline; }
 .cm-completionLabel, .cm-completionDetail, .cm-completionIcon { color: #dbe7f7 !important; }
 .cm-completionDetail { color: #8fa8c8 !important; font-style: normal; margin-left: 8px; }

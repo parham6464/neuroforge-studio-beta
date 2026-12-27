@@ -9,7 +9,7 @@
 
 ## Architecture constraints
 
-- **Never change NeuroForge logic in this repository.** The engine source lives in `D:\neuroforge` (or `NEUROFORGE_SOURCE`); Python packages it at build time into `runtime-dist/neuroforge-studio-runtime.exe`. Do not copy the engine source here.
+- **Never change NeuroForge logic in this repository.** The engine source lives in `D:\NeuroForge-v2` (or `NEUROFORGE_SOURCE`); Python packages it at build time into `runtime-dist/neuroforge-studio-runtime.exe`. Do not copy the engine source here. NeuroForge v2 now includes the MIT anti-slop UI/copy review (`neuroforge antislop audit`); for UI/copy changes run it and fix every HIGH finding.
 - **AI-First, NeuroForge-Assisted.** The AI owns engineering decisions; NeuroForge is optional advisory assistance. Studio must not fabricate availability, subagent lineage, token usage, model replies or provider status.
 - **Secrets:** provider keys live only in the Windows Credential Manager via the backend vault (`backend/studio_backend/vault.py`). Never write keys to SQLite, logs, fixtures, docs or the frontend bundle. Tests use dummy values only.
 - **Protected operations:** file restore, external command dispatch, deployment, git push and destructive operations require explicit human approval / confirmation. Snapshot restore is two-step (request → approve → apply) and creates a safety snapshot first.

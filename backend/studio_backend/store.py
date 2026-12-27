@@ -218,6 +218,12 @@ class StudioStore:
         self._ensure_column("reference_sources", "kind", "TEXT NOT NULL DEFAULT 'file'")
         self._ensure_column("reference_sources", "root_path", "TEXT NOT NULL DEFAULT ''")
         self._ensure_column("reference_sources", "meta_json", "TEXT NOT NULL DEFAULT '{}'")
+        self._ensure_column("provider_usage", "room_id", "TEXT NOT NULL DEFAULT ''")
+        self._ensure_column("provider_usage", "agent_id", "TEXT NOT NULL DEFAULT ''")
+        try:
+            self.db.execute("CREATE INDEX IF NOT EXISTS idx_usage_room ON provider_usage(room_id, created_at)")
+        except Exception:
+            pass
         try:
             has_todos = int((self.db.query_one("SELECT COUNT(*) AS n FROM run_todos") or {}).get("n") or 0)
             has_old_tasks = int((self.db.query_one("SELECT COUNT(*) AS n FROM run_tasks") or {}).get("n") or 0)
@@ -896,15 +902,38 @@ class StudioStore:
                     selected.append(extra)
                     seen_ids.add(extra["id"])
             return selected
-        agents = [agent for agent in room["agents"] if agent["status"] not in {"paused", "disabled", "offline"}]
-        seen = {agent["id"] for agent in agents}
-        # @Agent mentions (or an exact agent name) create a run-scoped collaboration
-        # group even when that agent is not a member of this room; no shared room is required.
-        for extra in self._mentioned_agents(message):
-            if extra["id"] not in seen:
-                agents.append(extra)
-                seen.add(extra["id"])
-        return agents
+        content = str(message.get("content") or "")
+        active = [agent for agent in (room.get("agents") or []) if agent.get("status") not in {"paused", "disabled", "offline"}]
+        mentioned = self._mentioned_agents(message)
+        if agent_team.explicit_team_request(content):
+            # The user explicitly asked for several agents / a team in THIS message: the whole
+            # active room team joins (plus any explicitly mentioned specialist outside the room).
+            agents = list(active)
+            seen = {agent["id"] for agent in agents}
+            for extra in mentioned:
+                if extra["id"] not in seen:
+                    agents.append(extra)
+                    seen.add(extra["id"])
+            return agents
+        if mentioned:
+            # Explicitly named teammates answer; nobody else is woken up by a broadcast.
+            selected: list[dict[str, Any]] = []
+            seen_mentioned: set[str] = set()
+            for extra in mentioned:
+                if extra["id"] not in seen_mentioned:
+                    selected.append(extra)
+                    seen_mentioned.add(extra["id"])
+            return selected
+        # Default: ONE lead agent answers. Adding agents to a project or room must never turn every
+        # ordinary message into a multi-agent broadcast. Karen (the super agent) is the lead when
+        # she is in the room; otherwise the room's first active member answers and others wait to
+        # be mentioned or explicitly called as a team.
+        lead = next((agent for agent in active if agent.get("super_agent") or (agent.get("config") or {}).get("super") or agent["id"] == KAREN_ID), None)
+        if lead is not None:
+            return [lead]
+        if active:
+            return [active[0]]
+        return []
 
     def _get_agent(self, agent_id: str) -> dict[str, Any]:
         row = self.db.query_one("SELECT * FROM agents WHERE id = ?", (agent_id,))
@@ -1142,7 +1171,7 @@ class StudioStore:
         if not usage:
             usage = {"prompt_tokens": ctxopt.estimate_tokens(prompt_for_estimate), "completion_tokens": ctxopt.estimate_tokens(guidance)}
         try:
-            self._record_usage(provider_id, model, usage, int(result.get("cache_hit_tokens") or 0), source="consultant")
+            self._record_usage(provider_id, model, usage, int(result.get("cache_hit_tokens") or 0), source="consultant", room_id=str(room.get("id") or ""), agent_id=str(agent.get("id") or ""))
             self._audit(provider_id=provider_id, provider_name=meta["provider_name"], host=host, model=model, metadata={"kind": "agent_consultant", "agent_id": agent.get("id"), "room_id": room.get("id"), "ok": True, "latency_ms": result.get("latency_ms"), "usage": usage, "max_tokens": max_tokens, **audit_extra})
         except Exception:
             pass
@@ -1212,7 +1241,7 @@ class StudioStore:
                 usage = {"prompt_tokens": ctxopt.estimate_tokens(system + "\n" + user), "completion_tokens": ctxopt.estimate_tokens(text)}
             if usage and ok:
                 try:
-                    self._record_usage(pid, model, usage, int(result.get("cache_hit_tokens") or 0), source="studio")
+                    self._record_usage(pid, model, usage, int(result.get("cache_hit_tokens") or 0), source="studio", room_id=str(room_id or ""), agent_id=str(agent_id or ""))
                 except Exception:
                     pass
             try:
@@ -1523,7 +1552,7 @@ class StudioStore:
                     )
                     usage = completion.get("usage") or {}
                     if usage:
-                        self._record_usage(provider["id"], model, usage, int(completion.get("cache_hit_tokens") or 0), source="provider")
+                        self._record_usage(provider["id"], model, usage, int(completion.get("cache_hit_tokens") or 0), source="provider", room_id=str(room.get("id") or ""), agent_id=str(agent.get("id") or ""))
                     self._audit(
                         provider_id=provider["id"],
                         provider_name=provider["name"],
@@ -1757,13 +1786,30 @@ class StudioStore:
                                 chat_language,
                                 agent_name=str(agent.get("name") or ("کارن" if chat_language == "fa" else "Karen")),
                             )
+                    # Real token accounting from the CLI stream when available (OpenCode reports
+                    # input + output + cache read/write per step). Estimate only when the CLI
+                    # reported nothing, and label it "estimate" so cached=0 is not misleading.
+                    evidence_now = reply.evidence or {}
+                    real_usage = evidence_now.get("usage") if isinstance(evidence_now.get("usage"), dict) else {}
+                    real_prompt = int(real_usage.get("prompt_tokens") or 0)
+                    real_completion = int(real_usage.get("completion_tokens") or 0)
+                    if real_prompt > 0 or real_completion > 0:
+                        usage_payload = {"prompt_tokens": real_prompt, "completion_tokens": real_completion}
+                        usage_source = "cli"
+                    else:
+                        usage_payload = {"prompt_tokens": ctxopt.estimate_tokens(prompt), "completion_tokens": ctxopt.estimate_tokens(reply.text)}
+                        usage_source = "estimate"
                     self._record_usage(
                         provider["id"],
                         model or "cli",
-                        {"prompt_tokens": ctxopt.estimate_tokens(prompt), "completion_tokens": ctxopt.estimate_tokens(reply.text)},
-                        0,
-                        source="estimate",
+                        usage_payload,
+                        int(evidence_now.get("cache_hit_tokens") or 0),
+                        source=usage_source,
+                        room_id=str(room.get("id") or ""),
+                        agent_id=str(agent.get("id") or ""),
                     )
+                    reply.evidence["usage_source"] = usage_source
+                    reply.evidence["cache_write_tokens"] = int(evidence_now.get("cache_write_tokens") or 0)
                     self._audit(provider_id=provider["id"], provider_name=provider["name"], host="", model=model or "cli", metadata={"kind": "cli_agent", "room_id": room["id"], "ok": reply.ok, "status": reply.evidence.get("status"), "attempts": attempts["count"], "auto_continuations": continuation_count, "session_reused": session_reused, "neuroforge_advisory": bool(advisory and advisory.get("ok"))})
                     reply.evidence["attempts"] = attempts["count"]
                     if continuation_count:
@@ -2399,6 +2445,17 @@ class StudioStore:
         return agents == [KAREN_ID]
 
     @staticmethod
+    def _explicit_goal_request(content: str | None) -> bool:
+        """True only when THIS message explicitly asks for Goal Mode (or its relentless-until contract)."""
+        text = str(content or "").strip()
+        if not text:
+            return False
+        try:
+            return goal_support.detect_goal_request(text) is not None
+        except Exception:
+            return False
+
+    @staticmethod
     def _project_create_blocked_text(language: str) -> str:
         return _PROJECT_CREATE_ONLY_PERSONAL["en" if str(language or "").lower().startswith("en") else "fa"]
 
@@ -2520,19 +2577,41 @@ class StudioStore:
             plan["model"] = model
             plan["provider"] = str(provider.get("name") or "")
             plan["latency_ms"] = int(result.get("latency_ms") or 0)
+            project_create_blocked = False
             if not self._is_karen_personal_chat(room):
                 # App-side guard: a project is only ever created from Karen's own personal chat, never from a room
                 # that belongs to a project (whatever the model decided).
                 kept = [item for item in plan["actions"] if str(item.get("action") or "") != "project.create"]
                 if len(kept) != len(plan["actions"]):
                     plan["actions"] = kept
+                    project_create_blocked = True
                     if plan["mode"] == "actions" and not kept:
                         plan["mode"] = "answer"
                         plan["reply"] = self._project_create_blocked_text(language)
             if plan["mode"] == "team":
-                agent_ids = self._resolve_team_agent_ids(plan["team"].get("agents") or [])
-                plan["team"]["agent_ids"] = agent_ids
-                if not agent_ids:
+                # App-side guard: only an explicit team request in THIS message starts several agents.
+                # Adding agents to a project, mentioning one specialist or a normal/big work request is not.
+                if not agent_team.explicit_team_request(content):
+                    plan["mode"] = "work"
+                    plan["team"] = {"agents": [], "brief": "", "tasks": {}}
+                else:
+                    agent_ids = self._resolve_team_agent_ids(plan["team"].get("agents") or [])
+                    plan["team"]["agent_ids"] = agent_ids
+                    if not agent_ids:
+                        plan["mode"] = "work"
+            # Goal Mode is explicit-only. A previous Goal Mode in this chat never leaks into a later
+            # message; any goal.* action proposed without an explicit Goal Mode request is dropped.
+            if not self._explicit_goal_request(content):
+                kept = [item for item in plan["actions"] if not str(item.get("action") or "").startswith("goal.")]
+                if len(kept) != len(plan["actions"]):
+                    plan["actions"] = kept
+                    if plan["mode"] == "actions" and not kept:
+                        plan["mode"] = "work" if karen_planner.is_work_request(content) else "answer"
+            # Karen is a full-stack engineer: an edit/work request must run with real tools, never be
+            # answered by the text-only planner (which produced "I can't edit files" refusals before).
+            # "Why/how" questions about behavior and the project-create refusal stay direct answers.
+            if plan["mode"] == "answer" and project is not None and not project_create_blocked and karen_planner.is_work_request(content):
+                if not re.search(r"(?:^|\s)(?:چرا|چطور|چگونه|چطوری|why|how\s+come)(?=\s|[؟?]|$)", content, re.IGNORECASE):
                     plan["mode"] = "work"
             if plan.get("project_id"):
                 try:
@@ -2642,7 +2721,8 @@ class StudioStore:
         if karen_planner.is_greeting_message(content) or karen_planner.is_quick_status_query(content):
             return None
         lead = next((item for item in targets if item.get("super_agent")), None)
-        if not lead or not agent_team.is_substantive_work_request(content):
+        if not lead or not agent_team.explicit_team_request(content) or not agent_team.is_substantive_work_request(content):
+            # No explicit "use the team / several agents" request in this message: Karen handles it alone.
             return None
         if self._has_deterministic_karen_actions(content, room):
             return None
@@ -3397,7 +3477,7 @@ class StudioStore:
                 try:
                     usage = res.get("usage") if isinstance(res.get("usage"), dict) else {}
                     if usage and provider.get("id"):
-                        self._record_usage(str(provider.get("id")), model, usage, int(res.get("cache_hit_tokens") or 0), source="fast_lane")
+                        self._record_usage(str(provider.get("id")), model, usage, int(res.get("cache_hit_tokens") or 0), source="fast_lane", room_id=str(room.get("id") or ""), agent_id=str(agent.get("id") or ""))
                 except Exception:
                     pass
             else:
@@ -3427,6 +3507,10 @@ class StudioStore:
         content = str(message.get("content") or "").strip()
         if not content or not project:
             return None
+        if karen_planner.is_work_request(content):
+            # Edit/work commands (remove a footer link, change a label, fix a bug...) need the real
+            # tool-enabled agent, never a tool-less quick answer that can only refuse.
+            return None
         language = reply_style.detect_language(content)
         fa = language == "fa"
         if karen_planner.is_news_query(content):
@@ -3436,7 +3520,9 @@ class StudioStore:
             return None
         system = (
             f"You are {agent.get('name') or 'Karen'} in NeuroForge Studio. Answer the user's simple question directly in {('Persian' if fa else 'English')} "
-            "in 1-3 short natural sentences. Do not use tools, headings, bullet lists, or long explanations. If you do not know, say so briefly."
+            "in 1-3 short natural sentences. Do not use tools, headings, bullet lists, or long explanations. If you do not know, say so briefly. "
+            "If the user asks you to do, change, fix, edit, remove, add, build, run, open, inspect or look at anything in the app, project or files, "
+            "reply with exactly NEEDS_WORK and nothing else. Never tell the user you are only for quick answers or that you cannot edit files."
         )
         evidence: dict[str, Any] = {"provider": provider.get("name"), "model": model}
         kind = str(provider.get("kind") or "")
@@ -3470,13 +3556,24 @@ class StudioStore:
         text = str((result or {}).get("text") or "").strip()
         if not result or not result.get("ok") or not text:
             return None
+        if text.lstrip().upper().startswith("NEEDS_WORK"):
+            return None
+        # Last-resort guard: a tool-less quick reply must never tell the user Karen/Studio cannot edit
+        # files (or is "only for quick answers"). Drop it and let the full tool-enabled agent answer.
+        if re.search(
+            r"(?:فقط\s+برای\s+پاسخ|امکان\s+ویرایش\s+فایل|نمی\s*توانم\s+(?:فایل|کد).{0,20}(?:ویرایش|تغییر)|نمی\s*تونم\s+(?:فایل|کد).{0,20}(?:ویرایش|تغییر)|مسئول\s+کد\s*نویسی\s+نیستم|کد\s*نویس\s+نیستم|"
+            r"not\s+(?:able|allowed)\s+to\s+edit|can(?:'t|not)\s+(?:edit|modify|change)\s+(?:files|code)|only\s+(?:for|here\s+for)\s+quick\s+(?:answers|questions)|not\s+responsible\s+for\s+coding)",
+            text,
+            re.IGNORECASE,
+        ):
+            return None
         evidence.update({"fast_lane": True, "quick": True, "latency_ms": result.get("latency_ms"), "usage": result.get("usage") or {}})
         if result.get("model"):
             evidence["model"] = result.get("model")
         try:
             usage = result.get("usage") if isinstance(result.get("usage"), dict) else {}
             if usage and provider.get("id"):
-                self._record_usage(str(provider.get("id")), model, usage, int(result.get("cache_hit_tokens") or 0), source="fast_lane")
+                self._record_usage(str(provider.get("id")), model, usage, int(result.get("cache_hit_tokens") or 0), source="fast_lane", room_id=str(room.get("id") or ""), agent_id=str(agent.get("id") or ""))
         except Exception:
             pass
         return self._post_fast_answer(message, room, project, agent, reply_style.polish_reply_text(text), action="fast-answer", evidence=evidence, run_meta={"fast_lane": True, "fast_provider": provider.get("id")}, task_title=("پاسخ سریع مستقیم" if fa else "Fast direct answer"))
@@ -3779,11 +3876,11 @@ class StudioStore:
         if not side_add and not (message.get("attachments") or []) and karen_planner.is_quick_status_query(content):
             self._handle_quick_status(message, room, project, [preferred])
             return
-        if not side_add and not (message.get("attachments") or []):
+        if not side_add and not (message.get("attachments") or []) and not karen_planner.is_work_request(content):
             instant = self._instant_reply_for(message, room, project, preferred)
             if instant is not None:
                 return
-            if karen_planner.is_agent_activity_query(content):
+            if karen_planner.is_agent_activity_query(content) and not karen_planner.is_work_request(content):
                 report = self._handle_activity_report(message, room, project, preferred)
                 if report is not None:
                     return
@@ -6406,7 +6503,10 @@ class StudioStore:
         if not isinstance(data, dict):
             return []
         raw_actions = data.get("actions") if isinstance(data.get("actions"), list) else ([data] if data.get("action") else [])
-        return actions_catalog.filter_actions(raw_actions, limit=4)
+        actions = actions_catalog.filter_actions(raw_actions, limit=4)
+        if not self._explicit_goal_request(content):
+            actions = [item for item in actions if not str(item.get("action") or "").startswith("goal.")]
+        return actions
 
     def _karen_model_reply(self, agent: dict[str, Any], room: dict[str, Any], project: dict[str, Any] | None, message: dict[str, Any], *, run_id: str | None = None, run_task_id: str | None = None, advisory: dict[str, Any] | None = None, prompt_override: str | None = None) -> AdapterReply:
         provider, model, reason = self._karen_brain(agent)
@@ -8262,10 +8362,17 @@ class StudioStore:
             self.delete_reference(source_id)
             return {"ok": True, "text": f"مرجع **{row['title']}** حذف شد."}
         if name == "goal.start":
+            if original_message and not self._explicit_goal_request(original_message):
+                return {
+                    "ok": False,
+                    "text": "Goal Mode فقط با درخواست صریح «حالت هدف» یا دکمهٔ خودش شروع می‌شود؛ این پیام عادی بود و به‌جای آن مسیر عادی اجرا می‌شود.",
+                }
             resolved_project = self._resolve_karen_project(args.get("project_id"), room)
             goal_text = str(args.get("goal") or "").strip()
             if not goal_text:
                 raise ValueError("متن هدف مشخص نیست.")
+            # Goal Mode always runs in its own dedicated room, so a later normal message in this chat
+            # can never be confused with the goal loop or its persistent instructions.
             run = self.start_goal(resolved_project["id"], {
                 "goal": goal_text,
                 "acceptance_criteria": str(args.get("acceptance_criteria") or ""),
@@ -8273,7 +8380,6 @@ class StudioStore:
                 "max_runtime_seconds": args.get("max_runtime_seconds") or 21600,
                 "cooldown_seconds": args.get("cooldown_seconds") if args.get("cooldown_seconds") is not None else 2,
                 "agent_id": str(args.get("agent_id") or KAREN_ID),
-                "room_id": str(args.get("room_id") or room.get("id") or ""),
             })
             if run.get("status") in {"running", "pausing", "stopping"}:
                 progress_line = f"پیشرفت حدود {run.get('progress_percent', 0)}% — {run.get('stage_label') or 'در حال اجرا'}."
@@ -10810,9 +10916,15 @@ class StudioStore:
             latency_ms = int((reply.evidence or {}).get("duration_ms") or (time.perf_counter() - started) * 1000)
             ok = bool(reply.ok)
             error = "" if ok else str((reply.evidence or {}).get("raw_error") or reply.text or "Goal attempt failed")[:600]
-            usage = {"prompt_tokens": ctxopt.estimate_tokens(prompt), "completion_tokens": ctxopt.estimate_tokens(reply.text)}
+            goal_usage = {"prompt_tokens": ctxopt.estimate_tokens(prompt), "completion_tokens": ctxopt.estimate_tokens(reply.text)}
+            goal_usage_source = "estimate"
+            ev_here = reply.evidence or {}
+            ev_usage = ev_here.get("usage") if isinstance(ev_here.get("usage"), dict) else {}
+            if int(ev_usage.get("prompt_tokens") or 0) + int(ev_usage.get("completion_tokens") or 0) > 0:
+                goal_usage = {"prompt_tokens": int(ev_usage.get("prompt_tokens") or 0), "completion_tokens": int(ev_usage.get("completion_tokens") or 0)}
+                goal_usage_source = "cli"
             try:
-                self._record_usage(str(provider["id"]), model, usage, int((reply.evidence or {}).get("cache_hit_tokens") or 0), source="goal_mode")
+                self._record_usage(str(provider["id"]), model, goal_usage, int(ev_here.get("cache_hit_tokens") or 0), source=goal_usage_source, room_id=str(goal_row.get("room_id") or ""), agent_id=str(goal_row.get("agent_id") or ""))
                 self._audit(provider_id=str(provider["id"]), provider_name=str(provider.get("name") or provider["id"]), host="", model=model, metadata={"kind": "goal_mode_iteration", "goal_id": goal_row.get("id"), "iteration": iteration, "ok": ok, "latency_ms": latency_ms})
             except Exception:
                 pass
@@ -10860,7 +10972,7 @@ class StudioStore:
             try:
                 if not usage:
                     usage = {"prompt_tokens": ctxopt.estimate_tokens(prompt), "completion_tokens": ctxopt.estimate_tokens(text)}
-                self._record_usage(str(provider["id"]), model, usage, int(result.get("cache_hit_tokens") or 0), source="goal_mode")
+                self._record_usage(str(provider["id"]), model, usage, int(result.get("cache_hit_tokens") or 0), source="goal_mode", room_id=str(goal_row.get("room_id") or ""), agent_id=str(goal_row.get("agent_id") or ""))
                 self._audit(provider_id=str(provider["id"]), provider_name=str(provider.get("name") or provider["id"]), host=urlparse(str(provider.get("base_url") or "")).netloc, model=model, metadata={"kind": "goal_mode_iteration", "goal_id": goal_row.get("id"), "iteration": iteration, "ok": ok, "latency_ms": latency_ms})
             except Exception:
                 pass
@@ -12143,15 +12255,6 @@ class StudioStore:
             history_lines.append(selection["summary"])
         history_lines.extend(selection["lines"])
         history_block = "[Recent conversation — compact]\n" + ("\n".join(history_lines) if history_lines else "(no earlier messages)") + "\n[End recent conversation]"
-        continuity_lines: list[str] = []
-        if selection["summary"]:
-            continuity_lines.append(selection["summary"])
-        continuity_lines.extend(selection["lines"][-8:])
-        continuity_block = (
-            "[Conversation memory — stay consistent with earlier turns]\n"
-            + ("\n".join(continuity_lines) if continuity_lines else "(no earlier messages)")
-            + "\n[End conversation memory]"
-        )
         advisory_block = ctxopt.build_neuroforge_prompt_block("plan", str((advisory or {}).get("compact") or ""))
         if prompt_override is not None:
             incoming = prompt_override
@@ -12168,12 +12271,13 @@ class StudioStore:
             parts.append(advisory_block)
         parts.append(incoming + attachment_block)
         model_user_prompt = references_mod.clean_text("\n\n".join(part for part in parts if part))
+        # Resumed OpenCode sessions already hold the system prompt, memory, history and earlier
+        # turns in the server-side session. Sending only the small volatile delta (fresh references,
+        # the fresh advisory and the new user message) keeps the cached prefix intact and makes the
+        # cache-hit ratio grow with every turn instead of re-injecting duplicated history.
         session_parts = [
             part
             for part in (
-                memory_block.strip(),
-                continuity_block,
-                reply_style.SESSION_STYLE_REMINDER,
                 reference_block,
                 advisory_block,
                 incoming + attachment_block,
@@ -12197,6 +12301,7 @@ class StudioStore:
             "visual_files": len(visual_data.get("image_paths") or []),
             "video_frames": int(visual_data.get("video_frames") or 0),
             "prefix_cache_friendly": True,
+            "resume_prompt_chars": len(cli_session_prompt),
         }
         return {
             "system_prompt": system_prompt,
@@ -12289,7 +12394,17 @@ class StudioStore:
         self._update_run_task(task_id, status="done", progress=100, detail=detail[:500], result=str(result.get("compact") or "")[:1500])
         return result
 
-    def _record_usage(self, provider_id: str, model: str, usage: dict[str, Any], cache_hit_tokens: int = 0, *, source: str = "provider") -> None:
+    def _record_usage(
+        self,
+        provider_id: str,
+        model: str,
+        usage: dict[str, Any],
+        cache_hit_tokens: int = 0,
+        *,
+        source: str = "provider",
+        room_id: str = "",
+        agent_id: str = "",
+    ) -> None:
         if not usage:
             return
         input_tokens = int(usage.get("prompt_tokens") or usage.get("input_tokens") or 0)
@@ -12297,43 +12412,105 @@ class StudioStore:
         cached = int(cache_hit_tokens or usage.get("prompt_cache_hit_tokens") or usage.get("cached_tokens") or 0)
         if input_tokens <= 0 and output_tokens <= 0:
             return
+        cached = max(0, min(cached, input_tokens)) if input_tokens > 0 else 0
         self.db.execute(
-            "INSERT INTO provider_usage (provider_id,model,input_tokens,output_tokens,cached_tokens,source,created_at) VALUES (?,?,?,?,?,?,?)",
-            (provider_id, model or "", input_tokens, output_tokens, cached, source, now()),
+            "INSERT INTO provider_usage (provider_id,model,input_tokens,output_tokens,cached_tokens,source,created_at,room_id,agent_id) VALUES (?,?,?,?,?,?,?,?,?)",
+            (provider_id, model or "", input_tokens, output_tokens, cached, source, now(), str(room_id or ""), str(agent_id or "")),
         )
-        self.emit("usage.changed", {"provider_id": provider_id})
+        self.emit("usage.changed", {"provider_id": provider_id, "room_id": str(room_id or "")})
 
-    def usage_summary(self, provider_id: str | None = None) -> dict[str, Any]:
-        clauses = "WHERE provider_id = ?" if provider_id else ""
-        params: tuple[Any, ...] = (provider_id,) if provider_id else ()
+    @staticmethod
+    def _usage_totals(rows: list[dict[str, Any]]) -> dict[str, Any]:
+        input_tokens = sum(int(row.get("input_tokens") or 0) for row in rows)
+        output_tokens = sum(int(row.get("output_tokens") or 0) for row in rows)
+        cached_tokens = sum(int(row.get("cached_tokens") or 0) for row in rows)
+        estimated_tokens = sum(int(row.get("estimated_tokens") or 0) for row in rows)
+        requests = sum(int(row.get("requests") or 0) for row in rows)
+        return {
+            "input_tokens": input_tokens,
+            "output_tokens": output_tokens,
+            "total_tokens": input_tokens + output_tokens,
+            "cached_tokens": cached_tokens,
+            "cache_hit_percent": round(100.0 * cached_tokens / input_tokens, 1) if input_tokens > 0 else 0.0,
+            "estimated_tokens": estimated_tokens,
+            "requests": requests,
+        }
+
+    def usage_summary(self, provider_id: str | None = None, room_id: str | None = None) -> dict[str, Any]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if provider_id:
+            clauses.append("u.provider_id = ?")
+            params.append(provider_id)
+        if room_id:
+            clauses.append("u.room_id = ?")
+            params.append(room_id)
+        where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+        agg = "COALESCE(SUM(u.input_tokens),0) AS input_tokens, COALESCE(SUM(u.output_tokens),0) AS output_tokens, COALESCE(SUM(u.cached_tokens),0) AS cached_tokens, COALESCE(SUM(CASE WHEN u.source = 'estimate' THEN u.input_tokens + u.output_tokens ELSE 0 END),0) AS estimated_tokens, COUNT(*) AS requests, MAX(u.created_at) AS last_used_at"
         rows = self.db.query(
-            f"SELECT provider_id, COALESCE(SUM(input_tokens),0) AS input_tokens, COALESCE(SUM(output_tokens),0) AS output_tokens, COALESCE(SUM(cached_tokens),0) AS cached_tokens, COUNT(*) AS requests, MAX(created_at) AS last_used_at FROM provider_usage {clauses} GROUP BY provider_id",
-            params,
+            f"SELECT u.provider_id AS provider_id, {agg} FROM provider_usage u {where} GROUP BY u.provider_id",
+            tuple(params),
         )
         names = {provider["id"]: provider["name"] for provider in self.list_providers()}
-        providers = [
-            {
+        providers = []
+        for row in rows:
+            totals = self._usage_totals([row])
+            providers.append({
                 "provider_id": row["provider_id"],
                 "provider_name": names.get(row["provider_id"], row["provider_id"]),
-                "input_tokens": int(row["input_tokens"]),
-                "output_tokens": int(row["output_tokens"]),
-                "total_tokens": int(row["input_tokens"]) + int(row["output_tokens"]),
-                "cached_tokens": int(row["cached_tokens"]),
-                "requests": int(row["requests"]),
+                "input_tokens": totals["input_tokens"],
+                "output_tokens": totals["output_tokens"],
+                "total_tokens": totals["total_tokens"],
+                "cached_tokens": totals["cached_tokens"],
+                "cache_hit_percent": totals["cache_hit_percent"],
+                "estimated_tokens": totals["estimated_tokens"],
+                "requests": totals["requests"],
                 "last_used_at": row["last_used_at"],
-            }
-            for row in rows
+            })
+        room_rows = self.db.query(
+            "SELECT u.room_id AS room_id, COALESCE(r.name,'') AS room_name, COALESCE(r.project_id,'') AS project_id, "
+            "COALESCE(p.name,'') AS project_name, "
+            "COALESCE(SUM(u.input_tokens),0) AS input_tokens, COALESCE(SUM(u.output_tokens),0) AS output_tokens, "
+            "COALESCE(SUM(u.cached_tokens),0) AS cached_tokens, "
+            "COALESCE(SUM(CASE WHEN u.source = 'estimate' THEN u.input_tokens + u.output_tokens ELSE 0 END),0) AS estimated_tokens, "
+            "COUNT(*) AS requests, MAX(u.created_at) AS last_used_at "
+            "FROM provider_usage u LEFT JOIN projects_rooms r ON r.id = u.room_id LEFT JOIN projects p ON p.id = r.project_id "
+            f"{where} {'AND' if where else 'WHERE'} u.room_id != '' GROUP BY u.room_id ORDER BY COALESCE(SUM(u.input_tokens + u.output_tokens),0) DESC",
+            tuple(params),
+        )
+        rooms = []
+        for row in room_rows:
+            totals = self._usage_totals([row])
+            rooms.append({
+                "room_id": row["room_id"],
+                "room_name": row["room_name"] or row["room_id"],
+                "project_id": row["project_id"] or "",
+                "project_name": row["project_name"] or "",
+                "input_tokens": totals["input_tokens"],
+                "output_tokens": totals["output_tokens"],
+                "total_tokens": totals["total_tokens"],
+                "cached_tokens": totals["cached_tokens"],
+                "cache_hit_percent": totals["cache_hit_percent"],
+                "estimated_tokens": totals["estimated_tokens"],
+                "requests": totals["requests"],
+                "last_used_at": row["last_used_at"],
+            })
+        totals_rows = [
+            {key: sum(int(item.get(key) or 0) for item in providers) for key in ("input_tokens", "output_tokens", "cached_tokens", "estimated_tokens", "requests")}
         ]
-        total_input = sum(item["input_tokens"] for item in providers)
-        total_output = sum(item["output_tokens"] for item in providers)
+        totals = self._usage_totals(totals_rows)
         return {
             "providers": providers,
-            "input_tokens": total_input,
-            "output_tokens": total_output,
-            "total_tokens": total_input + total_output,
-            "cached_tokens": sum(item["cached_tokens"] for item in providers),
+            "rooms": rooms,
+            "input_tokens": totals["input_tokens"],
+            "output_tokens": totals["output_tokens"],
+            "total_tokens": totals["total_tokens"],
+            "cached_tokens": totals["cached_tokens"],
+            "cache_hit_percent": totals["cache_hit_percent"],
+            "estimated_tokens": totals["estimated_tokens"],
+            "requests": totals["requests"],
             "subscription": self._opencode_subscription_usage(),
-            "note": "Token usage is observed from provider responses or estimated for CLI engines. Subscription quotas are shown only when the connected CLI reports them.",
+            "note": "Input tokens include cached prompt tokens. cache_hit_percent = cached prompt tokens / total input tokens. Tokens marked estimated come from CLIs that did not report real usage; OpenCode/OpenAI-compatible runs record measured input, output and cache-read tokens per room.",
         }
 
     def _opencode_subscription_usage(self) -> dict[str, Any] | None:
@@ -12364,14 +12541,43 @@ class StudioStore:
     def context_usage(self, *, room_id: str | None = None, provider_id: str | None = None, model: str | None = None) -> dict[str, Any]:
         used_tokens = 0
         selection_meta: dict[str, Any] = {}
+        selection_estimate = 0
+        last_request: dict[str, Any] | None = None
+        estimated = True
         if room_id:
+            # The compact selection metadata is always available; the context size prefers the measured
+            # prompt size of the latest real request in this room (input tokens include the cached prefix,
+            # so a resumed CLI session shows its true context size instead of a fake 1%).
             try:
                 messages = self.list_messages(room_id, limit=80)
                 selection = ctxopt.select_history(messages, budget_tokens=int(os.environ.get("STUDIO_CONTEXT_TOKEN_BUDGET", "1400")))
-                used_tokens = int(selection["tokens_estimate"]) + 700
+                selection_estimate = int(selection["tokens_estimate"]) + 700
                 selection_meta = {"messages_included": selection["included"], "compaction_ratio": selection["compaction_ratio"]}
             except Exception:
-                used_tokens = 0
+                selection_estimate = 0
+            try:
+                last_row = self.db.query_one(
+                    "SELECT input_tokens, output_tokens, cached_tokens, source, model, created_at FROM provider_usage WHERE room_id = ? ORDER BY rowid DESC LIMIT 1",
+                    (room_id,),
+                )
+            except Exception:
+                last_row = None
+            if last_row and int(last_row.get("input_tokens") or 0) > 0:
+                used_tokens = int(last_row["input_tokens"])
+                estimated = False
+                input_now = int(last_row["input_tokens"])
+                cached_now = int(last_row.get("cached_tokens") or 0)
+                last_request = {
+                    "input_tokens": input_now,
+                    "output_tokens": int(last_row.get("output_tokens") or 0),
+                    "cached_tokens": cached_now,
+                    "cache_hit_percent": round(100.0 * cached_now / input_now, 1) if input_now > 0 else 0.0,
+                    "source": str(last_row.get("source") or ""),
+                    "model": str(last_row.get("model") or ""),
+                    "created_at": str(last_row.get("created_at") or ""),
+                }
+            elif selection_estimate:
+                used_tokens = selection_estimate
         provider = None
         if provider_id:
             try:
@@ -12380,7 +12586,7 @@ class StudioStore:
                 provider = None
         if provider is None and model and str(model).startswith(("opencode/", "opencode-go/")):
             provider = next((item for item in self.list_providers() if item["kind"] == "opencode"), None)
-        chosen_model = str(model or (provider or {}).get("config", {}).get("default_model") or "")
+        chosen_model = str(model or (last_request or {}).get("model") or (provider or {}).get("config", {}).get("default_model") or "")
         catalog = ((provider or {}).get("config") or {}).get("model_catalog") or {}
         entry = catalog.get(chosen_model) if isinstance(catalog, dict) else None
         window = None
@@ -12396,10 +12602,12 @@ class StudioStore:
             "model": chosen_model,
             "provider_id": (provider or {}).get("id") or "",
             "provider_name": (provider or {}).get("name") or "",
-            "estimated": True,
+            "estimated": estimated,
             "context_tokens_budget": int(os.environ.get("STUDIO_CONTEXT_TOKEN_BUDGET", "1400")),
             "selection": selection_meta,
-            "usage": self.usage_summary(provider_id=(provider or {}).get("id")),
+            "last_request": last_request,
+            "room_usage": self.usage_summary(room_id=room_id) if room_id else None,
+            "usage": self.usage_summary(),
         }
 
     # ------------------------------------------------------------------ NeuroForge v2 graph / git / PEIG

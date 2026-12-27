@@ -8,7 +8,7 @@
   "license": "MIT",
   "scripts": {
     "dev:frontend": "npm --prefix desktop/frontend run dev",
-    "build:frontend": "npm --prefix desktop/frontend run build",
+    "build:frontend": "node scripts/build_frontend.mjs",
     "build:runtime": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build_runtime.ps1",
     "build:all": "npm run build:frontend && npm run build:runtime",
     "start:electron": "electron .",

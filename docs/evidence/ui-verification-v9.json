@@ -1,0 +1,111 @@
+{
+  "ok": true,
+  "checks": {
+    "api_room_usage_and_total_are_measured": true,
+    "dark_theme_is_default_for_screenshots": true,
+    "dark_agent_list_text_is_readable": true,
+    "dark_agent_menu_text_is_readable": true,
+    "room_chip_shows_room_tokens_and_cache_rate": true,
+    "usage_popover_shows_room_and_all_rooms_totals": true,
+    "ai_hub_usage_card_shows_total_and_rooms": true,
+    "theme_toggle_to_light": true
+  },
+  "errors": [],
+  "notes": {
+    "api_usage_before_ui": {
+      "used": 1000,
+      "room": 1050,
+      "room_cache": 90.0,
+      "total": 1260
+    },
+    "agent_list_contrast": [
+      {
+        "selector": ".ws-agent-row .ws-agent-text strong",
+        "found": true,
+        "ratio": 14.9,
+        "color": "rgb(240, 246, 255)",
+        "background": "rgb(23, 31, 60)",
+        "fontSize": "12px",
+        "fontWeight": "650"
+      },
+      {
+        "selector": ".ws-agent-row .ws-agent-text small",
+        "found": true,
+        "ratio": 8.38,
+        "color": "rgb(169, 188, 216)",
+        "background": "rgb(23, 31, 60)",
+        "fontSize": "10px",
+        "fontWeight": "400"
+      },
+      {
+        "selector": ".ws-agent-row .ws-agent-status",
+        "found": true,
+        "ratio": 8.38,
+        "color": "rgb(169, 188, 216)",
+        "background": "rgb(23, 31, 60)",
+        "fontSize": "10px",
+        "fontWeight": "600"
+      }
+    ],
+    "agent_menu_contrast": [
+      {
+        "selector": ".nf-agent-menu-head strong",
+        "found": true,
+        "ratio": 15.55,
+        "color": "rgb(242, 247, 255)",
+        "background": "rgb(17, 30, 50)",
+        "fontSize": "12.5px",
+        "fontWeight": "700"
+      },
+      {
+        "selector": ".nf-agent-menu-head small",
+        "found": true,
+        "ratio": 8.66,
+        "color": "rgb(169, 188, 216)",
+        "background": "rgb(17, 30, 50)",
+        "fontSize": "10.5px",
+        "fontWeight": "400"
+      },
+      {
+        "selector": ".nf-agent-menu-item strong",
+        "found": true,
+        "ratio": 10.7,
+        "color": "rgb(219, 232, 255)",
+        "background": "rgb(26, 48, 82)",
+        "fontSize": "12px",
+        "fontWeight": "650"
+      },
+      {
+        "selector": ".nf-agent-menu-item small",
+        "found": true,
+        "ratio": 6.84,
+        "color": "rgb(169, 188, 216)",
+        "background": "rgb(26, 48, 82)",
+        "fontSize": "10.5px",
+        "fontWeight": "400"
+      }
+    ],
+    "usage_chip": "Context 0.5%\n1.0K / 200.0K\n1.1K tokens\nاین گفتگو · 90% cached",
+    "usage_popover": "Context, room tokens & total usage\nRefresh\nContext window\n0.5%\nLast request context\n1.0K / 200.0K\nModel\nopencode-go/deepseek-v4.1-flash\nProvider\nOpenCode CLI\nآخرین درخواست این گفتگو 1.0K توکن ورودی داشت که 900 توکن (90%) از کش خوانده شد.\nاین گفتگو · THIS ROOM\nTokens\n1.1K\nInput\n1.0K\nOutput\n50\nCached\n900 · 90%\nRequests\n1\nInput tokens include the cached prompt prefix. Cache hit rate = cached prompt tokens ÷ all input tokens.\nمصرف کل برنامه · ALL ROOMS\nTotal\n1.3K\nInput\n1.2K\nOutput\n60\nCached\n900 · 75%\nRequests\n2\nV9 Project / V9 Team\n1.1K tok · 90% cached\nV9 Project / V9 Design\n210 tok · 0% cached\nP",
+    "contrast_scans": {
+      "workspace_dark": [],
+      "ai_hub_dark": [],
+      "ai_hub_light": [],
+      "workspace_light": []
+    },
+    "usage_card": "مصرف کل توکن‌ها\nمجموع مصرف همهٔ گفتگوها و اتاق‌ها؛ ورودی شامل توکن‌های کش‌شده است.\nبه‌روزرسانی\nمجموع\n1.3K\nورودی\n1.2K\nخروجی\n60\nکش‌شده\n900 · 75%\nدرخواست‌ها\n2\nV9 Project / V9 Team\n1.1K tok · 90% cached\nV9 Project / V9 Design\n210 tok · 0% cached\nInput tokens include cached prompt tokens. cache_hit_percent = cached prompt tokens / total input tokens. Tokens marked estimated come from CLIs that did not report real usage; OpenCode/OpenAI-compatible runs record measured input, output and cache-read toke"
+  },
+  "screenshots": [
+    "docs/screenshots/v9-01-dark-agent-list.png",
+    "docs/screenshots/v9-02-dark-agent-menu.png",
+    "docs/screenshots/v9-03-usage-room-total.png",
+    "docs/screenshots/v9-04-aihub-usage.png",
+    "docs/screenshots/v9-05-workspace-light.png"
+  ],
+  "rendered_contrast_findings": 0,
+  "summary": {
+    "total": 8,
+    "passed": 8,
+    "failed": []
+  }
+}

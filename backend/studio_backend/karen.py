@@ -129,12 +129,32 @@ def is_news_query(message: str) -> bool:
     return bool(NEWS_QUERY_RE.search(text))
 
 
+# Explicit work/edit commands. Ordinary chat, simple questions and the tool-less fast lane must never
+# answer these; they belong to the full tool-enabled agent (Karen can edit files herself).
+WORK_REQUEST_RE = re.compile(
+    r"(?:بردار|بردارش|بردارم|برداشتن|بذار|بزار|بگذار|بنداز|بینداز|بکشش|بکشید|بکش|برگردون|برگردان|جابه\s*جا|جایگزین|"
+    r"عوض(?:ش)?\s*(?:کن|کنم|کنی|کنید|کنه|بده|بدم|بدهم|بدید)|عوضش|تغییر(?:ش)?\s*(?:بده|بدم|بدهم|بدی|بدید|بدهید|کن|کنم|کنی|کنید|کنه)|تغییرش|ویرایش(?:ش)?\s*(?:کن|کنم|کنی|کنید)|ادیت|"
+    r"درست(?:ش)?\s*(?:کن|کنم|کنی|کنید)|اصلاح(?:ش)?\s*(?:کن|کنم|کنی|کنید)|رفع(?:ش)?\s*(?:کن|کنم|کنی|کنید)|اضافه(?:ش)?\s*(?:کن|کنم|کنی|کنید)|اضافه‌اش|حذف(?:ش)?\s*(?:کن|کنم|کنی|کنید)|پاک(?:ش)?\s*(?:کن|کنم|کنی|کنید)|"
+    r"بنویس|بازنویسی|بساز|باز\s*کن|ببند|بفرست|وصل(?:ش)?\s*(?:کن|کنم|کنی|کنید)|قطع(?:ش)?\s*(?:کن|کنم|کنی|کنید)|نصب\s*کن|اجرا\s*کن|چک\s*(?:کن|کنم|کنی|کنید)|وارد\s*(?:کن|کنم|کنی|کنید)|"
+    r"بررسی(?:ش)?\s*(?:کن|کنم|کنی|کنید|کنه)|تست\s*(?:کن|کنم|کنی|کنید|بگیر)|تکمیل(?:ش)?\s*(?:کن|کنم|کنی|کنید)|"
+    r"بهینه(?:ش)?\s*(?:کن|کنم|کنی|کنید)|ارتقا\s*(?:بده|بدم|بدهم)|کامل(?:ش)?\s*(?:کن|کنم|کنی|کنید)|کم\s*(?:کن|کنم)|زیاد\s*(?:کن|کنم)|رنگ(?:ش)?\s*(?:را\s*)?(?:عوض|تغییر)|"
+    r"نام(?:ش)?\s*را|اسم(?:ش)?\s*را|جابجا\s*کن|کپی\s*کن|پیست\s*کن|بچسبون|بچسبان|فعال\s*(?:کن|کنم)|غیرفعال\s*(?:کن|کنم)|روشن\s*(?:کن|کنم)|خاموش\s*(?:کن|کنم)|"
+    r"\b(?:remove|delete|hide|show|add|change|replace|move|rename|edit|update|fix|build|create|write|rewrite|refactor|implement|run|execute|install|deploy|send|connect|disconnect|enable|disable|adjust|redesign|restyle|unlink|drop|strip|upload|download|close)\b)",
+    re.IGNORECASE,
+)
+
+
+def is_work_request(message: str) -> bool:
+    """True for imperative project/edit work that needs a tool-enabled agent (never the fast lane)."""
+    return bool(WORK_REQUEST_RE.search(_normalize(message)))
+
+
 def is_general_chat(message: str) -> bool:
     """Anything that is not programming/engineering work: everyday questions, news, weather, sports, chit-chat."""
     text = _normalize(message)
     if not text or len(text) > 420:
         return False
-    if SIMPLE_WORK_BLOCK_RE.search(text) or CODE_REFERENCE_RE.search(text):
+    if SIMPLE_WORK_BLOCK_RE.search(text) or CODE_REFERENCE_RE.search(text) or WORK_REQUEST_RE.search(text):
         return False
     if re.search(r"```|https?://|[A-Za-z]:\\", text):
         return False
@@ -147,11 +167,13 @@ def is_ordinary_chat(message: str) -> bool:
     """Simple chat / non-engineering questions that bypass the NeuroForge v2 engineering filter for speed.
 
     Agent-activity questions give a DB report, news/current-events questions get a fresh news lookup, and any
-    general non-programming question goes to a direct fast answer. Code/file/project engineering questions still
-    get the full NeuroForge advisory.
+    general non-programming question goes to a direct fast answer. Code/file/project engineering questions and
+    edit/work commands still get the full tool-enabled agent path.
     """
     text = _normalize(message)
     if not text or len(text) > 420:
+        return False
+    if WORK_REQUEST_RE.search(text):
         return False
     if is_news_query(text) and not CODE_REFERENCE_RE.search(text):
         return True
@@ -187,7 +209,7 @@ def is_simple_question(message: str) -> bool:
     text = _normalize(message)
     if not text or len(text) > 240:
         return False
-    if is_greeting_message(text) or is_quick_status_query(text) or is_side_addition(text):
+    if is_greeting_message(text) or is_quick_status_query(text) or is_side_addition(text) or is_work_request(text):
         return False
     if SIMPLE_WORK_BLOCK_RE.search(text) or SIMPLE_TOPIC_BLOCK_RE.search(text) or CODE_REFERENCE_RE.search(text) or ENGINEERING_HINT_RE.search(text):
         return False

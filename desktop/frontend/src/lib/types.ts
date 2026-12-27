@@ -279,6 +279,21 @@ export interface Connector {
   created_at: string;
 }
 
+export interface UsageRoomSummary {
+  room_id: string;
+  room_name: string;
+  project_id?: string;
+  project_name?: string;
+  input_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+  cached_tokens: number;
+  cache_hit_percent?: number;
+  estimated_tokens?: number;
+  requests: number;
+  last_used_at?: string | null;
+}
+
 export interface UsageSummary {
   providers: Array<{
     provider_id: string;
@@ -287,13 +302,19 @@ export interface UsageSummary {
     output_tokens: number;
     total_tokens: number;
     cached_tokens: number;
+    cache_hit_percent?: number;
+    estimated_tokens?: number;
     requests: number;
     last_used_at?: string | null;
   }>;
+  rooms?: UsageRoomSummary[];
   input_tokens: number;
   output_tokens: number;
   total_tokens: number;
   cached_tokens: number;
+  cache_hit_percent?: number;
+  estimated_tokens?: number;
+  requests?: number;
   subscription?: Record<string, any> | null;
   note: string;
 }
@@ -308,6 +329,16 @@ export interface ContextUsage {
   estimated: boolean;
   context_tokens_budget: number;
   selection: Record<string, any>;
+  last_request?: {
+    input_tokens: number;
+    output_tokens: number;
+    cached_tokens: number;
+    cache_hit_percent: number;
+    source?: string;
+    model?: string;
+    created_at?: string;
+  } | null;
+  room_usage?: UsageSummary | null;
   usage: UsageSummary;
 }
 

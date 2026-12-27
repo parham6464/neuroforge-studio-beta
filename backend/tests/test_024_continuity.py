@@ -148,10 +148,14 @@ def test_context_keeps_old_key_request_memory_and_session_continuity(store, samp
     new_message = store._insert_message(room["id"], sender_type="user", sender_id=None, sender_name="You", recipient_id="agt_karen", kind="message", content="حالا قدم بعدی چیست؟", requires_response=False)
     context = store._build_room_context(store._get_agent("agt_karen"), store.get_room(room["id"]), project, new_message)
 
+    fresh_prompt = context["cli_prompt"]
+    assert "Falcon" in fresh_prompt, "older key user request should survive compaction into the fresh prompt"
+    assert "همیشه کوتاه و فارسی جواب بده" in fresh_prompt
+    assert "[Conversation memory" in fresh_prompt or "Recent conversation" in fresh_prompt
     session_prompt = context["cli_session_prompt"]
-    assert "Falcon" in session_prompt, "older key user request should survive compaction into the session prompt"
-    assert "همیشه کوتاه و فارسی جواب بده" in session_prompt
-    assert "[Conversation memory" in session_prompt or "Recent conversation" in session_prompt
+    # A resumed OpenCode session already holds history/memory from its first turn, so the resumed
+    # prompt is only the small cache-friendly delta (the new message), never duplicated history.
+    assert "Falcon" not in session_prompt and "حالا قدم بعدی" in session_prompt
     assert "NeuroForge advisory analysis is mandatory" in context["system_prompt"]
     assert "human" in context["system_prompt"].lower() or "warm" in context["system_prompt"].lower()
     assert "raw" in context["system_prompt"].lower() or "JSON" in context["system_prompt"]

@@ -1,0 +1,777 @@
+{
+  "ok": true,
+  "feature": "anti-slop UI & copy review",
+  "domain": "NF-24",
+  "antislop_version": "1.0.0",
+  "upstream": {
+    "name": "anti-slop",
+    "author": "Miqdad Badjuber (antislop)",
+    "repo": "https://github.com/miqdadbadjuber/anti-slop",
+    "license": "MIT",
+    "vendored_at": "23_anti_slop/vendor/anti-slop"
+  },
+  "generated_at": "2026-12-27T13:00:52+00:00",
+  "project": "D:\\NeuroForge-Studio-Beta",
+  "gate": {
+    "status": "PASS",
+    "high": 0,
+    "medium": 61,
+    "low": 0,
+    "summary": "0 HIGH, 61 medium, 0 low findings across 60 UI files. Static filter passed; this does not claim visual perfection."
+  },
+  "counts": {
+    "high": 0,
+    "medium": 61,
+    "low": 0
+  },
+  "files_scanned": 60,
+  "browser_evidence": {
+    "applied": true,
+    "source": "D:\\NeuroForge-Studio-Beta\\docs\\evidence\\antislop-browser-report.json",
+    "findings": 0
+  },
+  "rules": [
+    {
+      "id": "AS-01",
+      "upstream": "R-25 / R-34",
+      "severity": "high",
+      "title": "Declared text/background contrast below 4.5:1",
+      "gate": "WCAG AA contrast in a rule that declares both colors."
+    },
+    {
+      "id": "AS-02",
+      "upstream": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "gate": "Tiny text becomes unreadable on phones and at default zoom."
+    },
+    {
+      "id": "AS-03",
+      "upstream": "R-02 / R-38",
+      "severity": "high",
+      "title": "Placeholder or lorem-ipsum copy in user-facing source",
+      "gate": "Real content or an honest state is required; fake filler copy is slop."
+    },
+    {
+      "id": "AS-04",
+      "upstream": "R-16 / R-36",
+      "severity": "low",
+      "title": "Generic AI marketing buzzword copy",
+      "gate": "Advisory copy review; not a failing gate on its own."
+    },
+    {
+      "id": "AS-05",
+      "upstream": "R-32 / R-39",
+      "severity": "medium",
+      "title": "Outline removed without any :focus-visible replacement in the file",
+      "gate": "Keyboard users lose the visible focus indicator."
+    },
+    {
+      "id": "AS-06",
+      "upstream": "R-39 / R-32",
+      "severity": "high",
+      "title": "Viewport blocks zoom (user-scalable=no or maximum-scale=1)",
+      "gate": "Users must be able to zoom; disabling zoom is an accessibility failure."
+    },
+    {
+      "id": "AS-07",
+      "upstream": "R-19 / R-40",
+      "severity": "medium",
+      "title": "Animations/transitions without a prefers-reduced-motion rule",
+      "gate": "Motion must respect the user's reduced-motion preference."
+    },
+    {
+      "id": "AS-08",
+      "upstream": "R-01 / R-06",
+      "severity": "medium",
+      "title": "Gradient text technique (background-clip: text)",
+      "gate": "Technique is allowed only with a stated purpose; review it manually."
+    },
+    {
+      "id": "AS-09",
+      "upstream": "R-25 / R-34",
+      "severity": "high",
+      "title": "Rendered contrast failure reported by real browser evidence",
+      "gate": "Computed contrast under 4.5:1 (3:1 for large text) in the actual rendered page."
+    }
+  ],
+  "findings": [
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/frontend/src/avatars.css",
+      "line": 115,
+      "selector": ".nf-avatar-option small",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "font-size: 9.5px; opacity: 0.6;"
+    },
+    {
+      "rule_id": "AS-05",
+      "upstream_rule": "R-32 / R-39",
+      "severity": "medium",
+      "title": "Outline removed without any :focus-visible replacement in the file",
+      "file": "desktop/frontend/src/graph.css",
+      "line": 91,
+      "selector": "",
+      "message": "outline is removed and this file has no :focus-visible replacement; keyboard focus becomes invisible.",
+      "snippet": "flex: 1; min-width: 0; background: transparent; border: 0; outline: none; color: inherit; font-size: 12px; } .nce"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/frontend/src/theme.css",
+      "line": 516,
+      "selector": ".ws-subagent-count",
+      "message": "font-size 9px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "font-size: 9px; font-weight: 650; padding: 1px 5px; border-radius: 999px; background: rgba(120, 145, 190, 0.18); color: var(--muted); white-space: nowrap;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/frontend/src/v2.css",
+      "line": 169,
+      "selector": ".nf-rail-count",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "position: absolute; top: 4px; right: 6px; background: #b83a24; color: #fff; border-radius: 999px; padding: 0 5px; font-size: 9.5px; font-weight: 700; line-height: 1.5;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/frontend/src/v2.css",
+      "line": 196,
+      "selector": ".nf-mic-timer",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "position: absolute; bottom: -13px; font-size: 9.5px; font-weight: 700; color: #c24135;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/frontend/src/v2.css",
+      "line": 339,
+      "selector": ".nf-msg-kind",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "font-size: 9.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; padding: 1px 6px; border-radius: 999px;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/frontend/src/v2.css",
+      "line": 353,
+      "selector": ".nf-pill-soft",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "font-size: 9.5px; font-weight: 600; color: #5d6e88; background: #f0f4fa; border: 1px solid #e2e9f4; border-radius: 999px; padding: 1px 6px;"
+    },
+    {
+      "rule_id": "AS-08",
+      "upstream_rule": "R-01 / R-06",
+      "severity": "medium",
+      "title": "Gradient text technique (background-clip: text)",
+      "file": "desktop/frontend/src/v2.css",
+      "line": 377,
+      "selector": ".nf-shimmer-text",
+      "message": "Gradient text detected; keep it only if it serves a stated hierarchy/brand purpose.",
+      "snippet": "background: linear-gradient(100deg, #586a88 20%, #172033 40%, #172033 55%, #586a88 75%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: nf-shimmer 1.8s li"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/frontend/src/v2.css",
+      "line": 411,
+      "selector": ".nf-taskpanel-kicker",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "font-size: 9.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #7b8aa2;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/frontend/src/v2.css",
+      "line": 479,
+      "selector": ".ws-file-row small",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "font-size: 9.5px; color: #93a0b4; flex-shrink: 0;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/frontend/src/v2.css",
+      "line": 554,
+      "selector": ".karen-brand small",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "display: block; font-size: 9.5px; letter-spacing: 0.13em; color: #77a4cf; margin-top: 2px;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/frontend/src/v2.css",
+      "line": 565,
+      "selector": ".karen-label",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "font-size: 9.5px; font-weight: 700; letter-spacing: 0.2em; color: #5c8bb8;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/frontend/src/v2.css",
+      "line": 622,
+      "selector": ".karen-side-badge",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "display: inline-flex; align-items: center; gap: 4px; border: 1px solid rgba(100, 155, 225, 0.25); border-radius: 999px; padding: 3px 8px; font-size: 9.5px; color: #86add6;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/frontend/src/v2.css",
+      "line": 672,
+      "selector": ".ops-workspace-row small",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "display: block; font-size: 9.5px; color: #6d88aa; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/frontend/src/v2.css",
+      "line": 680,
+      "selector": ".ops-room-main small",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "display: block; font-size: 9.5px; color: #6c89ab; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/frontend/src/v2.css",
+      "line": 722,
+      "selector": ".ops-pane-title small",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "display: block; font-size: 9.5px; color: #6c8ab0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/frontend/src/v2.css",
+      "line": 723,
+      "selector": ".ops-run-pill",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "font-size: 9.5px; font-weight: 700; border-radius: 999px; padding: 2px 7px; white-space: nowrap; border: 1px solid #2a405d; color: #8eabcb;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/frontend/src/v2.css",
+      "line": 731,
+      "selector": ".ops-terminal-banner",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "display: flex; justify-content: space-between; gap: 8px; color: #557699; font-size: 9.5px; letter-spacing: 0.05em; padding-bottom: 5px; margin-bottom: 5px; border-bottom: 1px solid #152740;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/frontend/src/v2.css",
+      "line": 733,
+      "selector": ".ops-tag",
+      "message": "font-size 9px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "display: inline-flex; align-items: center; gap: 4px; border: 1px solid #243e5d; border-radius: 999px; padding: 1px 6px; font-size: 9px; color: #9ebbd9; font-family: var(--sans);"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/frontend/src/v2.css",
+      "line": 755,
+      "selector": ".ops-line-kind",
+      "message": "font-size 8.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "font-size: 8.5px; font-family: var(--sans); font-weight: 700; text-transform: uppercase; padding: 0 5px; border-radius: 999px; background: rgba(60, 150, 215, 0.18); color: #7cc9f3; margin-left: 4px;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/frontend/src/v2.css",
+      "line": 766,
+      "selector": ".ops-prompt-hint",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "color: #506e90; margin-left: 5px; font-size: 9.5px;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/frontend/src/v2.css",
+      "line": 771,
+      "selector": ".ops-inspector-tabs button span",
+      "message": "font-size 9px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "font-size: 9px; background: #122640; border-radius: 999px; padding: 0 5px; color: #8ec4ee;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/frontend/src/v2.css",
+      "line": 773,
+      "selector": ".ops-inspector-section-title",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "display: flex; justify-content: space-between; font-size: 9.5px; font-weight: 700; letter-spacing: 0.1em; color: #6382a7; padding: 2px 4px 6px;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/frontend/src/v2.css",
+      "line": 782,
+      "selector": ".ops-agent-text em",
+      "message": "font-size 8px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "font-style: normal; font-size: 8px; letter-spacing: 0.06em; background: rgba(135, 120, 250, 0.25); color: #d1c8ff; padding: 1px 5px; border-radius: 999px; margin-left: 4px; vertical-align: 1px;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/frontend/src/v2.css",
+      "line": 783,
+      "selector": ".ops-agent-text small",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "display: block; font-size: 9.5px; color: #6f8cae; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/frontend/src/v2.css",
+      "line": 784,
+      "selector": ".ops-agent-state",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "font-size: 9.5px; color: #7b97b9; display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/frontend/src/v2.css",
+      "line": 796,
+      "selector": ".ops-run-item small",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "color: #6e8bae; font-size: 9.5px;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/frontend/src/v2.css",
+      "line": 1007,
+      "selector": ".nf-rail-item span",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "font-size: 9.5px;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/frontend/src/v2.css",
+      "line": 1034,
+      "selector": ".nf-usage-main strong",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "font-size: 9.5px;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/frontend/src/v2.css",
+      "line": 1041,
+      "selector": ".karen-mic-copy small",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "font-size: 9.5px;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/frontend/src/v3.css",
+      "line": 5,
+      "selector": ".nf-run-state-pill",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "display: inline-flex; align-items: center; border-radius: 999px; padding: 1px 7px; font-size: 9.5px; font-weight: 700; background: var(--accent-soft); color: var(--accent-2);"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/frontend/src/v3.css",
+      "line": 9,
+      "selector": ".nf-todo-count, .nf-step-count",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "font-size: 9.5px; color: var(--muted); background: var(--surface-2); border-radius: 999px; padding: 1px 6px;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/frontend/src/v3.css",
+      "line": 14,
+      "selector": ".nf-task-section-head small",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "display: inline-flex; align-items: center; gap: 3px; font-size: 9.5px; font-weight: 600; color: var(--muted);"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/frontend/src/v3.css",
+      "line": 137,
+      "selector": ".ops-live-head",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; color: #7dd9f2; font-size: 9.5px; font-weight: 700; letter-spacing: 0.04em; padding-bottom: 5px; border-bottom: 1px solid rgba(62, 110, 158, 0.28)"
+    },
+    {
+      "rule_id": "AS-05",
+      "upstream_rule": "R-32 / R-39",
+      "severity": "medium",
+      "title": "Outline removed without any :focus-visible replacement in the file",
+      "file": "desktop/mobile/src/styles.css",
+      "line": 29,
+      "selector": "",
+      "message": "outline is removed and this file has no :focus-visible replacement; keyboard focus becomes invisible.",
+      "snippet": "r { text-decoration: underline; } input, textarea, select { outline: none; } .truncate { overflow: hidden; text-ov"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/mobile/src/styles.css",
+      "line": 41,
+      "selector": ".m-logo span",
+      "message": "font-size 9px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "position: absolute; top: 4px; right: 5px; font-size: 9px; color: #ffc16d;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/mobile/src/styles.css",
+      "line": 43,
+      "selector": ".m-brand small",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "display: block; font-size: 9.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/mobile/src/styles.css",
+      "line": 45,
+      "selector": ".m-online",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "display: inline-flex; align-items: center; gap: 4px; font-size: 9.5px; font-weight: 650; color: var(--green); padding: 3px 7px; border-radius: 999px; background: rgba(60, 190, 150, 0.1); border: 1px solid rgba(75, 215, 1"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/mobile/src/styles.css",
+      "line": 59,
+      "selector": ".m-tab",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "position: relative; flex: 1; border: 0; background: transparent; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 2px 4px; border-radius: 10px; font-size: 9.5px; fon"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/mobile/src/styles.css",
+      "line": 82,
+      "selector": ".m-badge",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px; border-radius: 999px; border: 1px solid #2d4d73; background: rgba(27, 51, 84, 0.65); color: #b5d2f2; font-size: 9.5px; font-weight: 650; white-space:"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/mobile/src/styles.css",
+      "line": 132,
+      "selector": ".m-agent-chip small",
+      "message": "font-size 9px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "font-size: 9px; color: #6f8db2;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/mobile/src/styles.css",
+      "line": 142,
+      "selector": ".m-chat-bar small",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "font-size: 9.5px; color: var(--muted);"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/mobile/src/styles.css",
+      "line": 145,
+      "selector": ".m-history-start",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "font-size: 9.5px; color: var(--muted-2);"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/mobile/src/styles.css",
+      "line": 156,
+      "selector": ".m-msg-head",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "display: flex; align-items: center; gap: 5px; font-size: 9.5px; color: #7e9bbd; flex-wrap: wrap;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/mobile/src/styles.css",
+      "line": 158,
+      "selector": ".m-msg-head time",
+      "message": "font-size 9px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "margin-left: 2px; font-size: 9px; color: #5d7c9f;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/mobile/src/styles.css",
+      "line": 159,
+      "selector": ".m-tag",
+      "message": "font-size 8px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "font-size: 8px; font-weight: 700; text-transform: uppercase; background: rgba(74, 150, 225, 0.2); color: #83cff8; border-radius: 999px; padding: 1px 5px;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/mobile/src/styles.css",
+      "line": 167,
+      "selector": ".m-msg-pending",
+      "message": "font-size 9px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "font-size: 9px; color: #7d9bbd;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/mobile/src/styles.css",
+      "line": 168,
+      "selector": ".m-msg-meta",
+      "message": "font-size 9px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "margin-top: 4px; font-size: 9px; color: #7ea0c4;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/mobile/src/styles.css",
+      "line": 176,
+      "selector": ".m-att-chip small",
+      "message": "font-size 9px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "color: var(--muted); font-size: 9px;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/mobile/src/styles.css",
+      "line": 188,
+      "selector": ".m-interaction-head span",
+      "message": "font-size 9px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: #ffc478;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/mobile/src/styles.css",
+      "line": 206,
+      "selector": ".m-mention-item small",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "font-size: 9.5px; color: var(--muted);"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/mobile/src/styles.css",
+      "line": 223,
+      "selector": ".m-composer-hint",
+      "message": "font-size 9px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "text-align: center; font-size: 9px; color: #5f7d9f; margin-top: 4px;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/mobile/src/styles.css",
+      "line": 229,
+      "selector": ".m-sub-label",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "font-size: 9.5px; color: #9eaddf; line-height: 1.6; margin-bottom: 1px;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/mobile/src/styles.css",
+      "line": 238,
+      "selector": ".m-room-main small",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "font-size: 9.5px; color: var(--muted);"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/mobile/src/styles.css",
+      "line": 246,
+      "selector": ".m-tree-row small",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "color: var(--muted); font-size: 9.5px; flex: 0 0 auto;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/mobile/src/styles.css",
+      "line": 256,
+      "selector": ".m-mini-row small",
+      "message": "font-size 9px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "color: var(--muted); flex: 0 0 auto; font-size: 9px;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/mobile/src/styles.css",
+      "line": 269,
+      "selector": ".m-kv-grid small",
+      "message": "font-size 8.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "font-size: 8.5px; color: var(--muted);"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/mobile/src/styles.css",
+      "line": 281,
+      "selector": ".m-type-tag",
+      "message": "font-size 8.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "align-self: flex-start; font-family: var(--mono); font-size: 8.5px; color: #7fa4d2; background: rgba(45, 78, 124, 0.3); border-radius: 5px; padding: 1px 5px; margin-top: 2px; direction: ltr;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/mobile/src/styles.css",
+      "line": 289,
+      "selector": ".m-tile small",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "font-size: 9.5px; color: var(--muted); line-height: 1.5;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/mobile/src/styles.css",
+      "line": 291,
+      "selector": ".m-audit-row small",
+      "message": "font-size 9px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "color: var(--muted); font-size: 9px; white-space: nowrap;"
+    },
+    {
+      "rule_id": "AS-02",
+      "upstream_rule": "R-03 / R-25",
+      "severity": "medium",
+      "title": "Very small text (below 10px / arbitrary text-[9px])",
+      "file": "desktop/mobile/src/styles.css",
+      "line": 336,
+      "selector": ".m-gate-grid small",
+      "message": "font-size 9.5px is below 10px; use at least 11-12px for readable UI text.",
+      "snippet": "font-size: 9.5px; color: var(--muted); line-height: 1.5;"
+    }
+  ],
+  "artifacts": {
+    "directory": "D:\\NeuroForge-Studio-Beta\\docs\\evidence\\antislop-studio",
+    "json": "D:\\NeuroForge-Studio-Beta\\docs\\evidence\\antislop-studio\\audit.json",
+    "markdown": "D:\\NeuroForge-Studio-Beta\\docs\\evidence\\antislop-studio\\ANTISLOP_REPORT.md"
+  },
+  "limits": "Static scan inspects source declarations only; rendered contrast, overflow, focus order and visual judgement require real browser evidence (--browser-report)."
+}

@@ -101,7 +101,7 @@ def test_auto_team_dispatch_posts_plan_assigns_specialists_in_parallel_and_lead_
         return AdapterReply(text=f"{agent['name']} کار خودش را انجام داد.", ok=True, action="chat", evidence={})
 
     store._invoke_agent = fake_invoke
-    posted = store.post_message(room["id"], {"content": "وب‌سایت فروشگاه را با Django و React پیاده‌سازی کن، تست‌ها و امنیت ورود را هم بررسی کن", "recipient_id": "agt_karen", "dispatch": False})
+    posted = store.post_message(room["id"], {"content": "با تیم کامل، وب‌سایت فروشگاه را با Django و React پیاده‌سازی کنید، تست‌ها و امنیت ورود را هم بررسی کنید", "recipient_id": "agt_karen", "dispatch": False})
     results: list[list[dict[str, Any]]] = []
     errors: list[Exception] = []
 

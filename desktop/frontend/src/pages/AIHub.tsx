@@ -5,6 +5,7 @@ import type { KarenInfo, Provider } from '../lib/types';
 import { useStudio } from '../state/StudioContext';
 import { LanguageSwitcher, useI18n } from '../lib/i18n';
 import { Badge, Button, CapabilityPill, CopyButton, ErrorNotice, Field, Modal, PageHeader, StatusBadge } from '../components/ui';
+import { UsageOverviewCard } from '../components/UsageWidget';
 
 const KIND_LABELS: Record<string, string> = {
   neuroforge: 'NeuroForge Engine · always on',
@@ -306,6 +307,8 @@ export function AIHubPage() {
           <LanguageSwitcher />
         </div>
       </div>
+
+      <UsageOverviewCard />
 
       <div className="nf-mandatory-banner">
         <div className="nf-mandatory-icon"><ShieldCheck size={20} /></div>

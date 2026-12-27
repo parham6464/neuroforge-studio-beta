@@ -62,7 +62,8 @@ def test_opencode_stream_usage_and_cost_are_extracted() -> None:
     )
     info = cli_agents._extract_opencode_stream(raw)
     assert info["text"] == "- RISK: verify the failing test first"
-    assert info["usage"] == {"prompt_tokens": 1200, "completion_tokens": 100}
+    # OpenCode's step_finish.input excludes cached tokens; total prompt = input + cache.read + cache.write.
+    assert info["usage"] == {"prompt_tokens": 1505, "completion_tokens": 100}
     assert info["cache_hit_tokens"] == 300
     assert info["cache_write_tokens"] == 5
     assert info["cost"] == 0.002
@@ -92,7 +93,7 @@ def test_consultant_review_reports_opencode_text_usage_and_cost(monkeypatch) -> 
     )
     assert result["ok"] is True
     assert result["text"] == "- CHECK: keep the diff small"
-    assert result["usage"] == {"prompt_tokens": 1200, "completion_tokens": 100}
+    assert result["usage"] == {"prompt_tokens": 1500, "completion_tokens": 100}
     assert result["cache_hit_tokens"] == 300
     assert result["cost"] == 0.002
     assert result["session_id"] == "ses_consultant"
@@ -222,7 +223,7 @@ def test_karen_accepts_opencode_consultant_muse_ember_and_keeps_guidance_hidden(
     assert evidence["used"] is True
     assert evidence["provider_id"] == "prov-opencode"
     assert evidence["model"] == "opencode-go/muse-ember-1.1"
-    assert evidence["usage"] == {"prompt_tokens": 1200, "completion_tokens": 100}
+    assert evidence["usage"] == {"prompt_tokens": 1500, "completion_tokens": 100}
     assert "RISK:" not in json.dumps(artifact, ensure_ascii=False)
     assert "Silent consultant guidance" not in json.dumps(artifact, ensure_ascii=False)
 
@@ -230,6 +231,6 @@ def test_karen_accepts_opencode_consultant_muse_ember_and_keeps_guidance_hidden(
     assert len(rows) == 1
     assert rows[0]["provider_id"] == "prov-opencode"
     assert rows[0]["model"] == "opencode-go/muse-ember-1.1"
-    assert rows[0]["input_tokens"] == 1200
+    assert rows[0]["input_tokens"] == 1500
     assert rows[0]["output_tokens"] == 100
     assert rows[0]["cached_tokens"] == 300

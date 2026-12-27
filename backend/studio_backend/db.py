@@ -278,6 +278,8 @@ CREATE TABLE IF NOT EXISTS provider_usage (
     output_tokens INTEGER NOT NULL DEFAULT 0,
     cached_tokens INTEGER NOT NULL DEFAULT 0,
     source TEXT NOT NULL DEFAULT 'studio',
+    room_id TEXT NOT NULL DEFAULT '',
+    agent_id TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS interactions (
@@ -416,6 +418,7 @@ CREATE INDEX IF NOT EXISTS idx_run_tasks_run ON run_tasks(run_id, order_index);
 CREATE INDEX IF NOT EXISTS idx_runs_room ON runs(room_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_attachments_message ON attachments(message_id);
 CREATE INDEX IF NOT EXISTS idx_usage_provider ON provider_usage(provider_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_usage_room ON provider_usage(room_id, created_at);
 CREATE TABLE IF NOT EXISTS env_vars (
     id TEXT PRIMARY KEY,
     project_id TEXT NOT NULL DEFAULT '',

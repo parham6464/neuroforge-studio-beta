@@ -139,7 +139,7 @@ def test_project_room_sessions_files_and_websocket(client: TestClient, sample_pr
 def test_shared_chat_dispatches_real_neuroforge_agents(store, sample_project: Path) -> None:
     project = store.create_project({"name": "Sample", "path": str(sample_project)})
     room = store.create_room(project["id"], {"name": "Team", "kind": "team", "category": "Engineering", "agent_ids": ["agt_core", "agt_reviewer", "agt_scout"]})
-    message = store.post_message(room["id"], {"content": "Plan a safe fix for the calculation bug in calc.py.", "recipient_id": "all", "dispatch": False})
+    message = store.post_message(room["id"], {"content": "با تیم کامل: Plan a safe fix for the calculation bug in calc.py.", "recipient_id": "all", "dispatch": False})
     replies = store.dispatch_message(message["id"])
     peer_messages = [item for item in replies if item["kind"] in {"peer_message", "handoff"}]
     initial = [item for item in replies if item["kind"] not in {"peer_message", "handoff"}]
@@ -622,5 +622,5 @@ def test_mcp_stdio_lists_neuroforge_tools(sample_project: Path) -> None:
     by_id = {item.get("id"): item for item in responses}
     assert by_id[1]["result"]["serverInfo"]["name"] == "neuroforge"
     tool_names = {tool["name"] for tool in by_id[2]["result"]["tools"]}
-    assert {"plan", "analyze", "impact", "verify", "dsi", "pesm", "aeaf", "pxi", "ere", "peig", "csae", "cei", "gvei", "gpci", "qep", "graph", "git", "observe", "trust", "twin", "knowledge", "repro", "arch", "econ"}.issubset(tool_names)
-    assert len(tool_names) == 34
+    assert {"plan", "analyze", "impact", "verify", "dsi", "pesm", "aeaf", "pxi", "ere", "peig", "csae", "cei", "gvei", "gpci", "qep", "antislop", "graph", "git", "observe", "trust", "twin", "knowledge", "repro", "arch", "econ"}.issubset(tool_names)
+    assert len(tool_names) == 35
