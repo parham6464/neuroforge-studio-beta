@@ -38,7 +38,14 @@ def friendly_failure_text(raw: str, language: str, *, agent_name: str = "کار�
                 "اگر بگویی «ادامه بده»، از همان مرحله ادامه می‌دهم."
             )
         return "I ran out of time before finishing this one. Say “continue” and I’ll pick it up from where it stopped."
-    if any(token in lowered for token in ("not installed", "not found", "could not start command", "no such file", "no executable")) and ("cli" in lowered or "opencode" in lowered or "command" in lowered or "codex" in lowered or "claude" in lowered):
+    if "winerror 206" in lowered or "filename or extension is too long" in lowered or "command line is too long" in lowered:
+        if fa:
+            return (
+                "این پیام برای خط فرمان ویندوز بیش از حد طولانی بود، برای همین اجرا شروع نشد. "
+                "پیام را کوتاه‌تر کن یا به بخش‌های کوچک‌تر تقسیم کن و دوباره بفرست."
+            )
+        return "This message was too long for the Windows command line, so the helper could not start. Shorten it or split it into smaller parts and try again."
+    if any(token in lowered for token in ("not installed", "not found on path", "no executable", "command not found", "is not recognized", "winerror 2", "winerror 3", "winerror 193", "cannot find the file", "no such file")) and ("cli" in lowered or "opencode" in lowered or "command" in lowered or "codex" in lowered or "claude" in lowered or "executable" in lowered):
         if fa:
             return "ابزار CLI لازم برای این کار روی سیستم نصب نیست یا پیدا نشد. اگر بخواهی، بررسی می‌کنم کدام برنامه یا مسیر باید درست شود."
         return "The helper CLI needed for this job is not installed or could not be found, so I couldn’t run it. Install the CLI or check its path in provider settings."

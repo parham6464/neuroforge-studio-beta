@@ -612,10 +612,22 @@ def parse_intent(
     message = _normalize(raw_message)
     lowered = message.lower()
     actions: list[dict[str, Any]] = []
+    # Deterministic shortcuts are for short, direct commands. A pasted brief or engineering
+    # specification belongs to the model/agent path: substring matches like "memory" + "list"
+    # or a generic finance word matching a project name ("Portfolio") must never become app actions.
+    if len(message) > 1600:
+        return {"intent": "general", "actions": []}
     project = _find_named(message, projects)
     agent = _find_named(message, [a for a in agents if not (a.get("config") or {}).get("super")])
     room = _find_named(message, rooms)
-    current_project_id = (project or {}).get("id") or ""
+    room_project_id = ""
+    if current_room:
+        current_room_id = str(current_room.get("id") or "")
+        for item in rooms:
+            if current_room_id and str(item.get("id") or "") == current_room_id:
+                room_project_id = str(item.get("project_id") or "")
+                break
+    current_project_id = (project or {}).get("id") or room_project_id
 
     def add(action: str, args: dict[str, Any], title: str) -> None:
         actions.append({"action": action, "args": args, "title": title})
@@ -653,8 +665,19 @@ def parse_intent(
         content = re.sub(r"^(?:لطفا\s+)?(?:یادت باشه|به خاطر بسپار|یادم باشه|remember that|remember this|ذخیره کن تو حافظه)\s*[:،,]?\s*", "", message, flags=re.IGNORECASE).strip()
         if content:
             add("memory.add", {"title": content[:80], "content": content, "kind": "note"}, "Save memory")
-    if _contains(message, "حافظه", "memory") and _contains(message, "نشان", "لیست", "چی یادت", "بگو", "list", "show", "what do you remember") and not actions:
-        add("memory.list", {"project_id": (project or {}).get("id") or ""}, "Review memory")
+    # Only a short, direct "show/list memory" command is a memory query. Words like
+    # "bounded memory" and "list all trades" inside a build request are not.
+    memory_query_fa = bool(
+        re.match(r"^\s*(?:کارن[\s،,]*|لطفا[\s،,]*|لطفاً[\s،,]*)?(?:حافظه|یادداشت(?:‌|\s)?های\s+پروژه)", message)
+    ) and bool(re.search(r"نشان|لیست|بگو|مرور|چی\s+یادت|ببینم|نشون", message))
+    memory_query_en = bool(
+        re.match(
+            r"^\s*(?:please\s+|karen[\s,]+)?(?:show|list|display|view|what\s+do\s+you\s+remember|what(?:'s| is)\s+(?:in|stored\s+in))\b",
+            lowered,
+        )
+    ) and bool(re.search(r"\bmemory\b(?![\s-]*(?:usage|limit|limits|consumption|footprint|leak|leaks|heap|ram|size))", lowered))
+    if len(message) <= 420 and not actions and (memory_query_fa or memory_query_en):
+        add("memory.list", {"project_id": (project or {}).get("id") or room_project_id}, "Review memory")
         return {"intent": "memory.list", "actions": actions}
 
     # ------------------------------------------------------- reference learning

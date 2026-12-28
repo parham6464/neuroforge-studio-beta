@@ -2,6 +2,15 @@
 
 All notable changes to NeuroForge Studio Beta are recorded here. Dates are in UTC.
 
+## [Unreleased] - 2026-12-29
+
+### Long prompts and CLI stdin delivery
+- **OpenCode prompts now travel over stdin, not the command line.** Built-in OpenCode calls for agents, the turn planner, consultants and quick answers write the prompt to the child process's stdin (UTF-8) instead of appending it as an argument. This removes the Windows 32k command-line limit that made ~50k-character briefs fail with `WinError 206`; explicit custom commands ending in `{prompt}` keep the old behaviour. `STUDIO_AGENT_PROMPT` is no longer duplicated into the environment for stdin-delivered prompts.
+- **Honest launch errors**: a Windows command-line-length failure is no longer shown as "CLI not installed". It is explained as a too-long message, while genuinely missing executables keep the install/path guidance.
+- **Long briefs never become app actions by accident**: the deterministic intent parser skips free-form messages over 1600 characters, and "show/list memory" now requires a short, explicit memory query. Words like "Portfolio", "bounded memory" and "list all trades" inside a trading brief can no longer trigger `memory.list` for an unrelated project.
+- **Team requests survive long briefs**: an explicit team request in the leading instruction (for example «با ایجنت‌هایی که داری» or "with the agents you have") is recognised even when a long specification follows. For long messages only the instruction head is inspected, so phrases like "multi-agent architecture" inside the pasted specification never start a team run by themselves. Karen's turn planner prompt documents both rules.
+- Tests: new `backend/tests/test_048_long_prompt_cli.py` (stdin batch/stream delivery of a 50k+ prompt, OpenCode invocation shape, consultant/auxiliary stdin, real subprocess round trip, honest error copy, memory false positives, long-brief team guard and model-plan clamping) and `scripts/verify_long_prompt.py` (13-check end-to-end HTTP verification against source, frozen and installed runtimes).
+
 ## [Unreleased] - 2026-12-28
 
 ### Engine and build

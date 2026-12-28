@@ -46,8 +46,8 @@ def test_opencode_consultant_invocation_is_read_only_archived_and_has_no_auto(mo
         "--archived",
         "--model",
         "opencode-go/muse-ember-1.1",
-        "{prompt}",
     ]
+    assert "{prompt}" not in command, "OpenCode prompts travel over stdin, never as argv"
     assert "--auto" not in command
     assert "--session" not in command
     # Normal agent calls keep auto approval.
@@ -73,8 +73,8 @@ def test_consultant_review_reports_opencode_text_usage_and_cost(monkeypatch) -> 
     monkeypatch.setattr(cli_agents, "resolve_executable", lambda _provider: "opencode")
     captured: dict[str, Any] = {}
 
-    def fake_run(command, prompt, *, cwd=None, timeout=120, max_output=4_000_000, env_overrides=None):
-        captured.update(command=list(command), prompt=prompt, cwd=cwd, timeout=timeout, env_overrides=dict(env_overrides or {}))
+    def fake_run(command, prompt, *, cwd=None, timeout=120, max_output=4_000_000, env_overrides=None, **kwargs):
+        captured.update(command=list(command), prompt=prompt, cwd=cwd, timeout=timeout, env_overrides=dict(env_overrides or {}), stdin_prompt=kwargs.get("stdin_prompt"))
         return {
             "ok": True,
             "output": _consultant_events("- CHECK: keep the diff small"),
@@ -99,6 +99,8 @@ def test_consultant_review_reports_opencode_text_usage_and_cost(monkeypatch) -> 
     assert result["session_id"] == "ses_consultant"
     assert result["error"] == ""
     assert captured["command"][:7] == ["opencode", "--standalone", "run", "--format", "json", "--agent", "consultant-lite"]
+    assert "{prompt}" not in captured["command"]
+    assert captured["stdin_prompt"] is True
     assert "--auto" not in captured["command"]
     assert captured["timeout"] == 45
     assert Path(captured["cwd"]).name == "cwd"
@@ -136,7 +138,7 @@ def test_karen_accepts_opencode_consultant_muse_ember_and_keeps_guidance_hidden(
         lambda _provider: {"available": True, "executable": "opencode", "version": "test", "detail": "", "subagent_visibility": "unavailable"},
     )
 
-    def fake_run(command, prompt, *, cwd=None, timeout=120, max_output=4_000_000, env_overrides=None, idle_timeout=None, on_event=None, cancel_event=None):
+    def fake_run(command, prompt, *, cwd=None, timeout=120, max_output=4_000_000, env_overrides=None, idle_timeout=None, on_event=None, cancel_event=None, **kwargs):
         calls.append({"command": list(command), "prompt": prompt, "cwd": cwd, "timeout": timeout, "env_overrides": dict(env_overrides or {}), "idle_timeout": idle_timeout})
         if "opencode-go/muse-ember-1.1" in command:
             return {

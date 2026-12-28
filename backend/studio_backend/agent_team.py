@@ -154,6 +154,7 @@ _EXPLICIT_TEAM_RE = re.compile(
     r"(?:"
     r"چند\s*[-–]?\s*ایجنت(?:ی)?|چند(?:تا|\s*تا)?\s*ایجنتی?|چند(?:تا|\s*تا)?\s*عامل|چند(?:تا|\s*تا)?\s*متخصص|"
     r"(?:همه(?:ٔ|ی|\s)*|تمام|کل)\s*(?:ایجنت(?:‌ها|ها|های)?|عامل(?:‌ها|ها|های)?|متخصص(?:‌ها|ها|های)?|تیم)|"
+    r"(?:با|توسط|از)\s*(?:همه(?:ٔ|ی)?\s+|تمام\s+|کل\s+)?ایجنت(?:[\u200c\s]?(?:ها|هایی|های))(?:ی)?(?:\s+که\s+(?:داری|داریم|دارید|هستند))?|"
     r"تیم\s*(?:کامل|متخصص|چند\s*نفره|چندنفره|همه)|"
     r"(?:با|توسط|از)\s*(?:کل\s*)?تیم(?:\s|$|[،,.؟?!])|"
     r"(?:با|توسط)\s*تیم\s*(?:متخصص|کامل|فنی)|"
@@ -162,7 +163,9 @@ _EXPLICIT_TEAM_RE = re.compile(
     r"(?:تقسیم|پخش|توزیع)\s*(?:کار|وظایف|کارها|تسک)\s*(?:بین|روی)|"
     r"(?:موازی|هم\s*زمان|همزمان)[^.؟?!\n]{0,40}(?:ایجنت|عامل|متخصص|تیم|agent|team)|"
     r"(?:ایجنت|عامل|متخصص|تیم|agent|team)[^.؟?!\n]{0,40}(?:موازی|هم\s*زمان|همزمان)|"
-    r"\b(?:multi[\s-]?agents?|multiple\s+agents?|several\s+agents?|all\s+(?:the\s+)?agents?|whole\s+team|full\s+team|entire\s+team|the\s+team|team\s+of\s+(?:agents?|specialists?)|use\s+(?:the\s+)?team|with\s+(?:the\s+)?team|delegate\s+to\s+(?:the\s+)?team|team\s+work|team\s+mode|parallel\s+agents?|agents?\s+in\s+parallel|in\s+parallel\s+with\s+(?:the\s+)?agents?|@all)\b"
+    r"\b(?:multi[\s-]?agents?|multiple\s+agents?|several\s+agents?|all\s+(?:the\s+)?agents?|whole\s+team|full\s+team|entire\s+team|the\s+team|team\s+of\s+(?:agents?|specialists?)|use\s+(?:the\s+)?team|with\s+(?:the\s+)?team|delegate\s+to\s+(?:the\s+)?team|team\s+work|team\s+mode|parallel\s+agents?|agents?\s+in\s+parallel|in\s+parallel\s+with\s+(?:the\s+)?agents?|@all)\b|"
+    r"\b(?:with|using|by|use|ask|involve)\s+(?:all\s+)?(?:the\s+|your\s+)?agents?\s+(?:you\s+have|available|in\s+(?:this\s+)?room)\b|"
+    r"\b(?:with|use|ask|involve)\s+(?:all\s+)?(?:your|the)\s+agents\b"
     r")",
     re.IGNORECASE,
 )
@@ -173,11 +176,18 @@ def explicit_team_request(text: str | None) -> bool:
 
     Adding agents to a project or room, mentioning a specialist, or writing a normal work
     request is NOT a team request. Karen does such work alone; a team run happens only
-    when the user asks for it (for example «با تیم», «چند ایجنتی», «همهٔ ایجنت‌ها»).
+    when the user asks for it (for example «با تیم», «چند ایجنتی», «همهٔ ایجنت‌ها»,
+    «با ایجنت‌هایی که داری»).
+
+    Long briefs/specifications often contain phrases like "multi-agent architecture" in their
+    body; for messages over 1600 characters only the leading instruction is judged, so a
+    pasted spec never starts a team run by itself.
     """
     raw = normalize_text(text)
-    if not raw or len(raw) > 1600:
+    if not raw:
         return False
+    if len(raw) > 1600:
+        raw = raw[:600]
     return bool(_EXPLICIT_TEAM_RE.search(raw))
 
 

@@ -203,7 +203,7 @@ def test_opencode_respond_uses_streaming_idle_timeout_when_progress_given(monkey
     monkeypatch.setattr(cli_agents, "resolve_executable", lambda _provider: "opencode")
     captured: dict[str, Any] = {}
 
-    def fake_run(command, prompt, *, cwd=None, timeout=120, max_output=4_000_000, idle_timeout=None, on_event=None, env_overrides=None, cancel_event=None):
+    def fake_run(command, prompt, *, cwd=None, timeout=120, max_output=4_000_000, idle_timeout=None, on_event=None, env_overrides=None, cancel_event=None, **kwargs):
         captured.update(command=list(command), timeout=timeout, idle_timeout=idle_timeout, on_event=on_event)
         if on_event:
             on_event({"type": "step_start", "sessionID": "ses_stream"})
@@ -239,7 +239,7 @@ def test_opencode_timeout_preserves_real_reason_and_goal_budget(monkeypatch) -> 
         {"type": "tool_use", "sessionID": "ses_long", "part": {"type": "tool", "tool": "shell", "state": {"status": "running", "input": {"command": "run backtest"}}}},
     )
 
-    def fake_run(command, prompt, *, cwd=None, timeout=120, max_output=4_000_000, idle_timeout=None, on_event=None, env_overrides=None, cancel_event=None):
+    def fake_run(command, prompt, *, cwd=None, timeout=120, max_output=4_000_000, idle_timeout=None, on_event=None, env_overrides=None, cancel_event=None, **kwargs):
         captured.update(command=list(command), timeout=timeout, idle_timeout=idle_timeout)
         return {
             "ok": False,

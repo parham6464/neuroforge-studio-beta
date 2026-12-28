@@ -59,6 +59,15 @@ def _clean_process_text(value: str) -> str:
     return text.replace("\x00", "") if "\x00" in text else text
 
 
+def _command_start_error(exc: OSError) -> str:
+    """Explain start failures honestly; WinError 206 is a length limit, not a missing CLI."""
+    text = str(exc)
+    winerror = getattr(exc, "winerror", None)
+    if winerror == 206 or ("206" in text and "too long" in text.lower()):
+        return "Could not start command: the command line is too long for Windows (WinError 206); send the prompt through stdin or shorten the command."
+    return f"Could not start command: {type(exc).__name__}: {exc}"
+
+
 def _kill_process_tree(proc: subprocess.Popen) -> None:
     if os.name == "nt":
         try:
@@ -83,12 +92,16 @@ def run_configured_command(
     idle_timeout: float | None = None,
     on_event: Callable[[dict[str, Any]], None] | None = None,
     cancel_event: threading.Event | None = None,
+    stdin_prompt: bool = False,
 ) -> dict[str, Any]:
     """Run an explicitly user-configured agent command.
 
     The message is passed via STUDIO_AGENT_PROMPT env and appended as the last
     argument only when the command ends with {prompt}. This avoids shell
-    interpolation and keeps behaviour predictable.
+    interpolation and keeps behaviour predictable. With ``stdin_prompt=True``
+    the prompt is written to the child's stdin as UTF-8 (plus a trailing
+    newline) and is never placed in argv or the environment, so long briefs do
+    not hit the Windows command-line length limit.
 
     Output is capped generously (default 4M characters) instead of a small
     chat-sized limit because JSON event streams carry tool metadata before the
@@ -99,20 +112,32 @@ def run_configured_command(
     started = time.perf_counter()
     prompt = _clean_process_text(prompt)
     env = os.environ.copy()
-    env["STUDIO_AGENT_PROMPT"] = prompt
+    if not stdin_prompt:
+        env["STUDIO_AGENT_PROMPT"] = prompt
     if env_overrides:
         env.update({str(key): _clean_process_text(str(value)) for key, value in env_overrides.items()})
     args = [_clean_process_text(str(part)) for part in command]
     if "{prompt}" in args:
-        args = [prompt if part == "{prompt}" else part for part in args]
+        if stdin_prompt:
+            args = [part for part in args if part != "{prompt}"]
+        else:
+            args = [prompt if part == "{prompt}" else part for part in args]
+    stdin_payload = (prompt + "\n").encode("utf-8") if stdin_prompt else None
     if on_event is not None or cancel_event is not None:
         # Streaming mode for long CLI runs: emit parsed JSON events live and
         # allow an overall cap plus an inactivity timeout so active work is not
         # killed at a fixed wall-clock limit. Also supports prompt cancellation.
         try:
-            proc = subprocess.Popen(args, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+            proc = subprocess.Popen(
+                args,
+                cwd=cwd,
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                stdin=subprocess.PIPE if stdin_prompt else subprocess.DEVNULL,
+            )
         except OSError as exc:
-            return {"ok": False, "output": "", "error": f"Could not start command: {type(exc).__name__}: {exc}"}
+            return {"ok": False, "output": "", "error": _command_start_error(exc)}
         lines: queue.Queue[bytes | None] = queue.Queue()
 
         def _reader() -> None:
@@ -126,6 +151,21 @@ def run_configured_command(
                 lines.put(None)
 
         threading.Thread(target=_reader, daemon=True).start()
+
+        if stdin_payload is not None and proc.stdin is not None:
+            def _writer() -> None:
+                try:
+                    proc.stdin.write(stdin_payload)
+                    proc.stdin.flush()
+                except (BrokenPipeError, OSError, ValueError):
+                    pass
+                finally:
+                    try:
+                        proc.stdin.close()
+                    except (BrokenPipeError, OSError, ValueError):
+                        pass
+
+            threading.Thread(target=_writer, daemon=True).start()
         chunks: list[str] = []
         size = 0
         last_activity = time.perf_counter()
@@ -205,7 +245,10 @@ def run_configured_command(
             "error": "" if exit_code == 0 else f"Command exited with code {exit_code}",
         }
     try:
-        completed = subprocess.run(args, cwd=cwd, env=env, capture_output=True, timeout=timeout)
+        if stdin_payload is not None:
+            completed = subprocess.run(args, cwd=cwd, env=env, input=stdin_payload, capture_output=True, timeout=timeout)
+        else:
+            completed = subprocess.run(args, cwd=cwd, env=env, capture_output=True, timeout=timeout)
         output = (completed.stdout or completed.stderr).decode("utf-8", errors="replace").strip()
         return {
             "ok": completed.returncode == 0,
@@ -217,7 +260,7 @@ def run_configured_command(
     except subprocess.TimeoutExpired:
         return {"ok": False, "output": "", "error": f"Command timed out after {timeout}s", "duration_ms": timeout * 1000}
     except OSError as exc:
-        return {"ok": False, "output": "", "error": f"Could not start command: {type(exc).__name__}: {exc}"}
+        return {"ok": False, "output": "", "error": _command_start_error(exc)}
 
 
 def parse_subagent_report(payload: Any) -> list[dict[str, Any]]:

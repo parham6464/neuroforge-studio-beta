@@ -990,7 +990,7 @@ def test_every_model_prompt_runs_fresh_neuroforge_plan_analyze_and_security_when
 def test_opencode_normal_run_attaches_neuroforge_mcp_without_breaking_existing_env(monkeypatch, sample_project: Path) -> None:
     captured: dict[str, Any] = {}
 
-    def fake_run(command, prompt, *, cwd=None, timeout=120, max_output=4_000_000, idle_timeout=None, on_event=None, env_overrides=None, cancel_event=None):
+    def fake_run(command, prompt, *, cwd=None, timeout=120, max_output=4_000_000, idle_timeout=None, on_event=None, env_overrides=None, cancel_event=None, **kwargs):
         captured.update({"command": list(command), "env_overrides": env_overrides, "cwd": cwd})
         output = json.dumps({"type": "text", "sessionID": "ses_mcp", "part": {"type": "text", "text": "با ابزار NeuroForge بررسی شد"}}, ensure_ascii=False)
         return {"ok": True, "output": output, "exit_code": 0, "duration_ms": 12, "error": ""}

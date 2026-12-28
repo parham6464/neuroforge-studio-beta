@@ -285,7 +285,9 @@ def build_invocation(
             for path in (attachments or [])[:4]:
                 if path and Path(path).is_file():
                     args += ["--file", str(path)]
-        args.append("{prompt}")
+        # The message is delivered over stdin (see run_configured_command(..., stdin_prompt=True)):
+        # OpenCode reads the prompt from piped stdin when no positional message is passed, which
+        # avoids the Windows 32k command-line limit for long briefs.
         return args
     if kind == "claude-code":
         return [executable, "-p", "{prompt}"]
@@ -309,7 +311,6 @@ def build_quick_invocation(provider: dict[str, Any], *, model: str = "", server_
     chosen_model = (model or str((provider.get("config") or {}).get("default_model") or "")).strip()
     if chosen_model:
         args += ["--model", chosen_model]
-    args.append("{prompt}")
     return args
 
 
@@ -847,7 +848,7 @@ def quick_chat(*, provider: dict[str, Any], model: str, prompt: str, timeout: in
         command = build_quick_invocation(provider, model=model)
     if not command:
         return {"ok": False, "text": "", "error": "OpenCode CLI is not installed or no executable was found.", "latency_ms": 0, "usage": {}}
-    result = run_configured_command(command, prompt, cwd=cwd, timeout=timeout, env_overrides=env_overrides)
+    result = run_configured_command(command, prompt, cwd=cwd, timeout=timeout, env_overrides=env_overrides, stdin_prompt=True)
     output = str(result.get("output") or "")
     text, session_id, parse_error = _parse_output(output)
     raw = ANSI_RE.sub("", output).strip()
@@ -940,9 +941,19 @@ def respond(
             on_event=_observe,
             cancel_event=cancel_event,
             env_overrides=env_overrides or None,
+            stdin_prompt=is_opencode and not explicit,
         )
     else:
-        result = run_configured_command(command, prompt, cwd=project_path, timeout=timeout, on_event=_observe, cancel_event=cancel_event, env_overrides=env_overrides or None)
+        result = run_configured_command(
+            command,
+            prompt,
+            cwd=project_path,
+            timeout=timeout,
+            on_event=_observe,
+            cancel_event=cancel_event,
+            env_overrides=env_overrides or None,
+            stdin_prompt=is_opencode and not explicit,
+        )
     # A cancelled or timed-out client is not enough for OpenCode: the agent loop lives in the warm server and keeps
     # calling the model and running tools after the client is gone. Interrupt the session itself so "stopped in
     # Studio" also means stopped in OpenCode (and for every other CLI engine the process-tree kill above is final).
@@ -1102,7 +1113,14 @@ def consultant_review(
     else:
         cwd_dir, sandbox_env = _consultant_sandbox()
         env_overrides = {**opencode_fast_env(), **sandbox_env}
-    result = run_configured_command(command, prompt, cwd=cwd_dir, timeout=timeout, env_overrides=env_overrides)
+    result = run_configured_command(
+        command,
+        prompt,
+        cwd=cwd_dir,
+        timeout=timeout,
+        env_overrides=env_overrides,
+        stdin_prompt=str(provider.get("kind") or "") == "opencode",
+    )
     output = str(result.get("output") or "")
     raw = ANSI_RE.sub("", output).strip()
     info = _extract_opencode_stream(raw)
