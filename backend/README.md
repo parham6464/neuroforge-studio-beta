@@ -7,7 +7,7 @@ README for the full product overview.
 # run from the repository root using the project venv
 .\.venv\Scripts\python.exe -m studio_backend serve --port 8765 --token dev-token ^
   --data-dir .\local-data --static-dir .\desktop\frontend\dist ^
-  --neuroforge-source D:\neuroforge
+  --neuroforge-source ..\NeuroForge-v2
 ```
 
 Set `PYTHONPATH=backend` (or run from `backend`) when invoking `-m studio_backend`

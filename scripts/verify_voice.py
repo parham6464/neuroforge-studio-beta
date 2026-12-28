@@ -177,7 +177,7 @@ def main() -> int:
                     pcm_frames = reader.readframes(reader.getnframes())
 
                 async def _stream(lang: str = lang, pcm_frames: bytes = pcm_frames) -> tuple[list[str], dict]:
-                    uri = f"ws://127.0.0.1:{port}/api/voice/stream?token={token}&language={lang}&hints=trading-bot"
+                    uri = f"ws://127.0.0.1:{port}/api/voice/stream?token={token}&language={lang}&hints=online-trading"
                     partials: list[str] = []
                     async with websockets.connect(uri, open_timeout=15) as socket_ws:
                         for offset in range(0, len(pcm_frames), 8000):

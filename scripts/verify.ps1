@@ -56,9 +56,7 @@ Invoke-Step -Name 'runtime_verify' -LogName 'runtime-verify' -Body { & $py -X ut
 Invoke-Step -Name 'voice_live_verify' -LogName 'voice-live-verify' -Body { & $py -X utf8 scripts/verify_voice.py }
 
 $playwrightPython = $env:STUDIO_PLAYWRIGHT_PYTHON
-if (-not $playwrightPython) {
-    if (Test-Path 'D:\neuroforge\.venv\Scripts\python.exe') { $playwrightPython = 'D:\neuroforge\.venv\Scripts\python.exe' } else { $playwrightPython = $py }
-}
+if (-not $playwrightPython) { $playwrightPython = $py }
 if (-not $SkipUi) {
     Invoke-Step -Name 'ui_browser_verify' -LogName 'ui-verify' -Body { & $playwrightPython -X utf8 scripts/ui_verify.py }
     Invoke-Step -Name 'ui_v3_browser_verify' -LogName 'ui-verify-v3' -Body { & $playwrightPython -X utf8 scripts/ui_verify_v3.py }

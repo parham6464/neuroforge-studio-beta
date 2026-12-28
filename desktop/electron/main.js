@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, Menu, dialog, ipcMain, nativeTheme, shell, session, webContents } = require('electron');
+const { app, BrowserWindow, Menu, Notification, dialog, ipcMain, nativeTheme, shell, session, webContents } = require('electron');
 const { spawn, spawnSync } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -175,7 +175,8 @@ function resolveRuntimeCommand({ port, dataDir, staticDir }) {
   const venvPython = path.join(PROJECT_ROOT, '.venv', 'Scripts', 'python.exe');
   const python = fs.existsSync(venvPython) ? venvPython : 'python';
   const env = { ...process.env, PYTHONPATH: path.join(PROJECT_ROOT, 'backend'), PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' };
-  if (fs.existsSync('D:\\NeuroForge-v2')) env.NEUROFORGE_SOURCE = 'D:\\NeuroForge-v2';
+  const devNeuroforge = process.env.NEUROFORGE_SOURCE || path.resolve(PROJECT_ROOT, '..', 'NeuroForge-v2');
+  if (fs.existsSync(devNeuroforge)) env.NEUROFORGE_SOURCE = devNeuroforge;
   return { command: python, args: ['-m', 'studio_backend', ...commonArgs], env, mode: 'source-python' };
 }
 
@@ -287,6 +288,7 @@ function createWindow() {
     }
   });
   mainWindow.on('closed', () => { mainWindow = null; });
+  mainWindow.on('focus', () => { try { mainWindow?.flashFrame(false); } catch { /* older Electron */ } });
   applyWindowTheme(currentTheme);
   mainWindow.loadURL(target).catch((error) => backendLog?.write(`loadURL error: ${error.message}\n`));
   return mainWindow;
@@ -368,6 +370,42 @@ function registerIpc() {
   ipcMain.handle('studio:set-theme', (_event, theme) => {
     applyWindowTheme(theme);
     return { ok: true, theme: currentTheme };
+  });
+  ipcMain.handle('studio:notify-run-complete', (_event, payload) => {
+    try {
+      const data = payload && typeof payload === 'object' ? payload : {};
+      const kind = String(data.kind || 'completed') === 'failed' ? 'failed' : 'completed';
+      const title = String(data.title || (kind === 'failed' ? 'Work failed' : 'Work finished')).slice(0, 120);
+      const body = String(data.body || '').slice(0, 320);
+      if (!Notification.isSupported()) return { ok: false, supported: false };
+      const notification = new Notification({
+        title,
+        body,
+        silent: false,
+        timeoutType: 'default',
+      });
+      notification.on('click', () => {
+        try {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            if (mainWindow.isMinimized()) mainWindow.restore();
+            if (!mainWindow.isVisible()) mainWindow.show();
+            mainWindow.focus();
+            mainWindow.webContents.send('studio:notification-clicked', {
+              roomId: String(data.roomId || ''),
+              projectId: String(data.projectId || ''),
+            });
+          }
+        } catch { /* focus is best-effort */ }
+      });
+      notification.show();
+      // Also flash the taskbar button when the window is not focused, so completion is visible at a glance.
+      try {
+        if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isFocused()) mainWindow.flashFrame(true);
+      } catch { /* optional */ }
+      return { ok: true, supported: true };
+    } catch (error) {
+      return { ok: false, supported: false, error: error && error.message ? String(error.message) : String(error) };
+    }
   });
   ipcMain.handle('studio:browser-capture', async (_event, webContentsId) => {
     const id = Number(webContentsId);

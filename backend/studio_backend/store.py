@@ -2377,7 +2377,13 @@ class StudioStore:
         return bool(relevant) and str(plan.get("intent") or "") not in {"", "work.resume"}
 
     def _team_candidates(self, room: dict[str, Any], project: dict[str, Any] | None, exclude_ids: set[str], text: str = "") -> list[dict[str, Any]]:
-        """All active specialist agents can join a team request; agents mentioned in the message come first."""
+        """Eligible specialists for a team request; mentioned ones come first.
+
+        In a project room the room's current members are the whole team: asking to work
+        "with all agents" means everyone already in that room, never the global roster.
+        Personal/Direct chats have no project roster, so all active specialists remain
+        eligible there.
+        """
         mentioned: list[dict[str, Any]] = []
         others: list[dict[str, Any]] = []
         seen = set(exclude_ids)
@@ -2403,28 +2409,13 @@ class StudioStore:
             (mentioned if is_mentioned else others).append(agent)
 
         content_l = str(text or "").lower()
-        try:
-            all_agents = self.list_agents()
-        except Exception:
-            all_agents = []
-        for agent in all_agents:
+        personal = str(room.get("kind") or "") == "personal"
+        scope = [*(room.get("agents") or [])] if not personal else [*all_now, *(room.get("agents") or [])]
+        for agent in scope:
             name_l = str(agent.get("name") or "").strip().lower()
             role_l = str(agent.get("role") or "").strip().lower()
-            is_mentioned = bool(name_l) and (("@" + name_l) in content_l or name_l in content_l) or (len(role_l) >= 4 and role_l in content_l)
+            is_mentioned = bool(name_l) and ((("@" + name_l) in content_l) or (name_l in content_l)) or (len(role_l) >= 4 and role_l in content_l)
             add(agent, is_mentioned=is_mentioned)
-        for agent in room.get("agents") or []:
-            add(agent)
-        if not all_agents:
-            # Fallback for older DBs / unusual setups: pull from any team rooms.
-            if project:
-                try:
-                    for item in self.list_rooms(project["id"]):
-                        if item.get("kind") != "team":
-                            continue
-                        for agent in item.get("agents") or []:
-                            add(agent)
-                except Exception:
-                    pass
         return mentioned + others
 
     # ------------------------------------------------------ model-first turn planner
@@ -2528,8 +2519,19 @@ class StudioStore:
                     answered.append({"prompt": str(item.get("prompt") or "")[:300], "answer": str(item.get("response") or "")[:300]})
         except Exception:
             pass
+        room_agents = [
+            {"id": item.get("id") or "", "name": item.get("name") or "", "role": item.get("role") or "", "status": item.get("status") or ""}
+            for item in room.get("agents") or []
+            if not item.get("internal") and not item.get("parent_agent_id")
+        ]
         return {
-            "current_room": {"id": room.get("id") or "", "name": room.get("name") or "", "kind": room.get("kind") or "", "category": room.get("category") or ""},
+            "current_room": {
+                "id": room.get("id") or "",
+                "name": room.get("name") or "",
+                "kind": room.get("kind") or "",
+                "category": room.get("category") or "",
+                "agents": room_agents,
+            },
             "current_project_id": (project or {}).get("id") or "",
             "can_create_project": self._is_karen_personal_chat(room),
             "projects": projects,
@@ -2580,16 +2582,24 @@ class StudioStore:
             plan["provider"] = str(provider.get("name") or "")
             plan["latency_ms"] = int(result.get("latency_ms") or 0)
             project_create_blocked = False
-            if not self._is_karen_personal_chat(room):
-                # App-side guard: a project is only ever created from Karen's own personal chat, never from a room
-                # that belongs to a project (whatever the model decided).
-                kept = [item for item in plan["actions"] if str(item.get("action") or "") != "project.create"]
-                if len(kept) != len(plan["actions"]):
+            if any(str(item.get("action") or "") == "project.create" for item in plan["actions"]):
+                explicit_new_project = karen_planner.explicit_new_project_request(content)
+                can_create = self._is_karen_personal_chat(room) and explicit_new_project
+                if not can_create:
+                    kept = [item for item in plan["actions"] if str(item.get("action") or "") != "project.create"]
                     plan["actions"] = kept
-                    project_create_blocked = True
-                    if plan["mode"] == "actions" and not kept:
-                        plan["mode"] = "answer"
-                        plan["reply"] = self._project_create_blocked_text(language)
+                    if not self._is_karen_personal_chat(room) and explicit_new_project:
+                        # A clear new-project request from a project room gets the explicit guidance that new
+                        # projects are created from Karen's personal chat.
+                        project_create_blocked = True
+                        if plan["mode"] == "actions" and not kept:
+                            plan["mode"] = "answer"
+                            plan["reply"] = self._project_create_blocked_text(language)
+                    elif plan["mode"] == "actions" and not kept:
+                        # Talking about «پروژه» while working in the current project (or a vague project idea)
+                        # is real work in the current context, never permission to create a new folder/project.
+                        plan["mode"] = "work"
+                        plan["team"] = {"agents": [], "brief": "", "tasks": {}}
             if plan["mode"] == "team":
                 # App-side guard: only an explicit team request in THIS message starts several agents.
                 # Adding agents to a project, mentioning one specialist or a normal/big work request is not.
@@ -2597,9 +2607,14 @@ class StudioStore:
                     plan["mode"] = "work"
                     plan["team"] = {"agents": [], "brief": "", "tasks": {}}
                 else:
-                    agent_ids = self._resolve_team_agent_ids(plan["team"].get("agents") or [])
+                    allowed_ids: set[str] | None = None
+                    if str(room.get("kind") or "") != "personal":
+                        allowed_ids = {str(item.get("id") or "") for item in room.get("agents") or [] if item.get("id")}
+                    agent_ids = self._resolve_team_agent_ids(plan["team"].get("agents") or [], allowed_ids=allowed_ids)
                     plan["team"]["agent_ids"] = agent_ids
-                    if not agent_ids:
+                    # In a project room an empty list falls through to the deterministic room-scoped
+                    # selection below, so "with all agents" still runs with the room's current members.
+                    if not agent_ids and allowed_ids is None:
                         plan["mode"] = "work"
             # Goal Mode is explicit-only. A previous Goal Mode in this chat never leaks into a later
             # message; any goal.* action proposed without an explicit Goal Mode request is dropped.
@@ -2631,7 +2646,7 @@ class StudioStore:
         plan = self._karen_turn_plan(room, project, {"content": str(content or "").strip(), "id": ""})
         return {"room_id": room_id, "fallback": plan is None, "plan": plan}
 
-    def _resolve_team_agent_ids(self, names: list[str]) -> list[str]:
+    def _resolve_team_agent_ids(self, names: list[str], *, allowed_ids: set[str] | None = None) -> list[str]:
         if not names:
             return []
         try:
@@ -2645,6 +2660,8 @@ class StudioStore:
                 continue
             match = next((item for item in agents if str(item.get("id") or "").lower() == key or str(item.get("name") or "").strip().lower() == key), None)
             if not match:
+                continue
+            if allowed_ids is not None and str(match.get("id") or "") not in allowed_ids:
                 continue
             if match.get("internal") or match.get("id") == KAREN_ID or (match.get("config") or {}).get("super") or match.get("super_agent") or match.get("parent_agent_id"):
                 continue
@@ -2660,6 +2677,11 @@ class StudioStore:
             return None
         team = turn_plan.get("team") or {}
         agent_ids = [str(item) for item in (team.get("agent_ids") or []) if item]
+        if str(room.get("kind") or "") != "personal":
+            # "All agents" in a project room means the agents already in that room, never the global roster.
+            member_ids = {str(item.get("id") or "") for item in room.get("agents") or [] if item.get("id")}
+            lead_id = str(lead.get("id") or "")
+            agent_ids = [item for item in agent_ids if item in member_ids and item != lead_id]
         if not agent_ids:
             return None
         language = reply_style.detect_language(str(message.get("content") or ""))
@@ -2714,7 +2736,11 @@ class StudioStore:
             # The model already decided for this turn: only an explicit "team" decision starts a team run.
             if str(turn_plan.get("mode") or "") != "team":
                 return None
-            return self._team_plan_from_turn_plan(room, project, message, targets, turn_plan)
+            plan = self._team_plan_from_turn_plan(room, project, message, targets, turn_plan)
+            if plan is not None:
+                return plan
+            # The model named no eligible agent for this room; when the message is an explicit
+            # team request, the deterministic room-scoped selection below fills the team.
         content = str(message.get("content") or "")
         if not content or message.get("attachments"):
             return None
@@ -2732,7 +2758,8 @@ class StudioStore:
         try:
             content_l = content.lower()
             explicit_ids: list[str] = []
-            for agent in self.list_agents():
+            scope_agents = (room.get("agents") or []) if str(room.get("kind") or "") != "personal" else self.list_agents()
+            for agent in scope_agents:
                 if agent.get("id") == lead.get("id") or agent.get("internal") or agent.get("parent_agent_id") or agent.get("super_agent"):
                     continue
                 nm = str(agent.get("name") or "").strip().lower()
@@ -4051,16 +4078,8 @@ class StudioStore:
                 team_lead_agent = next((item for item in targets if item["id"] == candidate_plan["lead_agent_id"]), None)
                 if team_lead_agent is not None:
                     team_plan = candidate_plan
-                    # A deliberate team delegation in a project room makes the assigned workers that room's
-                    # active team, so Edit Room and the Active Agents panel reflect who is working there.
-                    # Single @mentions and personal/Direct chats stay run-scoped and never change membership.
-                    if str(room.get("kind") or "") != "personal":
-                        member_ids = [str(item.get("id") or "") for item in room.get("agents") or [] if item.get("id")]
-                        worker_ids = [str(item.get("agent_id") or "") for item in team_plan.get("assignments") or [] if item.get("agent_id")]
-                        missing = [agent_id for agent_id in worker_ids if agent_id not in member_ids]
-                        if missing:
-                            self.assign_room_agents(room["id"], [*member_ids, *missing])
-                            room = self.get_room(room["id"])
+                    # Team delegation in a project room only uses the room's current members; it never
+                    # changes room_agents (so "with all agents" cannot pull the global roster into the room).
                     for item in team_plan["assignments"]:
                         team_task = self._add_run_task(
                             run_id,
@@ -6564,6 +6583,10 @@ class StudioStore:
         actions = actions_catalog.filter_actions(raw_actions, limit=4)
         if not self._explicit_goal_request(content):
             actions = [item for item in actions if not str(item.get("action") or "").startswith("goal.")]
+        # Same guard as the turn planner: the model may only propose project.create for an unambiguous
+        # brand-new project request (the executor still blocks it outside Karen's personal chat).
+        if not karen_planner.explicit_new_project_request(content):
+            actions = [item for item in actions if str(item.get("action") or "") != "project.create"]
         return actions
 
     def _karen_model_reply(self, agent: dict[str, Any], room: dict[str, Any], project: dict[str, Any] | None, message: dict[str, Any], *, run_id: str | None = None, run_task_id: str | None = None, advisory: dict[str, Any] | None = None, prompt_override: str | None = None) -> AdapterReply:
@@ -12744,28 +12767,42 @@ class StudioStore:
         }
 
     def project_git_checkpoint(self, project_id: str, message: str = "") -> dict[str, Any]:
+        # Studio's local Git layer performs the checkpoint after an explicit user click in the UI.
+        # NeuroForge v2's CLI checkpoint now requires an interactive terminal Trust approval that a
+        # desktop backend cannot (and must not) self-approve, so use the same direct-git path as GitFlow.
+        from . import gitflow
+
         path = self._project_dir(project_id)
-        args = ["git", "checkpoint", "--project", str(path)]
-        if str(message or "").strip():
-            args += ["--message", str(message).strip()[:200]]
-        result = self.bridge.run_json(args, cwd=path, timeout=90)
-        data = result.get("data")
-        if isinstance(data, dict):
-            return data
-        return {"ok": False, "error": str(result.get("stderr") or result.get("parse_error") or "Git checkpoint failed")[:400]}
+        pending = len(gitflow._porcelain(Path(path))) if gitflow.is_repo(path) else 0
+        result = gitflow.commit_action(path, message, confirm=True)
+        if not result.get("ok"):
+            return {
+                "ok": False,
+                "error": str(result.get("error") or "Git checkpoint failed")[:400],
+                "requires_confirmation": bool(result.get("requires_confirmation")),
+                "preview": result.get("preview"),
+            }
+        committed = result.get("committed") or {}
+        author = result.get("author") if isinstance(result.get("author"), dict) else {}
+        return {
+            "ok": True,
+            "created": True,
+            "sha": str(committed.get("sha") or ""),
+            "message": str(committed.get("subject") or message or ""),
+            "author": author,
+            "files_checkpointed": pending,
+            "pushed": False,
+            "note": "Local checkpoint only; nothing was pushed.",
+        }
 
     def project_git_restore(self, project_id: str, ref: str, *, confirm: bool = False, keep_backup: bool = True) -> dict[str, Any]:
+        from . import gitflow
+
         path = self._project_dir(project_id)
-        args = ["git", "restore", "--project", str(path), "--ref", str(ref or "").strip()]
-        if confirm:
-            args.append("--confirm")
-        if not keep_backup:
-            args.append("--no-backup")
-        result = self.bridge.run_json(args, cwd=path, timeout=120)
-        data = result.get("data")
-        if isinstance(data, dict):
-            return data
-        return {"ok": False, "error": str(result.get("stderr") or result.get("parse_error") or "Git restore failed")[:400]}
+        result = gitflow.recovery_action(path, "reset", ref=str(ref or "").strip(), confirm=confirm, keep_backup=keep_backup)
+        if not result.get("ok") and not result.get("requires_confirmation"):
+            return {"ok": False, "error": str(result.get("error") or "Git restore failed")[:400], "preview": result.get("preview")}
+        return result
 
     def project_peig_audit(self, project_id: str, request: str = "") -> dict[str, Any]:
         path = self._project_dir(project_id)

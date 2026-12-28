@@ -418,7 +418,7 @@ export function GitFlowPage() {
                   <Button variant="accent" onClick={connectRemote} disabled={Boolean(busy) || !repoUrl.trim()} data-testid="gfi-remote-save">وصل کردن / تغییر Remote</Button>
                 </div>
                 <div className="gfi-inline" style={{ marginTop: 8 }}>
-                  <input className="input grow" value={newRepoName} onChange={(event) => setNewRepoName(event.target.value)} placeholder="نام مخزن جدید در GitHub (مثلاً trading-bot)" aria-label="New GitHub repo name" data-testid="gfi-new-repo-name" />
+                  <input className="input grow" value={newRepoName} onChange={(event) => setNewRepoName(event.target.value)} placeholder="نام مخزن جدید در GitHub (مثلاً my-app)" aria-label="New GitHub repo name" data-testid="gfi-new-repo-name" />
                   <label className="gfi-label" style={{ flex: '0 0 auto', flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                     <input type="checkbox" checked={newRepoPrivate} onChange={(event) => setNewRepoPrivate(event.target.checked)} data-testid="gfi-new-repo-private" /> خصوصی
                   </label>

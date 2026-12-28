@@ -8,7 +8,7 @@ Covers:
 5. Chat: a Windows path inside a Persian sentence is an isolated left-to-right code run.
 
 Run with:
-    D:\neuroforge\.venv\Scripts\python.exe -X utf8 scripts\ui_verify_v8.py
+    .\.venv\Scripts\python.exe -X utf8 scripts\ui_verify_v8.py
 """
 
 from __future__ import annotations

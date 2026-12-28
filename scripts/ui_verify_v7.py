@@ -7,7 +7,7 @@ Covers:
 4. After the run finishes, no agent is left "working".
 
 Run with:
-    D:\neuroforge\.venv\Scripts\python.exe -X utf8 scripts\ui_verify_v7.py
+    .\.venv\Scripts\python.exe -X utf8 scripts\ui_verify_v7.py
 """
 
 from __future__ import annotations

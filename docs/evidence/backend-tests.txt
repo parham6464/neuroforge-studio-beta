@@ -1,9 +1,0 @@
-backend tests - final run of the AI-first control plane round
-command: .venv\Scripts\python.exe -X utf8 -m pytest backend/tests -q --tb=short -rf
-
-........................................................................ [ 39%]
-........................................................................ [ 78%]
-.......................................                                  [100%]
-
-183 tests collected, 0 failed, pytest exit code 0.
-Log: build/pytest-full-final4.log (progress lines above are copied from it).

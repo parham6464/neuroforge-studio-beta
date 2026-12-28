@@ -46,3 +46,14 @@ Desktop.ini
 test-results/
 playwright-report/
 coverage/
+
+# Local-only notes and generated verification artifacts (not part of the public repo)
+AGENTS.md
+docs/evidence/
+docs/superpowers/
+docs/BETA_VERIFICATION.md
+docs/VERIFICATION.md
+docs/DEC*.md
+docs/GOAL_TIMEOUT_FIX.md
+docs/screenshots/*
+!docs/screenshots/v12-room-mentions.png

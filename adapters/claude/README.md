@@ -1,8 +1,8 @@
 # Claude Code integration
 
 Add the generated `mcpServers.neuroforge` entry (copy from AI Hub) to your
-Claude Code MCP configuration. The bundled runtime serves the same 14
-NeuroForge tools over stdio:
+Claude Code MCP configuration. The bundled runtime serves the NeuroForge MCP
+tools over stdio:
 
 ```text
 <install dir>\resources\runtime\neuroforge-studio-runtime.exe mcp --project <PROJECT_PATH>

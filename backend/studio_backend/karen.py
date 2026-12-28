@@ -320,6 +320,8 @@ def _valid_path_candidate(value: str) -> str:
 
 
 def _extract_path(message: str) -> str:
+    # URLs like https://github.com/acme/project contain "s://..." which must never become a local path.
+    message = URL_RE.sub(" ", str(message or ""))
     tail = _answer_tail(message)
     if tail:
         found = re.search(r"([A-Za-z]:\\[^\s\"'<>|]+|[\w\-./\\]+\.[A-Za-z0-9]{1,8}|(?:\.{0,2}/)[\w\-./]+)", tail)
@@ -423,6 +425,60 @@ _PROJECT_REJECT_RE = re.compile(
 )
 # «تو فایل D» / «تو پوشه D» is a spoken slip for «تو درایو D»: a place, not a file.
 _DRIVE_TYPO_RE = re.compile(r"(?:تو|توی|در|روی|رو|به)\s+(?:فایل|فولدر|پوشه)\s*(?:درایو\s*|دیسک\s*)?([A-Za-z])(?=[\s،,.;!؟?]|$)", re.IGNORECASE)
+
+# A real project word outside URLs/paths: "my-project" or "https://.../project-create" is not «پروژه».
+_PROJECT_WORD_RE = re.compile(r"(?<![\w\u0600-\u06FF])پروژه|(?<![A-Za-z0-9_-])projects?(?![A-Za-z0-9_-])", re.IGNORECASE)
+# Phrases that talk about the project we are already working in, not a brand-new project.
+_EXISTING_PROJECT_REF_RE = re.compile(
+    r"(?:(?:تو|توی|در|داخل|روی|برای|از|همین|این)\s+(?:همین\s+|این\s+)?(?:پروژه|project)(?![A-Za-z])"
+    r"|(?:پروژه|project)\s*(?:ٔ|‌)?\s*(?:فعلی|حالی|current))",
+    re.IGNORECASE,
+)
+_NEW_PROJECT_RE = re.compile(r"پروژه[ٔ‌\s]*(?:جدید|تازه|دیگه(?:ای|ی)?|دیگری|بعدی)|(?:new|fresh|another)\s+project", re.IGNORECASE)
+_PROJECT_NAME_HINT_RE = re.compile(
+    r"(?<![\w\u0600-\u06FF])(?:به\s*اسم|به\s*نام|با\s*نام|named|called)\s+[A-Za-z0-9\u0600-\u06FF]"
+    r"|(?<![\w\u0600-\u06FF])اسمش\s*(?:رو|را)?\s*(?:(?:بذار|بگذار|بزار|بذاریم|بگذاریم)\s+)?[A-Za-z0-9\u0600-\u06FF][\w\u0600-\u06FF-]+"
+    r"|(?<![\w\u0600-\u06FF])(?:اسم|نام)\s*(?:پروژه|project)\s*(?:هم|:|=)\s*[A-Za-z0-9\u0600-\u06FF][\w\u0600-\u06FF-]+",
+    re.IGNORECASE,
+)
+_PROJECT_ROOM_TARGET_RE = re.compile(r"(?:برای|مخصوص|واسه)\s+(?:این\s+|همین\s+)?(?:اتاق|روم|room)(?![A-Za-z])", re.IGNORECASE)
+_PROJECT_CREATE_VERBS = (
+    "بساز", "بسازیم", "بسازید", "بزنیم", "بزن", "بزنم", "ایجاد", "create", "new project", "add ",
+    "راه اندازی", "راه‌اندازی", "درست کن", "شروع", "make", "build",
+)
+
+
+def explicit_new_project_request(message: str) -> bool:
+    """True only for an unambiguous request to create a BRAND-NEW project.
+
+    Merely saying «پروژه» while asking for work in the current project ("تو همین پروژه یه صفحه بساز",
+    "یه پروژه می‌خوام در این زمینه") or pasting a URL containing "project"/"create" is not a request
+    to create a project. A new project needs a clear signal: «پروژه جدید», an explicit name
+    («به اسم X» / «اسمش رو بذار X»), a drive/explicit path, or an explicit target room.
+    """
+    raw = URL_RE.sub(" ", str(message or ""))
+    clean = _normalize(raw)
+    if not clean or not _PROJECT_WORD_RE.search(clean):
+        return False
+    lowered = clean.lower()
+    if not any(word in lowered for word in _PROJECT_CREATE_VERBS):
+        return False
+    # «پوشه جدید به نام X در پروژه Y بساز» is a folder inside an existing project, not a new project.
+    folder_word = bool(re.search(r"پوشه|فولدر|folder|directory|mkdir", clean, re.IGNORECASE))
+    if folder_word and not _NEW_PROJECT_RE.search(clean) and _EXISTING_PROJECT_REF_RE.search(clean):
+        return False
+    # A new-project phrase or an explicit project name wins even if the message also mentions
+    # «این پروژه» while describing what the new project should be (e.g. «این پروژه یه سایت ... اسم پروژه هم X»).
+    if _NEW_PROJECT_RE.search(clean) or _PROJECT_NAME_HINT_RE.search(clean):
+        return True
+    if _EXISTING_PROJECT_REF_RE.search(clean):
+        return False
+    if _PROJECT_ROOM_TARGET_RE.search(clean):
+        return True
+    if _extract_drive_root(clean) or _DRIVE_TYPO_RE.search(clean):
+        return True
+    path = _extract_path(clean)
+    return bool(path and _looks_like_path(path))
 
 
 def _valid_project_name(value: str) -> str:
@@ -619,7 +675,7 @@ def parse_intent(
         elif agent and agent.get("id"):
             scope_agent = str(agent["id"])
         if not folder_path:
-            add("clarify", {"question": "مسیر کامل پوشه یا ریپو را بنویس؛ مثلاً `F:\\SEO_TOOLS` یا `D:\\ai-video`."}, "Ask for folder path")
+            add("clarify", {"question": "مسیر کامل پوشه یا ریپو را بنویس؛ مثلاً `C:\\Projects\\my-repo` یا `D:\\Docs\\handbook`."}, "Ask for folder path")
         else:
             add("references.add_folder", {"path": folder_path, "title": "", "project_id": current_project_id, "agent_id": scope_agent}, f"Add reference folder: {folder_path}")
         return {"intent": "references.add_folder", "actions": actions}
@@ -874,18 +930,22 @@ def parse_intent(
         return {"intent": "project.update", "actions": actions}
 
     # ---------------------------------------------------------------- projects
+    # URLs must never take part in project-intent detection (https://.../project-create used to look like
+    # the words "project" + "create" and even produced a bogus "s://..." folder path).
+    project_text = URL_RE.sub(" ", message)
     folder_word = _contains(lowered, "پوشه", "فولدر", "folder", "directory", "mkdir")
-    drive_root_now = _extract_drive_root(message)
-    inside_existing = bool(re.search(r"(?:داخل|توی|تو|در)\s+(?:پروژه|پوشه|فولدر)\s+\S+", lowered)) or "داخل پروژه" in lowered
-    wants_new_project = (
-        (project_word and not (inside_existing and folder_word) and not (FILE_WORD_RE.search(lowered) and not _DRIVE_TYPO_RE.search(lowered)) and any(word in lowered for word in create_words))
-        or (
-            folder_word and any(word in lowered for word in create_words) and not inside_existing and (
-                bool(drive_root_now)
-                or "پروژه جدید" in lowered or "پروژهٔ جدید" in lowered or "پروژه‌ی جدید" in lowered
-                or project_word
-                or _contains(lowered, "نرم افزار", "نرم‌افزار", "سایت اختصاصی", "سایت", "اپلیکیشن", "برنامه", "ورک اسپیس", "workspace")
-            )
+    drive_root_now = _extract_drive_root(project_text)
+    project_word = bool(_PROJECT_WORD_RE.search(project_text))
+    inside_existing = bool(_EXISTING_PROJECT_REF_RE.search(project_text)) or bool(
+        re.search(r"(?:داخل|توی|تو|در)\s+(?:پروژه|پوشه|فولدر)\s+\S+", project_text.lower())
+    )
+    explicit_new_project = explicit_new_project_request(raw_message)
+    wants_new_project = explicit_new_project or (
+        folder_word and any(word in lowered for word in create_words) and not inside_existing and (
+            bool(drive_root_now)
+            or "پروژه جدید" in project_text.lower() or "پروژهٔ جدید" in project_text.lower() or "پروژه‌ی جدید" in project_text.lower()
+            or project_word
+            or _contains(lowered, "نرم افزار", "نرم‌افزار", "سایت اختصاصی", "سایت", "اپلیکیشن", "برنامه", "ورک اسپیس", "workspace")
         )
     )
     if wants_new_project:

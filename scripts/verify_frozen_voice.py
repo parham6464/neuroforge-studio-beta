@@ -125,7 +125,7 @@ def main() -> int:
         text_ok = all(part in lower for part in expected) if expected else bool(text.strip())
         report["checks"]["frozen_transcribes_full_clip_with_bundled_model"] = response.status_code == 200 and str(payload.get("engine", "")).startswith("faster-whisper") and text_ok
         serialized = json.dumps(payload, ensure_ascii=False).lower()
-        report["checks"]["frozen_transcription_has_no_external_path_leak"] = "ai-video" not in serialized and "_mei" not in serialized
+        report["checks"]["frozen_transcription_has_no_external_path_leak"] = "_mei" not in serialized and (not ROOT or str(ROOT).lower() not in serialized)
         report["ok"] = all(report["checks"].values())
     except Exception as exc:  # noqa: BLE001
         report["error"] = f"{type(exc).__name__}: {exc}"

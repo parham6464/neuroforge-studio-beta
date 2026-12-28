@@ -977,8 +977,8 @@ def test_agent_provider_model_switch_and_karen_brain(client) -> None:
 def test_voice_streaming_socket_correction_and_spoken_gist(client, monkeypatch) -> None:
     from studio_backend.voice import detect_emotion, postprocess_transcript, spoken_summary
 
-    assert postprocess_transcript("تایید", "fa", "trading-bot") == "ترید"
-    assert postprocess_transcript("این را تایید کنید", "fa", "trading-bot") == "این را تایید کنید"
+    assert postprocess_transcript("تایید", "fa", "online-trading") == "ترید"
+    assert postprocess_transcript("این را تایید کنید", "fa", "online-trading") == "این را تایید کنید"
     assert postprocess_transcript("تایید", "fa", "") == "تایید"
     long_text = ("سلام! من وضعیت پروژه را بررسی کردم و همه چیز آماده است. " * 12).strip()
     gist = spoken_summary(long_text, "fa")
@@ -1001,7 +1001,7 @@ def test_voice_streaming_socket_correction_and_spoken_gist(client, monkeypatch) 
             return "سلام ترید"
 
     monkeypatch.setattr(store, "open_voice_stream", lambda language="fa", hints="": FakeSession())
-    with client.websocket_connect("/api/voice/stream?token=test-token&language=fa&hints=trading-bot") as ws:
+    with client.websocket_connect("/api/voice/stream?token=test-token&language=fa&hints=online-trading") as ws:
         ws.send_bytes(b"\x00\x00" * 160)
         partial = ws.receive_json()
         assert partial["type"] == "partial" and "ترید" in partial["text"]

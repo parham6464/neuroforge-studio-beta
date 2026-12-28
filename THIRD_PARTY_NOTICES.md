@@ -6,15 +6,18 @@ their own licenses as distributed by their authors.
 
 ## NeuroForge (bundled engine)
 
-- Project: NeuroForge (`D:\neuroforge`, https://github.com/parham6464/neuroforge)
-- Version bundled at build time: `0.4.1` (see `runtime/runtime.lock.json`)
+- Project: NeuroForge v2 (https://github.com/parham6464/neuroforge-v2)
+- Version bundled at build time: `2.0.0-beta.1` (see `runtime/runtime.lock.json`)
 - License: MIT, Copyright (c) 2026 NeuroForge contributors
 - Full license text: `licenses/NEUROFORGE_LICENSE.txt`
-- Relationship: the entire NeuroForge package is embedded unchanged as the
-  Python engine/runtime. Studio adds a desktop interface, local API/WebSocket
-  service, room/agent collaboration services and packaging; it does not fork or
-  rewrite NeuroForge's engineering logic. The engine source is taken from the
-  configured NeuroForge checkout at build time, never duplicated in this repo.
+- Relationship: the NeuroForge package is bundled as the Python engine/runtime.
+  Studio adds a desktop interface, local API/WebSocket service, room/agent
+  collaboration services and packaging; it does not fork or rewrite
+  NeuroForge's engineering logic. The engine source is taken from the configured
+  `NEUROFORGE_SOURCE` checkout at build time, never duplicated in this repo.
+- Included anti-slop rulebook: MIT, Copyright (c) Miqdad Badjuber, vendored in
+  the NeuroForge v2 repository under `23_anti_slop/vendor/anti-slop/` and
+  consumed unchanged through the bundled NeuroForge package.
 
 ## DeepSeek Harness (architectural reference)
 

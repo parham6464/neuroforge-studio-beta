@@ -9,6 +9,7 @@ import {
   useState,
 } from 'react';
 import { get, wsUrl } from '../lib/api';
+import { buildRunAlert, playCompletionChime, runAlertForTransition } from '../lib/runAlerts';
 import type { Agent, Dashboard, PageId, Project, Provider, Room, TimelineEvent } from '../lib/types';
 
 interface ToastItem {
@@ -91,6 +92,8 @@ export function StudioProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [pendingRoomId, setPendingRoomId] = useState<string | null>(null);
   const toastSeq = useRef(0);
+  const runStatusRef = useRef(new Map<string, string>());
+  const notifiedRunsRef = useRef(new Set<string>());
 
   const setPage = useCallback((next: PageId) => {
     setPageState(next);
@@ -109,6 +112,44 @@ export function StudioProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const dismissToast = useCallback((id: number) => setToasts((items) => items.filter((item) => item.id !== id)), []);
+
+  // When a real run finishes, notify on Windows (with the OS notification sound) and play a short chime.
+  // quick status answers and runs paused for user input never trigger the alert; response follow-ups create a new run.
+  useEffect(() => {
+    const listener = (event: Event) => {
+      const detail = (event as CustomEvent).detail as { type?: string; payload?: any } | undefined;
+      if (!detail || detail.type !== 'run.updated') return;
+      const run = detail.payload?.run;
+      const runId = String(run?.id || '');
+      if (!runId) return;
+      const previous = runStatusRef.current.get(runId);
+      const next = String(run?.status || '');
+      runStatusRef.current.set(runId, next);
+      const alertKind = runAlertForTransition(previous, next);
+      if (!alertKind || String(run?.kind || '') === 'quick') return;
+      const key = `${runId}:${next}`;
+      if (notifiedRunsRef.current.has(key)) return;
+      notifiedRunsRef.current.add(key);
+      const language = document.documentElement.lang || 'fa';
+      const alert = buildRunAlert({ title: String(run?.title || '') }, alertKind, language);
+      notify(alert.toast, alertKind === 'completed' ? 'ok' : 'error');
+      playCompletionChime(alertKind);
+      try {
+        void window.studio?.notifyRunComplete?.({
+          runId,
+          kind: alertKind,
+          title: alert.title,
+          body: alert.body,
+          roomId: String(run?.room_id || ''),
+          projectId: String(run?.project_id || ''),
+        });
+      } catch {
+        // Desktop notification is best-effort; the in-app toast and chime still fire.
+      }
+    };
+    window.addEventListener('studio:event', listener);
+    return () => window.removeEventListener('studio:event', listener);
+  }, [notify]);
 
   const refreshProjects = useCallback(async () => {
     try {

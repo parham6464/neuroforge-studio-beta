@@ -17,7 +17,7 @@
 |  workflows, tasks, timeline, memory, snapshots, approvals      |
 |  benchmark lab, privacy/audit, voice proxy                    |
 |                                                               |
-|  embedded unchanged NeuroForge 0.4.1 package + CLI + MCP       |
+|  bundled NeuroForge v2 package + CLI + MCP                      |
 +------------------+--------------------------+-----------------+
                    | subprocess               | stdio JSON-RPC
          real NeuroForge CLI          MCP clients (OpenCode,
@@ -91,12 +91,13 @@ licenses/              third-party license texts bundled with the app
 
 ## NeuroForge bridge and runtime dispatch
 
-- Source/dev mode: `sys.executable -m neuroforge <args>` using the installed
-  NeuroForge 0.4.1 package (installed from `D:\neuroforge` at setup/build time).
+- Source/dev mode: `sys.executable -m neuroforge <args>` using the NeuroForge
+  package installed from the checkout configured by `NEUROFORGE_SOURCE` at
+  setup/build time.
 - Frozen mode: `neuroforge-studio-runtime.exe cli <args>` (or `mcp ...`).
   The executable also intercepts `-m neuroforge <args>`, which is how
-  NeuroForge's own MCP server spawns its CLI workers. That lets the unmodified
-  14-tool MCP server run entirely inside the single bundled exe.
+  NeuroForge's own MCP server spawns its CLI workers. That lets the NeuroForge
+  MCP server run entirely inside the bundled runtime.
 - JSON extraction strips ANSI and parses the real command output; failures are
   returned as honest error messages.
 

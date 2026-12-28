@@ -126,7 +126,7 @@ def main() -> int:
     else:
         env["PYTHONPATH"] = str(ROOT / "backend")
         env["PYTHONUTF8"] = "1"
-        command = [str(VENV_PY), "-m", "studio_backend", "serve", "--port", str(port), "--token", TOKEN, "--data-dir", str(data_dir), "--static-dir", str(ROOT / "desktop" / "frontend" / "dist"), "--neuroforge-source", r"D:\NeuroForge-v2"]
+        command = [str(VENV_PY), "-m", "studio_backend", "serve", "--port", str(port), "--token", TOKEN, "--data-dir", str(data_dir), "--static-dir", str(ROOT / "desktop" / "frontend" / "dist"), "--neuroforge-source", os.environ.get("NEUROFORGE_SOURCE", str(ROOT.parent / "NeuroForge-v2"))]
         backend_kind = "source-python"
     log = open(LOG_PATH, "wb")
     proc = subprocess.Popen(command, cwd=str(ROOT), env=env, stdout=log, stderr=subprocess.STDOUT)

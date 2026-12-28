@@ -587,7 +587,7 @@ def interrupt_opencode_session(server: dict[str, Any] | None, session_id: str) -
     """Stop one session's agent loop inside the Studio-owned OpenCode server.
 
     Killing the ``opencode run`` client is not enough: the session loop lives in the server process and keeps
-    calling the model and running tools (shell, edits, MetaTrader, ...) after the client is gone. Cancel and timeout
+    calling the model and running tools (shell, edits, long-running apps, ...) after the client is gone. Cancel and timeout
     must interrupt the session itself so a stopped run is really stopped.
     """
     base = _server_base_url(server)

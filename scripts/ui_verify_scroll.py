@@ -278,7 +278,6 @@ def main() -> int:
         "ok": ok,
         "source": "scripts/ui_verify_scroll.py (Playwright Chromium, per-frame scrollTop sampling)",
         "static_dir": str(static_dir),
-        "project": "D:\\NeuroForge-Studio-Beta",
         "checks": checks,
         "notes": notes,
         "errors": errors,

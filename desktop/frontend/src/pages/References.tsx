@@ -102,7 +102,7 @@ export function ReferencesPage() {
 
   const addFolder = async () => {
     if (!folderForm.path.trim()) {
-      setFolderError('مسیر کامل پوشه یا ریپو را بنویس؛ مثلاً F:\\SEO_TOOLS یا D:\\ai-video');
+      setFolderError('مسیر کامل پوشه یا ریپو را بنویس؛ مثلاً C:\\Projects\\my-repo یا D:\\Docs\\handbook');
       return;
     }
     setFolderBusy(true);
@@ -224,7 +224,7 @@ export function ReferencesPage() {
         <div className="nf-mandatory-icon"><BookOpen size={19} /></div>
         <div className="grow">
           <strong>How Reference Learning works</strong>
-          <p>کتاب‌ها و پوشه‌ها محلی و بدون مصرف توکن مدل پردازش و تکه‌تکه می‌شوند. هنگام پاسخ هر ایجنت، «کتابخانهٔ مرجع» (عنوان‌ها، خلاصه‌ها و مسیر پوشه‌ها) همیشه خودکار در زمینه می‌آید و بخش‌های مرتبط با درخواست روی آن اضافه می‌شود؛ در حالت حالت هدف/Infinity هم مرجع‌ها در هر تلاش استفاده می‌شوند. برای پوشه‌ها، ایجنت ابزاردار می‌تواند فایل‌ها را از همان مسیر هم بخواند. رفرنس‌های اختصاصی هر ایجنت خصوصی می‌مانند و رفرنس‌های مشترک برای همه از جمله کارن استفاده می‌شوند. افزودن پوشه از چت هم ممکن است: «پوشه F:\\SEO_TOOLS را به عنوان مرجع اضافه کن».</p>
+          <p>کتاب‌ها و پوشه‌ها محلی و بدون مصرف توکن مدل پردازش و تکه‌تکه می‌شوند. هنگام پاسخ هر ایجنت، «کتابخانهٔ مرجع» (عنوان‌ها، خلاصه‌ها و مسیر پوشه‌ها) همیشه خودکار در زمینه می‌آید و بخش‌های مرتبط با درخواست روی آن اضافه می‌شود؛ در حالت حالت هدف/Infinity هم مرجع‌ها در هر تلاش استفاده می‌شوند. برای پوشه‌ها، ایجنت ابزاردار می‌تواند فایل‌ها را از همان مسیر هم بخواند. رفرنس‌های اختصاصی هر ایجنت خصوصی می‌مانند و رفرنس‌های مشترک برای همه از جمله کارن استفاده می‌شوند. افزودن پوشه از چت هم ممکن است: «پوشه C:\\Projects\\my-repo را به عنوان مرجع اضافه کن».</p>
         </div>
       </div>
 
@@ -233,7 +233,7 @@ export function ReferencesPage() {
         <div className="nf-reference-empty">
           <div className="nf-reference-empty-icon"><BookOpen size={26} /></div>
           <h2>No reference books or folders yet</h2>
-          <p>یک کتاب/سند آپلود کن یا مسیر یک پوشهٔ ابزار/ریپو (مثل F:\\SEO_TOOLS یا D:\\ai-video) را اضافه کن تا کل محتوای قابل‌خواندنش یاد گرفته شود و خودکار در پاسخ‌ها استفاده شود.</p>
+          <p>یک کتاب/سند آپلود کن یا مسیر یک پوشهٔ ابزار/ریپو (مثل C:\\Projects\\my-repo یا D:\\Docs\\handbook) را اضافه کن تا کل محتوای قابل‌خواندنش یاد گرفته شود و خودکار در پاسخ‌ها استفاده شود.</p>
           <div className="row-wrap" style={{ justifyContent: 'center' }}>
             <Button variant="accent" onClick={openUpload}><Upload size={14} /> Add the first reference</Button>
             <Button onClick={openFolder}><FolderOpen size={14} /> افزودن پوشه / ریپو</Button>
@@ -325,8 +325,8 @@ export function ReferencesPage() {
         }
       >
         <ErrorNotice message={folderError} onDismiss={() => setFolderError('')} />
-        <Field label="مسیر کامل پوشه یا ریپو" hint="مثلاً F:\\SEO_TOOLS یا D:\\ai-video. فایل‌های متنی/کد/مستند (README، md، py، js، ts، json و ...) به‌صورت خودکار خوانده و index می‌شوند؛ پوشه‌های سیستمی، .git، node_modules و خروجی‌های حجیم نادیده گرفته می‌شوند.">
-          <input className="input" dir="ltr" aria-label="مسیر پوشهٔ مرجع" value={folderForm.path} onChange={(event) => setFolderForm({ ...folderForm, path: event.target.value })} placeholder="F:\\SEO_TOOLS" />
+        <Field label="مسیر کامل پوشه یا ریپو" hint="مثلاً C:\\Projects\\my-repo یا D:\\Docs\\handbook. فایل‌های متنی/کد/مستند (README، md، py، js، ts، json و ...) به‌صورت خودکار خوانده و index می‌شوند؛ پوشه‌های سیستمی، .git، node_modules و خروجی‌های حجیم نادیده گرفته می‌شوند.">
+          <input className="input" dir="ltr" aria-label="مسیر پوشهٔ مرجع" value={folderForm.path} onChange={(event) => setFolderForm({ ...folderForm, path: event.target.value })} placeholder="C:\\Projects\\my-repo" />
         </Field>
         <Field label="عنوان نمایشی (اختیاری)">
           <input className="input" value={folderForm.title} onChange={(event) => setFolderForm({ ...folderForm, title: event.target.value })} placeholder="مثلاً ابزارهای سئو یا ابزارهای ساخت ویدیو" />

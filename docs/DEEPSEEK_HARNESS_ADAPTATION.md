@@ -34,7 +34,7 @@ License: MIT, Copyright (c) 2026 DeepSeek (full text in
 | Agent registry | `agents` table with engine/provider/model/role/status/parent/visibility + `/api/agents`, Control Center UI. |
 | Subagent system | Parent/child lineage with the explicit contract `subagent_visibility = full | partial | unavailable`. Workflow runner creates real children; engines that expose nothing show unavailable and no invented tree. |
 | Model adapters | `adapters/neuroforge_core.py`, `openai_compatible.py`, `cli_agents.py`; provider hub tests real availability and capabilities. |
-| Tool registry | `ToolRegistry` + the unchanged 14-tool NeuroForge MCP server accessible through the bundled exe. |
+| Tool registry | `ToolRegistry` + the bundled NeuroForge MCP server accessible through the frozen runtime. |
 | Approval and interaction seams | `approvals` table, two-step restore, Privacy Center queue/history, explicit protected operation policy; clarification is never authorization. |
 | Session projection | `/api/rooms/{id}/projection` replays session events into messages, agent states and artifacts. |
 | Workflow / Agent Teams | Sequential workflow engine with persisted runs, a dedicated Automations room, task board, cross-agent review and shared rooms with a real communication bus. |

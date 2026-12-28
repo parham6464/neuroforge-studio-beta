@@ -1234,7 +1234,7 @@ export function WorkspacePage() {
                 onAutoSpeakChange={toggleAutoSpeak}
                 recipientId={activeRoom.agents.length === 1 ? activeRoom.agents[0].id : 'all'}
                 voiceRecipientId={targetAgent?.id || activeRoom.agents[0]?.id || 'all'}
-                agents={agentList}
+                agents={activeRoomAgents}
                 onSent={() => {
                   scheduleRefresh();
                   void refreshAgents();

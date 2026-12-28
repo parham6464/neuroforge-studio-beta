@@ -48,12 +48,12 @@ def ai_store(store: StudioStore, sample_project: Path, tmp_path: Path, monkeypat
     store.set_karen_brain(provider["id"], stub.model)
     store._neuroforge_advisory_for = lambda *args, **kwargs: {"ok": True, "compact": "NF", "mode": "full_engineering", "gate": "INCOMPLETE", "checks": {"plan": True}}
     project = store.create_project({"name": "Portfolio", "path": str(sample_project)})
-    room = store.create_room(project["id"], {"name": "Team", "kind": "team", "category": "General", "agent_ids": ["agt_karen"]})
-    direct = store.ensure_direct_room("agt_karen", project["id"])
     workers = [
         store.create_agent({"name": name, "role": role, "provider_id": provider["id"], "engine": "openai-compatible", "model": stub.model, "config": {"instruction": role}})
         for name, role in (("طراح UI/UX", "UI/UX Designer"), ("توسعه‌دهنده بک‌اند", "Backend Developer"), ("مهندس تست", "QA Engineer"))
     ]
+    room = store.create_room(project["id"], {"name": "Team", "kind": "team", "category": "General", "agent_ids": ["agt_karen", *[item["id"] for item in workers]]})
+    direct = store.ensure_direct_room("agt_karen", project["id"])
     try:
         yield {"store": store, "stub": stub, "project": project, "room": room, "direct": direct, "workers": workers, "provider": provider, "drive_root": drive_root}
     finally:

@@ -248,7 +248,6 @@ def main() -> int:
         "ok": ok,
         "source": "scripts/ui_verify_room_edit.py (Playwright Chromium)",
         "static_dir": str(static_dir),
-        "project": "D:\\NeuroForge-Studio-Beta",
         "checks": checks,
         "notes": notes,
         "errors": errors,

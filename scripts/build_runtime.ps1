@@ -41,7 +41,7 @@ foreach ($modelName in @('base', 'small')) {
     if (-not (Test-Path (Join-Path $modelDir 'model.bin'))) {
         $srcModel = [Environment]::GetEnvironmentVariable("STUDIO_WHISPER_${modelName}_SOURCE")
         if (-not $srcModel) {
-            foreach ($rootCache in @((Join-Path $env:USERPROFILE "ai-video\cache\huggingface"), 'D:\ai-video\cache\huggingface')) {
+            foreach ($rootCache in @((Join-Path $env:USERPROFILE ".cache\huggingface"), (Join-Path $env:LOCALAPPDATA "huggingface"))) {
                 $snap = Join-Path $rootCache "models--Systran--faster-whisper-$modelName\snapshots"
                 if (Test-Path $snap) {
                     $latest = Get-ChildItem $snap -Directory | Select-Object -First 1

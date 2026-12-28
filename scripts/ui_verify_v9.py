@@ -355,7 +355,6 @@ def main() -> int:
 
     BROWSER_REPORT.write_text(json.dumps({
         "source": "scripts/ui_verify_v9.py (Playwright Chromium computed styles)",
-        "project": "D:\\NeuroForge-Studio-Beta",
         "scanned": sorted({f"{item.get('page')}|{item.get('theme')}" for item in browser_findings}),
         "findings": browser_findings,
     }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

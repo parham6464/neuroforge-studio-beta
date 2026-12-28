@@ -13,8 +13,8 @@ stays untouched and is not copied into Studio's source tree.
 1. No Python, Git, repository download or dependency install required by the
    end user. Install one Windows executable, open it, choose a project folder,
    connect a provider (or use the three built-in NeuroForge roles).
-2. Same NeuroForge engine and tools: real CLI actions, real 14-tool MCP server,
-   AI-First contract preserved.
+2. Same NeuroForge engine and tools: real CLI actions, the real NeuroForge MCP
+   server, AI-First contract preserved.
 3. Honest capabilities: real connection tests, explicit `unavailable`, no
    invented subagents, no fake token counts or statuses, no fake provider reply.
 4. Useful extra capabilities that make NeuroForge stronger without replacing
@@ -49,8 +49,8 @@ only `desktop/electron`).
 
 ## Architecture calls
 
-- **Engine packaging:** build script installs the live `D:\neuroforge` source
-  (`NEUROFORGE_SOURCE`) into the project venv and freezes it with PyInstaller
+- **Engine packaging:** the build script installs the NeuroForge source
+  (`NEUROFORGE_SOURCE` or `-NeuroForgeSource`) into the project venv and freezes it with PyInstaller
   into a single `neuroforge-studio-runtime.exe`. The runtime executable doubles
   as the NeuroForge CLI/MCP dispatcher, so the MCP server's internal
   `python -m neuroforge ...` subprocess calls are intercepted and served by the

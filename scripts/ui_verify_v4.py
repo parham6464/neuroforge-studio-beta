@@ -180,7 +180,7 @@ def main() -> int:
     if use_source:
         env["PYTHONPATH"] = str(ROOT / "backend")
         env["PYTHONUTF8"] = "1"
-        command = [str(PYTHON), "-m", "studio_backend", "serve", "--port", str(port), "--token", TOKEN, "--data-dir", str(data_dir), "--static-dir", str(ROOT / "desktop" / "frontend" / "dist"), "--neuroforge-source", r"D:\NeuroForge-v2"]
+        command = [str(PYTHON), "-m", "studio_backend", "serve", "--port", str(port), "--token", TOKEN, "--data-dir", str(data_dir), "--static-dir", str(ROOT / "desktop" / "frontend" / "dist"), "--neuroforge-source", os.environ.get("NEUROFORGE_SOURCE", str(ROOT.parent / "NeuroForge-v2"))]
     else:
         command = [str(FROZEN), "serve", "--port", str(port), "--token", TOKEN, "--data-dir", str(data_dir), "--static-dir", str(ROOT / "desktop" / "frontend" / "dist")]
     log = open(LOG_PATH, "wb")

@@ -8,7 +8,7 @@ GitFlow connect GitHub by URL + create-repo token honesty + commit-all plan + fr
 and cached graph reuse + zero-edge graph layout.
 
 Run with:
-    D:\neuroforge\.venv\Scripts\python.exe -X utf8 scripts\ui_verify_v6.py
+    .\.venv\Scripts\python.exe -X utf8 scripts\ui_verify_v6.py
 (It always starts the source backend from backend/ so it tests the current working tree.)
 """
 
